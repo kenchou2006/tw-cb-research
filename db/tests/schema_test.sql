@@ -27,6 +27,12 @@ insert into core.valuation (model_run_id, bond_code, trade_date, theoretical_pri
   select model_run_id, 'A', '2026-06-30', case model_version when 'new' then 120 else 1 end, 60, 50, 0.3, 0.02, 0.015
   from core.model_run;
 
+insert into core.model_run (kind, model_version, git_commit, is_published)
+  values ('study', 'draft', 'x', false), ('study', 'final', 'x', true);
+insert into core.convergence_estimate (model_run_id, horizon_days, sample_group, beta, standard_error, observations)
+  select model_run_id, 20, 'all', case model_version when 'final' then -0.2 else 9 end, 0.05, 100
+  from core.model_run where kind = 'study';
+
 create function pg_temp.must_fail(stmt text, label text) returns void language plpgsql as $$
 begin
   begin
@@ -56,6 +62,11 @@ begin
   assert not exists (select from web.bond_daily_metric where bond_code = 'B'), '未授權來源外洩';
   assert (select count(*) from web.data_source) = 1, '未授權來源不應列出';
 
+  -- 市場平均只計入有成交且有理論價的觀察值；研究結果只取已發布版本
+  assert (select count(*) from web.market_deviation) = 1, '市場偏誤';
+  assert (select round(median::numeric, 6) from web.market_deviation) = 0.05, '市場偏誤中位數';
+  assert (select array_agg(beta) from web.convergence_estimate) = array[-0.2::double precision], '未發布的研究結果外洩';
+
   assert (select round(reduced_ratio, 6) from web.bond where bond_code = 'A') = 0.25, '已減少比例';
 end $$;
 
@@ -65,6 +76,9 @@ select pg_temp.must_fail($q$insert into core.model_run (kind, model_version, git
   values ('valuation', 'x', 'x', true)$q$, '同時發布兩個評價版本');
 select pg_temp.must_fail($q$insert into core.model_run (kind, model_version, git_commit)
   values ('deviation', 'x', 'x')$q$, '機器學習模型沒有訓練截止日');
+
+select pg_temp.must_fail($q$insert into core.convergence_estimate (model_run_id, horizon_days, sample_group, beta, standard_error, observations)
+  select model_run_id, 20, 'all', 0, 1, 1 from core.model_run where kind = 'valuation' limit 1$q$, '收斂結果掛在評價模型下');
 
 -- 只有 web 權限的帳號讀得到 view，讀不到 core
 create role schema_test_reader;

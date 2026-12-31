@@ -1,10 +1,14 @@
-import type { ConversionPriceChange, EventType } from './types';
+import type { ConvergenceGroup, ConversionPriceChange, EventType } from './types';
 
 export const EMPTY = '—';
 
 export function formatNumber(value: number | null, digits = 2): string {
   if (value === null) return EMPTY;
-  return value.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return value.toLocaleString('zh-TW', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: 'negative', // 不顯示 -0.00
+  });
 }
 
 export function formatPercent(value: number | null, { digits = 1, signed = false } = {}): string {
@@ -38,4 +42,12 @@ export const REASON_LABELS: Record<ConversionPriceChange['reason'], string> = {
   capital_change: '股本變動',
   reset: '重設',
   other: '其他',
+};
+
+export const GROUP_LABELS: Record<ConvergenceGroup, string> = {
+  all: '全部',
+  liquid: '流動性較高',
+  illiquid: '流動性較低',
+  low_spread: '信用利差較低',
+  high_spread: '信用利差較高',
 };

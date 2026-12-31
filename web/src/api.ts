@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { compareSeries, parseRange, sliceRange } from './lib/compare';
 import { isIsoDate } from './lib/dates';
 import { applyListQuery, parseListQuery } from './lib/list-query';
+import { describeBond } from './lib/narrative';
 import { repository } from './lib/repository';
 
 export const api = new Hono();
@@ -21,12 +22,14 @@ api.get('/bonds/:code', async (c) => {
   const code = c.req.param('code');
   const summary = await repository.getBond(code);
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
-  const [meta, conversionPrices, explanation] = await Promise.all([
+  const [meta, conversionPrices, callTerms, explanation] = await Promise.all([
     repository.getMeta(),
     repository.getConversionPrices(code),
+    repository.getCallTerms(code),
     repository.getExplanation(code),
   ]);
-  return c.json({ meta, data: { ...summary, conversionPrices, explanation } });
+  const narrative = describeBond(summary, explanation);
+  return c.json({ meta, data: { ...summary, conversionPrices, callTerms, explanation, narrative } });
 });
 
 api.get('/bonds/:code/history', async (c) => {
@@ -57,6 +60,16 @@ api.get('/events', async (c) => {
     repository.listEvents({ from, to, code: c.req.query('code') }),
   ]);
   return c.json({ meta, data });
+});
+
+api.get('/research', async (c) => {
+  const [meta, marketDeviation, factorImportance, study] = await Promise.all([
+    repository.getMeta(),
+    repository.getMarketDeviation(),
+    repository.getFactorImportance(),
+    repository.getStudyResults(),
+  ]);
+  return c.json({ meta, data: { marketDeviation, factorImportance, ...study } });
 });
 
 // 未知的 /api 網址回 JSON，不要落到 Astro 的 404 頁

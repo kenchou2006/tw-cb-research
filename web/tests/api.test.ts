@@ -21,6 +21,7 @@ it.each([
   ['/bonds/DEMO01/compare?range=toString', 400],
   ['/bonds/NOPE', 404],
   ['/bonds/NOPE/history', 404],
+  ['/research', 200],
   ['/events?from=2027-01-01&to=2027-01-31', 200],
   ['/events?from=2027-02-30', 400],
   ['/unknown', 404],

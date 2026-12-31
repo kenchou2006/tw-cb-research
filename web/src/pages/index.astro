@@ -2,7 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import { yearsBetween } from '../lib/dates';
 import { EMPTY, formatNumber, formatPercent } from '../lib/format';
-import { applyListQuery, parseListQuery, TABS, type SortKey, type Tab } from '../lib/list-query';
+import { applyListQuery, parseListQuery, putReturn, TABS, type SortKey, type Tab } from '../lib/list-query';
 import { repository } from '../lib/repository';
 
 const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
@@ -24,6 +24,7 @@ const columns: { key: SortKey; label: string; numeric: boolean }[] = [
   { key: 'deviation', label: '定價偏誤', numeric: true },
   { key: 'years', label: '剩餘年限', numeric: true },
   { key: 'put', label: '下一個賣回日', numeric: false },
+  { key: 'putReturn', label: '持有到賣回報酬', numeric: true },
 ];
 ---
 
@@ -93,31 +94,36 @@ const columns: { key: SortKey; label: string; numeric: boolean }[] = [
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ bond, latest, lastTrade }) => (
-              <tr>
-                <td class="nowrap">
-                  <a href={`/cb/${bond.code}`}>{bond.name}</a>
-                  <div class="small muted">
-                    {bond.code}
-                    {bond.isSecured && '・有擔保'}
-                  </div>
-                </td>
-                <td class="num">
-                  {latest.close === null ? '無成交' : formatNumber(latest.close)}
-                  {latest.close === null && lastTrade && (
+            {rows.map((item) => {
+              const { bond, latest, lastTrade, priceChange } = item;
+              return (
+                <tr>
+                  <td class="nowrap">
+                    <a href={`/cb/${bond.code}`}>{bond.name}</a>
                     <div class="small muted">
-                      {lastTrade.date.slice(5)} 成交 {formatNumber(lastTrade.close)}
+                      {bond.code}
+                      {bond.isSecured && '・有擔保'}
                     </div>
-                  )}
-                </td>
-                <td class="num">{formatNumber(latest.conversionValue)}</td>
-                <td class="num">{formatPercent(latest.premium, { signed: true })}</td>
-                <td class="num">{formatNumber(latest.theoreticalPrice)}</td>
-                <td class="num">{formatPercent(latest.deviation, { signed: true })}</td>
-                <td class="num">{formatNumber(yearsBetween(meta.dataDate, bond.maturityDate), 1)}</td>
-                <td class="nowrap">{bond.nextPutDate ?? EMPTY}</td>
-              </tr>
-            ))}
+                  </td>
+                  <td class="num">
+                    {latest.close === null ? '無成交' : formatNumber(latest.close)}
+                    {priceChange !== null && <div class="small muted">{formatPercent(priceChange, { signed: true })}</div>}
+                    {latest.close === null && lastTrade && (
+                      <div class="small muted">
+                        {lastTrade.date.slice(5)} 成交 {formatNumber(lastTrade.close)}
+                      </div>
+                    )}
+                  </td>
+                  <td class="num">{formatNumber(latest.conversionValue)}</td>
+                  <td class="num">{formatPercent(latest.premium, { signed: true })}</td>
+                  <td class="num">{formatNumber(latest.theoreticalPrice)}</td>
+                  <td class="num">{formatPercent(latest.deviation, { signed: true })}</td>
+                  <td class="num">{bond.delistedDate ? `${bond.delistedDate} 下櫃` : formatNumber(yearsBetween(meta.dataDate, bond.maturityDate), 1)}</td>
+                  <td class="nowrap">{bond.nextPutDate ?? EMPTY}</td>
+                  <td class="num">{formatPercent(putReturn(item)?.total ?? null, { signed: true })}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

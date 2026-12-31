@@ -1,4 +1,5 @@
 import { daysBetween, yearsBetween } from './dates';
+import { holdingReturn } from './metrics';
 import type { BondSummary } from './types';
 
 export const TABS = {
@@ -7,10 +8,11 @@ export const TABS = {
   put: { label: '一年內可賣回', hint: '下一個賣回日在 365 天內' },
   'low-premium': { label: '低溢價', hint: '轉換溢價率 5% 以下' },
   'below-model': { label: '市價低於理論價', hint: '定價偏誤為負值' },
+  delisted: { label: '已下櫃', hint: '保留歷史資料，避免只看到存活的債券' },
 } as const;
 export type Tab = keyof typeof TABS;
 
-export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put'] as const;
+export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put', 'putReturn'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface ListQuery {
@@ -59,10 +61,18 @@ export function parseListQuery(params: URLSearchParams): { query: ListQuery; err
   return { query, errors };
 }
 
+/** 持有到下一個賣回日的報酬率 */
+export function putReturn({ bond, latest }: BondSummary): ReturnType<typeof holdingReturn> {
+  const put = bond.nextPutDate && bond.nextPutPrice ? { date: bond.nextPutDate, price: bond.nextPutPrice } : null;
+  return holdingReturn(latest.close, put, latest.date, bond.couponRate);
+}
+
 const atMost = (value: number | null, max: number | null) => max === null || (value !== null && value <= max);
 
 function matchesTab({ bond, latest }: BondSummary, tab: Tab, today: string): boolean {
+  if ((bond.delistedDate !== null) !== (tab === 'delisted')) return false;
   switch (tab) {
+    case 'delisted':
     case 'all':
       return true;
     case 'new':
@@ -79,7 +89,8 @@ function matchesTab({ bond, latest }: BondSummary, tab: Tab, today: string): boo
   }
 }
 
-function sortValue({ bond, latest }: BondSummary, key: SortKey): string | number | null {
+function sortValue(item: BondSummary, key: SortKey): string | number | null {
+  const { bond, latest } = item;
   switch (key) {
     case 'code':
       return bond.code;
@@ -97,6 +108,8 @@ function sortValue({ bond, latest }: BondSummary, key: SortKey): string | number
       return bond.maturityDate;
     case 'put':
       return bond.nextPutDate;
+    case 'putReturn':
+      return putReturn(item)?.total ?? null;
   }
 }
 

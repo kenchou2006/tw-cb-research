@@ -1,16 +1,19 @@
 // 示範資料：全部由固定種子的亂數產生，公司、代號、價格與事件皆為虛構。
 // 理論價用一個平滑函數湊出外形，不是研究的評價模型。
 
-import { addDays, yearsBetween } from './dates';
+import { addDays, addMonths, yearsBetween } from './dates';
 import { conversionPremium, conversionValue, priceDeviation } from './metrics';
 import type { Repository } from './repository';
 import type {
   Bond,
   BondEvent,
   BondSummary,
+  CallTerm,
   ConversionPriceChange,
   DailyMetric,
   Explanation,
+  MarketDeviation,
+  StudyResults,
 } from './types';
 
 const DATA_DATE = '2026-12-30';
@@ -35,6 +38,8 @@ interface Spec {
   bias: number;
   reset?: { effectiveDate: string; price: number; reason: ConversionPriceChange['reason'] };
   suspension?: { startDate: string; endDate: string };
+  /** 提前贖回後的下櫃日 */
+  calledOn?: string;
 }
 
 // 發行期間一律 3 年
@@ -49,6 +54,7 @@ const SPECS: Spec[] = [
   { id: '08', company: '辛食品', issueDate: '2025-08-18', putYear: 2, issueAmount: 4e8, remaining: 0.9, guarantor: null, stockPrice: 53, conversionPrice: 55, volatility: 0.2, creditSpread: 0.018, liquidity: 0.4, bias: -0.015, suspension: { startDate: '2027-01-20', endDate: '2027-02-02' } },
   { id: '09', company: '壬網通', issueDate: '2025-11-05', putYear: 2, issueAmount: 1.2e9, remaining: 0.93, guarantor: null, stockPrice: 146, conversionPrice: 138, volatility: 0.44, creditSpread: 0.022, liquidity: 0.97, bias: 0.012 },
   { id: '10', company: '癸紡織', issueDate: '2024-04-02', putYear: null, issueAmount: 3e8, remaining: 0.58, guarantor: '示範證券', stockPrice: 22, conversionPrice: 24.6, volatility: 0.24, creditSpread: 0.016, liquidity: 0.3, bias: -0.025 },
+  { id: '11', company: '子鋼鐵', issueDate: '2023-10-16', putYear: 2, issueAmount: 9e8, remaining: 0, guarantor: null, stockPrice: 48, conversionPrice: 30, volatility: 0.3, creditSpread: 0.02, liquidity: 0.85, bias: -0.005, calledOn: '2026-07-15' },
 ];
 
 function random(seed: number): () => number {
@@ -73,12 +79,11 @@ function weekdaysUntil(end: string, count: number): string[] {
   return days;
 }
 
-const addYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
-
 interface DemoBond {
   summary: BondSummary;
   history: DailyMetric[];
   conversionPrices: ConversionPriceChange[];
+  callTerms: CallTerm[];
   explanation: Explanation | null;
   events: BondEvent[];
 }
@@ -87,8 +92,8 @@ function build(spec: Spec, index: number): DemoBond {
   const next = random(1000 + index);
   const normal = () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
 
-  const maturityDate = addYears(spec.issueDate, 3);
-  const putDate = spec.putYear === null ? null : addYears(spec.issueDate, spec.putYear);
+  const maturityDate = addMonths(spec.issueDate, 36);
+  const putDate = spec.putYear === null ? null : addMonths(spec.issueDate, 12 * spec.putYear);
   const hasFuturePut = putDate !== null && putDate >= DATA_DATE;
   const bond: Bond = {
     code: `DEMO${spec.id}`,
@@ -97,6 +102,11 @@ function build(spec: Spec, index: number): DemoBond {
     stockName: `示範${spec.company}`,
     issueDate: spec.issueDate,
     maturityDate,
+    delistedDate: spec.calledOn ?? null,
+    conversionStartDate: addMonths(spec.issueDate, 3),
+    conversionEndDate: maturityDate,
+    couponRate: 0,
+    maturityPrice: 100,
     issueAmount: spec.issueAmount,
     outstandingAmount: spec.issueAmount * spec.remaining,
     isSecured: spec.guarantor !== null,
@@ -121,7 +131,7 @@ function build(spec: Spec, index: number): DemoBond {
   const history = dates.flatMap((date, i): DailyMetric[] => {
     noise = 0.94 * noise + 0.006 * normal();
     const isTraded = next() < spec.liquidity;
-    if (date < spec.issueDate) return [];
+    if (date < spec.issueDate || (spec.calledOn && date >= spec.calledOn)) return [];
 
     const stockClose = round(stock[i]!);
     const conversionPrice = conversionPrices.findLast((change) => change.effectiveDate <= date)!.price;
@@ -153,7 +163,11 @@ function build(spec: Spec, index: number): DemoBond {
     ];
   });
 
-  const lastTraded = history.findLast((day) => day.close !== null);
+  const trades = history.filter((day) => day.close !== null);
+  const lastTraded = trades.at(-1);
+  const previousTrade = trades.at(-2);
+  const latest = history.at(-1)!;
+  const callWindow = { startDate: addMonths(spec.issueDate, 3), endDate: addDays(maturityDate, -40) };
   const event = (type: BondEvent['type'], startDate: string, endDate: string | null, note: string | null): BondEvent => ({
     code: bond.code,
     bondName: bond.name,
@@ -166,15 +180,22 @@ function build(spec: Spec, index: number): DemoBond {
   return {
     summary: {
       bond,
-      latest: history.at(-1)!,
+      latest,
       lastTrade: lastTraded ? { date: lastTraded.date, close: lastTraded.close! } : null,
+      priceChange: latest.close !== null && previousTrade ? latest.close / previousTrade.close! - 1 : null,
     },
     history,
     conversionPrices,
+    callTerms: [
+      { kind: 'price_trigger', ...callWindow, triggerRatio: 1.3, triggerDays: 30, redemptionPrice: 100 },
+      { kind: 'small_balance', ...callWindow, triggerRatio: 0.1, triggerDays: null, redemptionPrice: 100 },
+    ],
     explanation: lastTraded ? explain(spec, lastTraded, normal) : null,
     events: [
       event('listing', spec.issueDate, null, null),
-      event('maturity', maturityDate, null, '到期贖回價 100 元'),
+      ...(spec.calledOn
+        ? [event('call', addDays(spec.calledOn, -30), spec.calledOn, '贖回價 100 元'), event('delisting', spec.calledOn, null, '提前贖回')]
+        : [event('maturity', maturityDate, null, '到期贖回價 100 元')]),
       ...(putDate ? [event('put', putDate, null, '賣回價 101 元')] : []),
       ...(spec.reset
         ? [event('conversion_price_change', spec.reset.effectiveDate, null, `${spec.conversionPrice} 元調整為 ${spec.reset.price} 元`)]
@@ -206,6 +227,29 @@ function explain(spec: Spec, day: DailyMetric, normal: () => number): Explanatio
   };
 }
 
+// 刻意使用整齊的數字，讓人一眼看出不是估計結果
+const STUDY: StudyResults = {
+  convergence: [20, 60].flatMap((horizon) =>
+    (['all', 'liquid', 'illiquid', 'low_spread', 'high_spread'] as const).map((group, i) => ({
+      horizon,
+      group,
+      beta: -(horizon / 100) - [0, 0.1, -0.1, 0.05, -0.05][i]!,
+      standardError: 0.05,
+      observations: i === 0 ? 1000 : 500,
+    })),
+  ),
+  portfolios: [20, 60].flatMap((horizon) =>
+    [1, 2, 3, 4, 5].map((quintile) => {
+      const grossReturn = ((6 - quintile) * horizon) / 10000;
+      return { horizon, quintile, grossReturn, netReturn: round(grossReturn - 0.005, 4) };
+    }),
+  ),
+  models: [
+    { name: '固定效果迴歸', outOfSampleR2: 0.1, meanAbsoluteError: 0.03 },
+    { name: 'LightGBM', outOfSampleR2: 0.2, meanAbsoluteError: 0.02 },
+  ],
+};
+
 let cache: Map<string, DemoBond> | undefined;
 const bonds = () => (cache ??= new Map(SPECS.map(build).map((item) => [item.summary.bond.code, item])));
 
@@ -229,8 +273,48 @@ export const demoRepository: Repository = {
   async getConversionPrices(code) {
     return bonds().get(code)?.conversionPrices ?? [];
   },
+  async getCallTerms(code) {
+    return bonds().get(code)?.callTerms ?? [];
+  },
   async getExplanation(code) {
     return bonds().get(code)?.explanation ?? null;
+  },
+  async getMarketDeviation() {
+    const byDate = new Map<string, number[]>();
+    for (const { history } of bonds().values()) {
+      for (const { date, deviation } of history) {
+        if (deviation !== null) byDate.set(date, [...(byDate.get(date) ?? []), deviation]);
+      }
+    }
+    return [...byDate]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, values]): MarketDeviation => {
+        const sorted = values.toSorted((a, b) => a - b);
+        const middle = sorted.length / 2;
+        return {
+          date,
+          average: values.reduce((sum, value) => sum + value, 0) / values.length,
+          median: (sorted[Math.ceil(middle) - 1]! + sorted[Math.floor(middle)]!) / 2,
+          count: values.length,
+        };
+      });
+  },
+  async getFactorImportance() {
+    const totals = new Map<string, number[]>();
+    for (const { explanation } of bonds().values()) {
+      for (const { feature, shapValue } of explanation?.contributions ?? []) {
+        totals.set(feature, [...(totals.get(feature) ?? []), Math.abs(shapValue)]);
+      }
+    }
+    return [...totals]
+      .map(([feature, values]) => ({
+        feature,
+        meanAbsoluteShap: values.reduce((sum, value) => sum + value, 0) / values.length,
+      }))
+      .sort((a, b) => b.meanAbsoluteShap - a.meanAbsoluteShap);
+  },
+  async getStudyResults() {
+    return STUDY;
   },
   async listEvents({ from, to, code }) {
     return [...bonds().values()]

@@ -59,6 +59,9 @@ create table core.bond (
   stock_id                  text not null references core.stock,
   issue_date                date not null,
   maturity_date             date not null,
+  -- 可轉換期間；停止轉換期間另記在 bond_event
+  conversion_start_date     date,
+  conversion_end_date       date,
   delisted_date             date,
   delist_reason             text check (delist_reason in ('matured', 'called', 'converted', 'put', 'other')),
   issue_amount              numeric(16, 0) not null check (issue_amount > 0),
@@ -70,6 +73,7 @@ create table core.bond (
   guarantor                 text,
   source_id                 text not null references core.data_source,
   check (maturity_date > issue_date),
+  check (conversion_end_date >= conversion_start_date),
   check (delisted_date is null or delisted_date >= issue_date),
   check (delist_reason is null or delisted_date is not null)
 );
@@ -188,7 +192,7 @@ create table core.risk_free_rate (
 
 create table core.model_run (
   model_run_id    bigint generated always as identity primary key,
-  kind            text not null check (kind in ('valuation', 'deviation')),
+  kind            text not null check (kind in ('valuation', 'deviation', 'study')),
   model_version   text not null,
   git_commit      text not null,
   parameters      jsonb not null default '{}',
@@ -219,6 +223,8 @@ create table core.valuation (
   foreign key (model_run_id, kind) references core.model_run (model_run_id, kind) on delete cascade
 );
 create index on core.valuation (bond_code, trade_date);
+comment on column core.valuation.delta is
+  '理論價對轉換價值的敏感度（0 到 1），不是對股價的敏感度。';
 
 create table core.deviation_prediction (
   model_run_id         bigint not null,
@@ -245,6 +251,44 @@ create table core.deviation_contribution (
     references core.deviation_prediction on delete cascade
 );
 
+-- 收斂檢定：未來 horizon_days 個交易日的偏誤變動對當日偏誤迴歸，beta < 0 表示收斂
+create table core.convergence_estimate (
+  model_run_id    bigint not null,
+  kind            text not null default 'study' check (kind = 'study'),
+  horizon_days    smallint not null check (horizon_days > 0),
+  sample_group    text not null
+                  check (sample_group in ('all', 'liquid', 'illiquid', 'low_spread', 'high_spread')),
+  beta            double precision not null,
+  standard_error  double precision not null check (standard_error > 0),
+  observations    integer not null check (observations > 0),
+  primary key (model_run_id, horizon_days, sample_group),
+  foreign key (model_run_id, kind) references core.model_run (model_run_id, kind) on delete cascade
+);
+
+-- 每月依偏誤分五組的後續平均報酬；第 1 組偏誤最低
+create table core.portfolio_return (
+  model_run_id  bigint not null,
+  kind          text not null default 'study' check (kind = 'study'),
+  horizon_days  smallint not null check (horizon_days > 0),
+  quintile      smallint not null check (quintile between 1 and 5),
+  gross_return  double precision not null,
+  net_return    double precision not null,
+  primary key (model_run_id, horizon_days, quintile),
+  foreign key (model_run_id, kind) references core.model_run (model_run_id, kind) on delete cascade,
+  check (net_return <= gross_return)
+);
+
+-- 線性模型與機器學習模型的樣本外表現
+create table core.model_comparison (
+  model_run_id         bigint not null,
+  kind                 text not null default 'study' check (kind = 'study'),
+  model_name           text not null,
+  out_of_sample_r2     double precision not null,
+  mean_absolute_error  double precision not null check (mean_absolute_error >= 0),
+  primary key (model_run_id, model_name),
+  foreign key (model_run_id, kind) references core.model_run (model_run_id, kind) on delete cascade
+);
+
 -- ---------------------------------------------------------------- 網站用的 view
 -- view 以擁有者權限讀 core，所以網站帳號只需要 web 的 select 權限。
 
@@ -255,7 +299,7 @@ where public_display;
 
 create view web.bond as
 select b.bond_code, b.name, b.stock_id, s.name as stock_name, s.market, s.industry,
-       b.issue_date, b.maturity_date, b.delisted_date, b.delist_reason,
+       b.issue_date, b.maturity_date, b.conversion_start_date, b.conversion_end_date, b.delisted_date, b.delist_reason,
        b.issue_amount, b.coupon_rate, b.maturity_redemption_price, b.is_secured, b.guarantor,
        bal.outstanding_amount, bal.as_of_date as balance_date,
        1 - bal.outstanding_amount / b.issue_amount as reduced_ratio,
@@ -294,6 +338,12 @@ from core.conversion_price c
 join core.data_source d on d.source_id = c.source_id and d.public_display
 join web.bond b on b.bond_code = c.bond_code;
 
+create view web.call_term as
+select c.bond_code, c.kind, c.start_date, c.end_date, c.trigger_ratio, c.trigger_days, c.redemption_price
+from core.call_term c
+join core.data_source d on d.source_id = c.source_id and d.public_display
+join web.bond b on b.bond_code = c.bond_code;
+
 -- 每日指標。任何一項輸入的來源不可公開，整列就不出現，避免從衍生值反推。
 create view web.bond_daily_metric as
 select p.bond_code, p.trade_date, p.close, p.volume,
@@ -329,5 +379,33 @@ from core.deviation_contribution c
 join core.deviation_prediction p using (model_run_id, bond_code, trade_date)
 join core.model_run r on r.model_run_id = c.model_run_id and r.is_published
 join web.bond_daily_metric m on m.bond_code = c.bond_code and m.trade_date = c.trade_date;
+
+-- 全市場每日偏誤，只計入當日有成交且有理論價的債券
+create view web.market_deviation as
+select trade_date, avg(deviation) as average,
+       percentile_cont(0.5) within group (order by deviation) as median, count(*) as bond_count
+from web.bond_daily_metric
+where deviation is not null
+group by trade_date;
+
+create view web.factor_importance as
+select feature, avg(abs(shap_value)) as mean_absolute_shap
+from web.deviation_contribution
+group by feature;
+
+create view web.convergence_estimate as
+select e.horizon_days, e.sample_group, e.beta, e.standard_error, e.observations
+from core.convergence_estimate e
+join core.model_run r on r.model_run_id = e.model_run_id and r.is_published;
+
+create view web.portfolio_return as
+select e.horizon_days, e.quintile, e.gross_return, e.net_return
+from core.portfolio_return e
+join core.model_run r on r.model_run_id = e.model_run_id and r.is_published;
+
+create view web.model_comparison as
+select e.model_name, e.out_of_sample_r2, e.mean_absolute_error
+from core.model_comparison e
+join core.model_run r on r.model_run_id = e.model_run_id and r.is_published;
 
 commit;

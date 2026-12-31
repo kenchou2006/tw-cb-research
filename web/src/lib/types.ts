@@ -15,6 +15,12 @@ export interface Bond {
   stockName: string;
   issueDate: string;
   maturityDate: string;
+  /** 仍在流通時為 null */
+  delistedDate: string | null;
+  conversionStartDate: string;
+  conversionEndDate: string;
+  couponRate: number;
+  maturityPrice: number;
   issueAmount: number;
   outstandingAmount: number;
   isSecured: boolean;
@@ -35,6 +41,7 @@ export interface DailyMetric {
   conversionValue: number;
   premium: number | null;
   theoreticalPrice: number | null;
+  /** 理論價對轉換價值的敏感度，0 到 1 */
   delta: number | null;
   volatility: number | null;
   creditSpread: number | null;
@@ -45,6 +52,8 @@ export interface BondSummary {
   bond: Bond;
   latest: DailyMetric;
   lastTrade: { date: string; close: number } | null;
+  /** 相對前一個成交價的漲跌幅；當日無成交時為 null */
+  priceChange: number | null;
 }
 
 export type EventType =
@@ -77,4 +86,39 @@ export interface Explanation {
   baseValue: number;
   predictedDeviation: number;
   contributions: { feature: string; shapValue: number }[];
+}
+
+export interface CallTerm {
+  kind: 'price_trigger' | 'small_balance';
+  startDate: string;
+  endDate: string;
+  /** price_trigger：股價 ÷ 轉換價；small_balance：餘額 ÷ 發行總額 */
+  triggerRatio: number;
+  /** 須連續達到門檻的交易日數，只用於 price_trigger */
+  triggerDays: number | null;
+  redemptionPrice: number;
+}
+
+export interface MarketDeviation {
+  date: string;
+  /** 當日有成交的債券才計入 */
+  average: number;
+  median: number;
+  count: number;
+}
+
+export type ConvergenceGroup = 'all' | 'liquid' | 'illiquid' | 'low_spread' | 'high_spread';
+
+/** 由 pipeline 估計後寫入，網站只負責顯示 */
+export interface StudyResults {
+  convergence: {
+    horizon: number;
+    group: ConvergenceGroup;
+    beta: number;
+    standardError: number;
+    observations: number;
+  }[];
+  /** 第 1 組的偏誤最低（市價相對理論價最低） */
+  portfolios: { horizon: number; quintile: number; grossReturn: number; netReturn: number }[];
+  models: { name: string; outOfSampleR2: number; meanAbsoluteError: number }[];
 }

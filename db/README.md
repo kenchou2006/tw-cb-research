@@ -43,6 +43,9 @@ grant select on all tables in schema web to <網站帳號>;
 | | `valuation` | 某版本對某日的理論價，含當時的輸入 |
 | | `deviation_prediction` | 某版本對某日偏誤的預測 |
 | | `deviation_contribution` | 一個特徵的 SHAP 貢獻 |
+| 研究 | `convergence_estimate` | 某期間、某樣本的收斂係數 |
+| | `portfolio_return` | 某偏誤分組的後續報酬 |
+| | `model_comparison` | 一個模型的樣本外表現 |
 
 ## 設計重點
 

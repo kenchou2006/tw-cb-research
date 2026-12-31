@@ -3,7 +3,15 @@ import { niceTicks } from '../src/lib/chart-scale';
 import { compareSeries } from '../src/lib/compare';
 import { isIsoDate } from '../src/lib/dates';
 import { applyListQuery, parseListQuery } from '../src/lib/list-query';
-import { conversionPremium, conversionValue, priceDeviation } from '../src/lib/metrics';
+import {
+  callTriggerStreak,
+  conversionPremium,
+  conversionValue,
+  deviationChange,
+  holdingReturn,
+  priceDeviation,
+} from '../src/lib/metrics';
+import { describeBond } from '../src/lib/narrative';
 import { repository } from '../src/lib/repository';
 import type { DailyMetric } from '../src/lib/types';
 
@@ -36,6 +44,42 @@ describe('指標', () => {
   });
 });
 
+describe('報酬與條款', () => {
+  it('持有到賣回的報酬，不足一年不年化', () => {
+    const put = { date: '2028-01-01', price: 121 };
+    const long = holdingReturn(100, put, '2026-01-01', 0)!;
+    expect(long.total).toBeCloseTo(0.21);
+    expect(long.annualized).toBeCloseTo(0.1, 3);
+    expect(holdingReturn(110, put, '2027-12-01', 0)).toEqual({ total: expect.closeTo(0.1), annualized: null });
+    expect(holdingReturn(null, put, '2026-01-01', 0)).toBeNull();
+    expect(holdingReturn(100, put, '2028-01-02', 0)).toBeNull();
+    expect(holdingReturn(100, put, '2026-01-01', 0.01)).toBeNull();
+  });
+
+  it('贖回門檻只計算最近連續達標的天數', () => {
+    const term = {
+      kind: 'price_trigger' as const,
+      startDate: '2026-01-02',
+      endDate: '2026-12-31',
+      triggerRatio: 1.3,
+      triggerDays: 30,
+      redemptionPrice: 100,
+    };
+    const run = (...stocks: number[]) => stocks.map((stock, i) => day(`2026-01-0${i + 1}`, null, stock));
+    expect(callTriggerStreak(run(140, 129, 130, 131), term)).toBe(2);
+    expect(callTriggerStreak(run(140, 140, 129), term)).toBe(0);
+    // 適用期間開始前的日子不算
+    expect(callTriggerStreak(run(140, 140, 140), term)).toBe(2);
+  });
+
+  it('偏誤變化略過無成交日', () => {
+    const at = (date: string, deviation: number | null) => ({ ...day(date, null, 1), deviation });
+    const history = [at('a', -0.05), at('b', null), at('c', -0.03), at('d', -0.01), at('e', null)];
+    expect(deviationChange(history, 2)).toEqual({ from: -0.05, to: -0.01, fromDate: 'a', toDate: 'd' });
+    expect(deviationChange(history, 4)).toBeNull();
+  });
+});
+
 describe('股債對比', () => {
   it('跳過無成交日，股票取相同日期', () => {
     const { points, stats } = compareSeries([
@@ -50,12 +94,26 @@ describe('股債對比', () => {
     expect(stats!.stock.totalReturn).toBeCloseTo(-0.1);
     expect(stats!.bond.maxDrawdown).toBeCloseTo(-0.1);
     expect(stats!.stock.maxDrawdown).toBeCloseTo(-0.25);
-    expect(stats!.upParticipation).toBeCloseTo(0.5);
-    expect(stats!.downParticipation).toBeCloseTo(0.4);
+    // 只有兩段報酬，不足以估計參與程度
+    expect(stats!.participation).toBeNull();
     // 三個交易日間隔，兩段報酬
     const expected = Math.sqrt(((Math.log(1.1) ** 2 + Math.log(0.9) ** 2) / 3) * 252);
     expect(stats!.bond.annualizedVolatility).toBeCloseTo(expected);
+    expect(stats!.bond.downsideDeviation).toBeCloseTo(Math.sqrt((Math.log(0.9) ** 2 / 3) * 252));
     expect(stats).toMatchObject({ tradedDays: 3, totalDays: 4 });
+  });
+
+  it('漲跌參與程度能還原已知的迴歸係數', () => {
+    const history = [day('2026-01-01', 100, 100)];
+    for (let i = 0; i < 40; i++) {
+      const stockReturn = 0.01 * (((i * 7) % 11) - 5);
+      const bondReturn = 0.001 + 0.8 * Math.max(stockReturn, 0) + 0.3 * Math.min(stockReturn, 0);
+      const previous = history.at(-1)!;
+      history.push(day(`d${i}`, previous.close! * (1 + bondReturn), previous.stockClose * (1 + stockReturn)));
+    }
+    const { participation } = compareSeries(history).stats!;
+    expect(participation!.up).toBeCloseTo(0.8);
+    expect(participation!.down).toBeCloseTo(0.3);
   });
 
   it('成交日不足兩天時不計算', () => {
@@ -90,6 +148,11 @@ describe('列表查詢', async () => {
     }
   });
 
+  it('已下櫃的債券只出現在自己的頁籤', () => {
+    expect(run('tab=delisted').map(({ bond }) => bond.code)).toEqual(['DEMO11']);
+    expect(run('').some(({ bond }) => bond.delistedDate !== null)).toBe(false);
+  });
+
   it('情境頁籤與搜尋', () => {
     expect(run('tab=new').map(({ bond }) => bond.code)).toEqual(['DEMO03', 'DEMO07']);
     expect(run('q=demo05')).toHaveLength(1);
@@ -102,6 +165,8 @@ describe('示範資料', async () => {
 
   it('符合資料表的規則', async () => {
     for (const { bond } of all) {
+      const history = await repository.getHistory(bond.code);
+      if (bond.delistedDate) expect(history.at(-1)!.date < bond.delistedDate).toBe(true);
       for (const metric of await repository.getHistory(bond.code)) {
         expect(metric.volume === 0).toBe(metric.close === null);
         expect(metric.date >= bond.issueDate).toBe(true);
@@ -133,4 +198,12 @@ it('日期檢查會拒絕不存在的日期', () => {
   expect(isIsoDate('2026-02-28')).toBe(true);
   expect(isIsoDate('2026-02-30')).toBe(false);
   expect(isIsoDate('2026-13-01')).toBe(false);
+});
+
+it('白話說明不替無成交的債券寫出市價或偏誤', async () => {
+  const untraded = (await repository.getBond('DEMO06'))!;
+  expect(untraded.latest.close).toBeNull();
+  const text = describeBond(untraded, null).sentences.join('');
+  expect(text).toContain('沒有成交');
+  expect(text).not.toContain('理論價');
 });

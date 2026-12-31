@@ -108,3 +108,8 @@ summary { cursor: pointer; }
 details .scroll { max-height: 360px; overflow-y: auto; }
 .prose { max-width: 46rem; }
 .prose li { margin-bottom: 6px; }
+.note { margin-top: 12px; }
+.tag {
+  display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 4px; background: var(--notice);
+  color: var(--ink); font-size: 0.8rem; font-weight: 400; vertical-align: middle;
+}

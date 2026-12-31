@@ -1,4 +1,5 @@
 ---
+import DemoTag from '../../../components/DemoTag.astro';
 import LineChart from '../../../components/LineChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { compareSeries, parseRange, RANGES, sliceRange, type Range } from '../../../lib/compare';
@@ -16,6 +17,7 @@ const { points, stats } = compareSeries(sliceRange(await repository.getHistory(c
 const rows = stats && [
   { label: '區間報酬', pick: (side: typeof stats.bond) => formatPercent(side.totalReturn, { signed: true }) },
   { label: '年化波動度', pick: (side: typeof stats.bond) => formatPercent(side.annualizedVolatility) },
+  { label: '下檔標準差（年化）', pick: (side: typeof stats.bond) => formatPercent(side.downsideDeviation) },
   { label: '最大回落', pick: (side: typeof stats.bond) => formatPercent(side.maxDrawdown) },
 ];
 ---
@@ -108,17 +110,22 @@ const rows = stats && [
           <h2>漲跌參與程度</h2>
           <dl class="stats panel">
             <div>
-              <dt>股票上漲時</dt>
-              <dd>{formatPercent(stats.upParticipation, { digits: 0 })}</dd>
+              <dt>股票上漲時（β⁺）</dt>
+              <dd>{formatPercent(stats.participation?.up ?? null, { digits: 0 })}</dd>
             </div>
             <div>
-              <dt>股票下跌時</dt>
-              <dd>{formatPercent(stats.downParticipation, { digits: 0 })}</dd>
+              <dt>股票下跌時（β⁻）</dt>
+              <dd>{formatPercent(stats.participation?.down ?? null, { digits: 0 })}</dd>
+            </div>
+            <div>
+              <dt>模型隱含的跟隨程度<DemoTag /></dt>
+              <dd>{formatPercent(stats.modelParticipation, { digits: 0 })}</dd>
             </div>
           </dl>
-          <p class="small muted" style="margin-top: 12px">
-            可轉債平均報酬除以股票平均報酬。100% 代表漲跌幅相同。所有指標只用可轉債有成交的 {stats.tradedDays} 天計算（期間共{' '}
-            {stats.totalDays} 個交易日），股票取相同日期。
+          {!stats.participation && <p class="small muted note">成交日太少，無法估計漲跌參與程度。可以改選較長的期間。</p>}
+          <p class="small muted note">
+            股票漲跌 1% 時，可轉債平均跟著變動幾成，由迴歸估計。β⁺ 大於 β⁻ 代表跟漲多於跟跌。所有報酬與風險指標只用可轉債有成交的{' '}
+            {stats.tradedDays} 天計算（期間共 {stats.totalDays} 個交易日），股票取相同日期。
           </p>
         </section>
       </>

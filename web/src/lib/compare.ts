@@ -4,6 +4,8 @@ export const RANGES = { '3m': '3 個月', '6m': '6 個月', '1y': '1 年' } as c
 export type Range = keyof typeof RANGES;
 const TRADING_DAYS: Record<Range, number> = { '3m': 63, '6m': 126, '1y': 252 };
 const TRADING_DAYS_PER_YEAR = 252;
+/** 成交日太少時，漲跌參與程度的估計不可靠，不顯示 */
+const MIN_REGRESSION_PAIRS = 20;
 
 export function parseRange(value: string | null | undefined): Range | null {
   if (value === undefined || value === null || value === '') return '1y';
@@ -17,6 +19,8 @@ export function sliceRange(history: DailyMetric[], range: Range): DailyMetric[] 
 export interface AssetStats {
   totalReturn: number;
   annualizedVolatility: number;
+  /** 只計入負報酬的年化標準差 */
+  downsideDeviation: number;
   /** 由高點回落的最大幅度，為 0 或負值 */
   maxDrawdown: number;
 }
@@ -28,9 +32,10 @@ export interface Comparison {
   stats: {
     bond: AssetStats;
     stock: AssetStats;
-    /** 股票上漲（下跌）期間，可轉債平均報酬 ÷ 股票平均報酬 */
-    upParticipation: number | null;
-    downParticipation: number | null;
+    /** r債 = α + β⁺·max(r股, 0) + β⁻·min(r股, 0)。配對不足時為 null */
+    participation: { up: number; down: number } | null;
+    /** 期間內 Delta × 轉換價值 ÷ 理論價的平均，可與上面兩個係數對照 */
+    modelParticipation: number | null;
     tradedDays: number;
     totalDays: number;
   } | null;
@@ -40,24 +45,54 @@ function assetStats(prices: number[], elapsedDays: number): AssetStats {
   let peak = prices[0]!;
   let maxDrawdown = 0;
   let squared = 0;
+  let downsideSquared = 0;
   for (let i = 1; i < prices.length; i++) {
     const price = prices[i]!;
     peak = Math.max(peak, price);
     maxDrawdown = Math.min(maxDrawdown, price / peak - 1);
-    squared += Math.log(price / prices[i - 1]!) ** 2;
+    const logReturn = Math.log(price / prices[i - 1]!);
+    squared += logReturn ** 2;
+    downsideSquared += Math.min(logReturn, 0) ** 2;
   }
+  // 相鄰成交日的間隔不一定是一天，所以除以實際經過的交易日數
+  const annualize = (sum: number) => Math.sqrt((sum / elapsedDays) * TRADING_DAYS_PER_YEAR);
   return {
     totalReturn: prices.at(-1)! / prices[0]! - 1,
-    // 相鄰成交日的間隔不一定是一天，所以除以實際經過的交易日數
-    annualizedVolatility: Math.sqrt((squared / elapsedDays) * TRADING_DAYS_PER_YEAR),
+    annualizedVolatility: annualize(squared),
+    downsideDeviation: annualize(downsideSquared),
     maxDrawdown,
   };
 }
 
-function participation(pairs: { bond: number; stock: number }[]): number | null {
-  const stock = pairs.reduce((sum, pair) => sum + pair.stock, 0);
-  if (stock === 0) return null;
-  return pairs.reduce((sum, pair) => sum + pair.bond, 0) / stock;
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** 含截距的最小平方法，兩個解釋變數為股票的漲幅與跌幅 */
+function participation(pairs: { bond: number; stock: number }[]): { up: number; down: number } | null {
+  if (pairs.length < MIN_REGRESSION_PAIRS) return null;
+  const up = pairs.map((pair) => Math.max(pair.stock, 0));
+  const down = pairs.map((pair) => Math.min(pair.stock, 0));
+  const bond = pairs.map((pair) => pair.bond);
+  const covariance = (a: number[], b: number[]) => {
+    const [meanA, meanB] = [mean(a), mean(b)];
+    return mean(a.map((value, i) => (value - meanA) * (b[i]! - meanB)));
+  };
+  const uu = covariance(up, up);
+  const dd = covariance(down, down);
+  const ud = covariance(up, down);
+  const ub = covariance(up, bond);
+  const db = covariance(down, bond);
+  const determinant = uu * dd - ud ** 2;
+  if (determinant <= 1e-12 * uu * dd) return null;
+  return { up: (ub * dd - db * ud) / determinant, down: (db * uu - ub * ud) / determinant };
+}
+
+function modelParticipation(history: DailyMetric[]): number | null {
+  const values = history.flatMap((day) =>
+    day.delta === null || day.theoreticalPrice === null
+      ? []
+      : [(day.delta * day.conversionValue) / day.theoreticalPrice],
+  );
+  return values.length > 0 ? mean(values) : null;
 }
 
 /**
@@ -87,8 +122,8 @@ export function compareSeries(history: DailyMetric[]): Comparison {
     stats: {
       bond: assetStats(traded.map((day) => day.bond), elapsed),
       stock: assetStats(traded.map((day) => day.stock), elapsed),
-      upParticipation: participation(pairs.filter((pair) => pair.stock > 0)),
-      downParticipation: participation(pairs.filter((pair) => pair.stock < 0)),
+      participation: participation(pairs),
+      modelParticipation: modelParticipation(history),
       tradedDays: traded.length,
       totalDays: elapsed + 1,
     },
