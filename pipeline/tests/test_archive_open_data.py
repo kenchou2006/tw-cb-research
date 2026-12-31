@@ -313,6 +313,46 @@ def test_changed_file_is_refused(folder):
         importer.read(folder)
 
 
+
+CSV = a.Dataset("rates_cbc", "利率", 3, "https://example.test/x.csv", dated=False, csv=True)
+
+
+def answers(url):
+    return "月,值\n2026M11,1.5\n".encode() if url == CSV.url else body("1151230", "1", "2")
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_files_are_kept_when_there_is_no_database(tmp_path, connect, monkeypatch, broken):
+    """沒有設定資料庫，或資料庫連不上時，原文要留得下來，之後能匯入。"""
+    def unreachable():
+        raise psycopg.OperationalError("down")
+    folder = tmp_path / "saved"
+    results = a.run([QUOTES, CSV], unreachable if broken else None, answers, NOW, folder)
+    assert all(r.startswith("failed") if broken else r == "saved to file" for r in results.values())
+    monkeypatch.setattr(importer, "BY_NAME", {d.name: d for d in (QUOTES, CSV)})
+    items = importer.read(folder)
+    with connect() as conn:
+        assert importer.run(conn, items) == {"quotes": "saved", "rates_cbc": "saved"}
+    assert rows(connect, "dataset, data_date, fetched_at") == [
+        ("quotes", date(2026, 12, 30), NOW), ("rates_cbc", date(2026, 12, 31), NOW)]
+
+
+def test_nothing_is_written_to_files_when_the_database_works(tmp_path, connect):
+    assert a.run([QUOTES], connect, answers, NOW, tmp_path / "saved") == {"quotes": "saved"}
+    assert not (tmp_path / "saved").exists()
+
+
+def test_events_missed_before_a_newer_version_are_still_added(tmp_path, connect, save, monkeypatch):
+    events = a.Dataset("events", "除權息", 4, "https://example.test/e", dated=False)
+    a.run([events], None, lambda url: b'[{"x": "old"}]', NOW, tmp_path)
+    later = datetime(2027, 1, 5, tzinfo=timezone.utc)
+    with connect() as conn:
+        a.save(conn, events, a.check(events, b'[{"x": "new"}]', later), later)
+    monkeypatch.setattr(importer, "BY_NAME", {"events": events})
+    with connect() as conn:
+        assert importer.run(conn, importer.read(tmp_path)) == {"events": "saved"}
+
+
 # ---------------------------------------------------------------- 漏掉的交易日
 
 
