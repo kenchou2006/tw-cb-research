@@ -11,6 +11,7 @@
 | `web/` | 網站與 API（Astro + Hono，目標平台為 Cloudflare Workers） |
 | `db/` | PostgreSQL 資料表與測試（目標平台為 Neon），說明見 [db/README.md](db/README.md) |
 | `pipeline/cb_pricing/` | 理論價、波動度、定價偏誤與情境計算（Python），說明見 [pipeline/cb_pricing/README.md](pipeline/cb_pricing/README.md) |
+| `pipeline/cb_analysis/` | 影響因素、收斂、分組報酬與股債比較（Python），說明見 [pipeline/cb_analysis/README.md](pipeline/cb_analysis/README.md) |
 | `.github/workflows/` | 自動檢查 |
 
 抓資料與計算的 Python 程式放在 `pipeline/`，每日保存開放資料的說明見 [pipeline/README.md](pipeline/README.md)。
@@ -82,7 +83,7 @@ npm run dev
 - 可轉債每日行情與歷史轉換價，需先取得授權。
 - 贖回公告與贖回條款，還沒有可用的來源。
 - 用真實資料計算理論價、偏誤與情境結果。程式已能讀寫資料庫，但還缺除權息、歷史轉換價、贖回條款、利率與信用利差。
-- 偏誤模型、收斂檢定與分組回測的實際計算。
+- 偏誤模型、收斂檢定與分組回測：方法已寫好並用模擬資料檢驗，還沒接上資料庫，也沒有真實結果。
 - 連接 Neon 與部署。
 - 法人買賣與集保戶數。
 - 選配：以 AI 改寫白話說明，並逐一比對數字。
