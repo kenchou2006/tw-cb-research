@@ -32,8 +32,41 @@ def test_standard(result, standard):
         (replace(BOND, puts=(Put(3.5, 101.0),)), MARKET),
         (replace(BOND, coupon=1.0, coupon_times=(1.0,)), MARKET),
         (replace(BOND, call=Call(0, 2, consecutive_days=30, days_met=31)), MARKET),
+        # 股價低於門檻，不可能已連續達標
+        (replace(BOND, call=Call(0, 2, consecutive_days=30, days_met=5)), MARKET),
+        (replace(BOND, call=Call(2, 1)), MARKET),
+        (replace(BOND, call=Call(0, 3.5)), MARKET),
+        (replace(BOND, call=Call(0, 2, trigger_ratio=0.0)), MARKET),
     ],
 )
 def test_bad_input_is_rejected(bond, market):
     with pytest.raises(ValueError):
         price_bond(bond, market)
+
+
+def test_bond_already_past_its_call_trigger_is_worth_its_conversion_value():
+    bond = replace(BOND, call=Call(0, 2.9, consecutive_days=30, days_met=30))
+    value = price_bond(bond, replace(MARKET, stock_price=70.0))
+    assert value.price == pytest.approx(140.0)
+    assert value.delta == 1.0
+
+
+def test_put_on_the_valuation_date_sets_the_floor():
+    value = price_bond(replace(BOND, puts=(Put(0.0, 101.0),)), replace(MARKET, stock_price=20.0))
+    assert (value.price, value.delta) == (101.0, 0.0)
+
+
+def test_more_days_already_met_means_an_earlier_call_and_a_lower_price():
+    prices = [
+        price_bond(replace(BOND, call=Call(0, 2.9, consecutive_days=30, days_met=d)), replace(MARKET, stock_price=66.0)).price
+        for d in (0, 10, 20, 29)
+    ]
+    assert prices == sorted(prices, reverse=True)
+
+
+def test_delta_matches_repricing_near_the_call_trigger():
+    bond = replace(BOND, call=Call(0, 2.9, consecutive_days=30))
+    for stock in (45.0, 60.0, 64.0):
+        up, down = (price_bond(bond, replace(MARKET, stock_price=stock + e)).price for e in (0.25, -0.25))
+        # 轉換價值是股價的 2 倍
+        assert price_bond(bond, replace(MARKET, stock_price=stock)).delta == pytest.approx((up - down) / 1.0, abs=0.01)

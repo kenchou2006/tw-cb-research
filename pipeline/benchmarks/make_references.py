@@ -148,7 +148,7 @@ def finite_difference(c: dict, steps: int, nodes: int) -> float:
     return float(np.interp(target, x, debt + equity))
 
 
-def monte_carlo(c: dict, paths: int = 1_000_000, seed: int = 7) -> tuple[float, float]:
+def monte_carlo(c: dict, paths: int = 4_000_000, seed: int = 7) -> tuple[float, float]:
     """每日收盤、連續 30 日達轉換價 1.3 倍即贖回（投資人改為轉換）；無信用利差與股利，故不會提前自願轉換。
 
     用到期才轉換的解析解當控制變量。
@@ -157,8 +157,8 @@ def monte_carlo(c: dict, paths: int = 1_000_000, seed: int = 7) -> tuple[float, 
     n = round(c["years"] * DAYS)
     dt, r, vol = c["years"] / n, 0.015, c["vol"]
     batches = []
-    for _ in range(10):
-        half = paths // 20
+    for _ in range(40):
+        half = paths // 80
         x = np.full(2 * half, math.log(c["stock"] / 50.0))
         run = np.full(2 * half, c["days_met"])
         alive, payoff = np.ones(2 * half, bool), np.zeros(2 * half)

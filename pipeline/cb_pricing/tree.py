@@ -88,10 +88,11 @@ def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
         """依序處理贖回、賣回、轉換。"""
         convertible = bond.conversion_start - 1e-9 <= t <= conversion_end + 1e-9
         interest = accrued(bond, t)
-        if call and call.start - 1e-9 <= t <= call.end + 1e-9:
+        if callable_now is not None and call and call.start - 1e-9 <= t <= call.end + 1e-9:
             limit = np.maximum(call.price + interest, cv if convertible else 0.0)
             called = callable_now & (debt + equity > limit)
-            debt, equity = np.where(called, 0.0, debt), np.where(called, limit, equity)
+            if called.any():
+                debt, equity = np.where(called, 0.0, debt), np.where(called, limit, equity)
         put = on(put_prices, t)
         if put is not None:
             floor = put_prices[put] + interest
@@ -99,7 +100,8 @@ def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
             debt, equity = np.where(exercised, floor, debt), np.where(exercised, 0.0, equity)
         if convertible:
             converted = debt + equity < cv
-            debt, equity = np.where(converted, 0.0, debt), np.where(converted, cv, equity)
+            if converted.any():
+                debt, equity = np.where(converted, 0.0, debt), np.where(converted, cv, equity)
         return debt, equity
 
     # 到期時轉換就領不到最後一期票息
@@ -120,7 +122,7 @@ def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
         due[-1] = True
         shape = (call.consecutive_days, 1)
         blocks = [
-            (slice(None), np.zeros(len(x), bool), debt, equity),
+            (slice(None), None, debt, equity),
             (near, due, np.tile(debt[near], shape), np.tile(equity[near], shape)),
         ]
     else:
@@ -150,9 +152,11 @@ def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
 
         def hold(v, discount, edge_growth, up=up, down=down):
             out = np.empty_like(v)
-            out[..., 1:-1] = up * v[..., 2:] + (1 - up - down) * v[..., 1:-1] + down * v[..., :-2]
-            out[..., 0], out[..., -1] = v[..., 0], v[..., -1] * edge_growth
-            return out * discount
+            out[..., 1:-1] = (1 - up - down) * discount * v[..., 1:-1]
+            out[..., 1:-1] += up * discount * v[..., 2:]
+            out[..., 1:-1] += down * discount * v[..., :-2]
+            out[..., 0], out[..., -1] = v[..., 0] * discount, v[..., -1] * edge_growth * discount
+            return out
 
         coupon = bond.coupon if on(coupon_dates, times[i]) is not None else 0.0
         updated = []

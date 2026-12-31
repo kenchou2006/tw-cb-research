@@ -93,5 +93,14 @@ def validate(bond: Bond, market: Market) -> None:
     if bond.coupon and bond.coupon_times and bond.coupon_period <= 0:
         raise ValueError("有票息時必須提供 coupon_period")
     call = bond.call
-    if call and (call.consecutive_days < 1 or not 0 <= call.days_met <= call.consecutive_days):
+    if call is None:
+        return
+    if not call.start <= call.end <= bond.maturity:
+        raise ValueError("贖回期間必須在到期日以前，且開始日不晚於結束日")
+    if call.trigger_ratio is not None and call.trigger_ratio <= 0:
+        raise ValueError("贖回門檻必須大於 0")
+    if call.consecutive_days < 1 or not 0 <= call.days_met <= call.consecutive_days:
         raise ValueError("連續天數設定不合理")
+    if call.days_met and call.trigger_ratio is not None:
+        if market.stock_price < call.trigger_ratio * bond.conversion_price * (1 - 1e-9):
+            raise ValueError("股價低於贖回門檻時，已連續達標天數必須是 0")
