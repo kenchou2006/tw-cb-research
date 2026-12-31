@@ -8,10 +8,10 @@
 pip install -r pipeline/requirements-dev.txt
 python pipeline/archive_open_data.py --dry-run          # 只檢查來源，不寫入
 DATABASE_URL=... python pipeline/archive_open_data.py   # 寫入
-TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipeline   # 只能用本機資料庫
+TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipeline/tests/test_archive_open_data.py   # 只能用本機資料庫
 ```
 
-`.github/workflows/archive-open-data.yml` 每天在臺灣時間 08:17 與 20:17 執行。在 main 以外的分支推送時，只會測試與檢查來源。
+`.github/workflows/archive-open-data.yml` 每天在臺灣時間 08:17 與 20:17 執行。在 main 以外的分支修改相關檔案時，只會測試與檢查來源。
 
 | 內容 | 何時存一份 |
 | --- | --- |

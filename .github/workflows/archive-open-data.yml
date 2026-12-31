@@ -6,7 +6,13 @@ on:
     - cron: '17 0,12 * * *'
   workflow_dispatch:
   push:
-    paths: ['pipeline/**', 'db/migrations/**', '.github/workflows/archive-open-data.yml']
+    paths:
+      - pipeline/archive_open_data.py
+      - pipeline/tests/test_archive_open_data.py
+      - pipeline/requirements.txt
+      - pipeline/requirements-dev.txt
+      - db/migrations/0002_open_data_archive.sql
+      - .github/workflows/archive-open-data.yml
 
 permissions:
   contents: read
@@ -33,7 +39,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install -r pipeline/requirements-dev.txt
-      - run: python -m pytest -q pipeline
+      - run: python -m pytest -q pipeline/tests/test_archive_open_data.py
 
   archive:
     needs: test
