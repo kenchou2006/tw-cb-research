@@ -98,9 +98,9 @@ describe('股債對比', () => {
     // 只有兩段報酬，不足以估計參與程度
     expect(stats!.participation).toBeNull();
     // 三個交易日間隔，兩段報酬
-    const expected = Math.sqrt(((Math.log(1.1) ** 2 + Math.log(0.9) ** 2) / 3) * 252);
+    const expected = Math.sqrt(((Math.log(1.1) ** 2 + Math.log(0.9) ** 2) / 3) * 244);
     expect(stats!.bond.annualizedVolatility).toBeCloseTo(expected);
-    expect(stats!.bond.downsideDeviation).toBeCloseTo(Math.sqrt((Math.log(0.9) ** 2 / 3) * 252));
+    expect(stats!.bond.downsideDeviation).toBeCloseTo(Math.sqrt((Math.log(0.9) ** 2 / 3) * 244));
     expect(stats).toMatchObject({ tradedDays: 3, totalDays: 4 });
   });
 

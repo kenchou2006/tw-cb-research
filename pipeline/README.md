@@ -174,6 +174,17 @@ DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatili
 - 評價方法改變時，要更新程式裡的 `MODEL_VERSION`。
 - 執行帳號是 `valuation_writer`，由 `0004_valuation_inputs.sql` 建立，不能修改輸入或發布版本。
 
+計算量與空間（實測每筆約 0.1 秒、170 bytes）：
+
+| | 方案二（約 380 檔、7 個月） | 方案一（約 940 檔、6 年） |
+| --- | --- | --- |
+| 一組設定的筆數 | 約 5 萬 | 最多約 45 萬 |
+| 四核心計算時間 | 約 20 分鐘 | 約 3 小時 |
+| 一組設定佔用空間 | 約 10 MB | 約 75 MB |
+
+研究要跑 7 組左右（基準、60 與 250 日波動度、落後 20 與 60 日、高低兩組利差）。方案一全部放進 Neon 會接近免費方案的 1 GB，
+所以請在自己電腦的 PostgreSQL 計算，Neon 只放基準那一組。
+
 ## 估計研究結果
 
 `run_study.py` 讀取可轉債行情與 `value_bonds.py` 的理論價，計算影響因素、收斂、分組報酬、股債參與程度與偏誤模型，寫回 `core`，由網站的研究頁顯示。方法見 [cb_analysis/README.md](cb_analysis/README.md)。

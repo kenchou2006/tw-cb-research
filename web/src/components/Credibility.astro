@@ -47,7 +47,7 @@ const REASONS = {
         </dl>
         <p class="small muted note">
           股價不變，把波動度增減 {formatPercent(result.maxVolatilityChange, { digits: 0 }).replace('%', '')} 個百分點、信用利差增減{' '}
-          {formatPercent(result.maxSpreadChange, { digits: 0 }).replace('%', '')} 個百分點，共 {result.count} 種組合。方向全部相同才標為穩定。
+          {formatPercent(result.maxSpreadChange, { digits: 0 }).replace('%', '')} 個百分點，共 {result.count} 種組合；利差最低降到 0。方向全部相同才標為穩定。
           穩定不代表真的錯價，因為所有組合都用同一個模型。
         </p>
       </div>
