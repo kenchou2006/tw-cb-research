@@ -12,7 +12,7 @@
 | `db/` | PostgreSQL 資料表與測試（目標平台為 Neon），說明見 [db/README.md](db/README.md) |
 | `.github/workflows/` | 自動檢查 |
 
-抓資料與計算的 Python 程式之後會放在 `pipeline/`。
+抓資料與計算的 Python 程式放在 `pipeline/`，每日保存開放資料的說明見 [pipeline/README.md](pipeline/README.md)。
 
 ## 在本機執行
 
@@ -61,7 +61,7 @@ npm run dev
 
 尚未完成：
 
-- 匯入政府開放資料（股票行情、可轉債發行資料、財報），並每日保存快照。
+- 把每日保存的政府開放資料（股票行情、可轉債發行資料、財報）轉進網站資料表。
 - 可轉債每日行情與歷史轉換價，需先取得授權。
 - 評價模型、偏誤模型、情境結果、收斂檢定與分組回測的實際計算。
 - 連接 Neon 與部署。

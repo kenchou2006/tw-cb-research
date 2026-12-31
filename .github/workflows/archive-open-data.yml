@@ -1,0 +1,65 @@
+name: 保存開放資料
+
+on:
+  schedule:
+    # 臺灣時間每天 08:17 與 20:17；第二次用來補救第一次失敗。沒有新內容時不會寫入
+    - cron: '17 0,12 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - pipeline/archive_open_data.py
+      - pipeline/tests/test_archive_open_data.py
+      - pipeline/requirements.txt
+      - pipeline/requirements-dev.txt
+      - db/migrations/0002_open_data_archive.sql
+      - .github/workflows/archive-open-data.yml
+
+permissions:
+  contents: read
+
+concurrency: archive-open-data-${{ github.ref }}
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r pipeline/requirements-dev.txt
+      - run: python -m pytest -q pipeline/tests/test_archive_open_data.py
+
+  archive:
+    needs: test
+    # 排程與手動執行時會略過 test，仍要執行這個工作
+    if: ${{ !cancelled() && needs.test.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: 檢查來源（main 以外的分支不寫入）
+        if: github.ref != 'refs/heads/main'
+        run: python pipeline/archive_open_data.py --dry-run
+
+      - name: 保存到 Neon
+        if: github.ref == 'refs/heads/main'
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_DATABASE_URL }}
+        run: python pipeline/archive_open_data.py
