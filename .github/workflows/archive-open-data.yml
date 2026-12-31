@@ -1,0 +1,54 @@
+name: 保存開放資料
+
+on:
+  schedule:
+    # 臺灣時間每天 08:17 與 20:17；第二次用來補救第一次失敗。沒有新內容時不會產生 commit
+    - cron: '17 0,12 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['pipeline/**', '.github/workflows/archive-open-data.yml']
+
+permissions:
+  contents: write
+
+concurrency: archive-open-data-${{ github.ref }}
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install pytest==9.1.1 && python -m pytest -q pipeline
+
+      - name: 取出存檔分支
+        if: github.ref == 'refs/heads/main'
+        run: |
+          status=0
+          git ls-remote --exit-code --heads origin open-data || status=$?
+          case $status in
+            0) git fetch --depth=1 origin open-data
+               git worktree add -B open-data "$RUNNER_TEMP/archive" FETCH_HEAD ;;
+            2) git worktree add --orphan -b open-data "$RUNNER_TEMP/archive" ;;
+            *) exit "$status" ;;
+          esac
+
+      # main 以外的分支只試抓，不保存
+      - name: 抓取
+        id: fetch
+        run: python pipeline/archive_open_data.py "$RUNNER_TEMP/archive"
+
+      # 部分來源失敗時，仍要保存已抓到的資料
+      - name: 保存
+        if: ${{ !cancelled() && steps.fetch.outcome != 'skipped' && github.ref == 'refs/heads/main' }}
+        run: |
+          cd "$RUNNER_TEMP/archive"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -qm "保存開放資料 $(date -u +%FT%H:%MZ)"
+          git push origin open-data
