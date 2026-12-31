@@ -1,0 +1,191 @@
+---
+import { niceTicks } from '../lib/chart-scale';
+import { formatNumber } from '../lib/format';
+
+interface Props {
+  label: string;
+  dates: string[];
+  /** 顏色依序使用 --series-1、2、3。null 的日子不畫點，線段直接連到下一個有值的日子。 */
+  series: { name: string; values: (number | null)[]; color: 1 | 2 | 3 }[];
+  /** 值為 null 時顯示的文字 */
+  emptyText: string;
+}
+
+const { label, dates, series, emptyText } = Astro.props;
+
+const WIDTH = 860;
+const HEIGHT = 320;
+const LEFT = 48;
+const RIGHT = 12;
+const TOP = 12;
+const BOTTOM = 28;
+
+const values = series.flatMap((item) => item.values).filter((value) => value !== null);
+const ticks = niceTicks(Math.min(...values), Math.max(...values));
+const low = ticks[0]!;
+const high = ticks.at(-1)!;
+const x = (index: number) => LEFT + (index / Math.max(dates.length - 1, 1)) * (WIDTH - LEFT - RIGHT);
+const y = (value: number) => TOP + ((high - value) / (high - low)) * (HEIGHT - TOP - BOTTOM);
+
+const path = (points: (number | null)[]) =>
+  points
+    .flatMap((value, index) => (value === null ? [] : [`${x(index).toFixed(1)},${y(value).toFixed(1)}`]))
+    .map((point, i) => `${i === 0 ? 'M' : 'L'}${point}`)
+    .join('');
+
+// 每個月的第一個交易日，最多標六個
+const monthStarts = dates.flatMap((date, index) =>
+  index > 0 && date.slice(0, 7) !== dates[index - 1]!.slice(0, 7) ? [index] : [],
+);
+const every = Math.ceil(monthStarts.length / 6);
+const xTicks = monthStarts.filter((_, i) => i % every === 0);
+
+const payload = JSON.stringify({
+  dates,
+  emptyText,
+  xs: dates.map((_, index) => Number(x(index).toFixed(1))),
+  series: series.map((item) => ({ name: item.name, color: item.color, values: item.values })),
+});
+---
+
+<line-chart class="line-chart" data-chart={payload}>
+  <ul class="legend">
+    {
+      series.map((item) => (
+        <li>
+          <span class="key" style={`background: var(--series-${item.color})`} />
+          {item.name}
+        </li>
+      ))
+    }
+  </ul>
+  <div class="scroll">
+    <div class="plot">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${label}。可用左右鍵逐日查看。`} tabindex="0">
+        {
+          ticks.map((tick) => (
+            <g>
+              <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === low ? 'var(--axis)' : 'var(--grid)'} />
+              <text x={LEFT - 8} y={y(tick)} dy="0.35em" text-anchor="end">
+                {formatNumber(tick, Number.isInteger(tick) ? 0 : 1)}
+              </text>
+            </g>
+          ))
+        }
+        {
+          xTicks.map((index) => (
+            <text x={x(index)} y={HEIGHT - 8} text-anchor="middle">
+              {dates[index]!.slice(0, 7)}
+            </text>
+          ))
+        }
+        {
+          series.map((item) => (
+            <path
+              d={path(item.values)}
+              fill="none"
+              stroke={`var(--series-${item.color})`}
+              stroke-width="2"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          ))
+        }
+        <line class="crosshair" y1={TOP} y2={HEIGHT - BOTTOM} stroke="var(--ink-2)" visibility="hidden"></line>
+      </svg>
+      <div class="tooltip" role="status" hidden></div>
+    </div>
+  </div>
+</line-chart>
+
+<style>
+  .line-chart { display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 0.875rem; }
+  .legend li { display: flex; align-items: center; gap: 8px; }
+  .key { width: 16px; height: 3px; border-radius: 2px; }
+  .plot { position: relative; min-width: 620px; }
+  svg { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; }
+  text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tooltip {
+    position: absolute; top: 8px; padding: 8px 12px; pointer-events: none; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; font-size: 0.85rem;
+  }
+</style>
+
+<style is:global>
+  .line-chart .tooltip div { display: flex; align-items: center; gap: 8px; }
+  .line-chart .tooltip i { width: 12px; height: 3px; border-radius: 2px; }
+  .line-chart .tooltip span { color: var(--ink-2); }
+</style>
+
+<script>
+  interface ChartData {
+    dates: string[];
+    xs: number[];
+    emptyText: string;
+    series: { name: string; color: number; values: (number | null)[] }[];
+  }
+
+  class LineChart extends HTMLElement {
+    connectedCallback() {
+      const data = JSON.parse(this.dataset.chart!) as ChartData;
+      const svg = this.querySelector('svg')!;
+      const crosshair = this.querySelector('.crosshair')!;
+      const tooltip = this.querySelector<HTMLElement>('.tooltip')!;
+      const viewWidth = svg.viewBox.baseVal.width;
+      // 窄螢幕要左右捲動，先停在最新的日期
+      const scroller = this.querySelector('.scroll')!;
+      scroller.scrollLeft = scroller.scrollWidth;
+      let current = data.dates.length - 1;
+
+      const show = (index: number) => {
+        current = Math.max(0, Math.min(data.dates.length - 1, index));
+        const x = data.xs[current]!;
+        crosshair.setAttribute('x1', String(x));
+        crosshair.setAttribute('x2', String(x));
+        crosshair.setAttribute('visibility', 'visible');
+
+        const rows = data.series.map((series) => {
+          const row = document.createElement('div');
+          const key = document.createElement('i');
+          key.style.background = `var(--series-${series.color})`;
+          const value = document.createElement('strong');
+          value.textContent = series.values[current]?.toFixed(2) ?? data.emptyText;
+          const name = document.createElement('span');
+          name.textContent = series.name;
+          row.append(key, value, name);
+          return row;
+        });
+        const date = document.createElement('span');
+        date.textContent = data.dates[current]!;
+        tooltip.replaceChildren(date, ...rows);
+        tooltip.hidden = false;
+
+        const left = (x / viewWidth) * svg.clientWidth;
+        const flip = left + tooltip.offsetWidth + 16 > svg.clientWidth;
+        tooltip.style.left = `${flip ? left - tooltip.offsetWidth - 12 : left + 12}px`;
+      };
+      const hide = () => {
+        crosshair.setAttribute('visibility', 'hidden');
+        tooltip.hidden = true;
+      };
+
+      svg.addEventListener('pointermove', (event) => {
+        const box = svg.getBoundingClientRect();
+        const x = ((event.clientX - box.left) / box.width) * viewWidth;
+        const first = data.xs[0]!;
+        const last = data.xs.at(-1)!;
+        show(Math.round(((x - first) / (last - first)) * (data.xs.length - 1)));
+      });
+      svg.addEventListener('pointerleave', hide);
+      svg.addEventListener('focus', () => show(current));
+      svg.addEventListener('blur', hide);
+      svg.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        show(current + (event.key === 'ArrowLeft' ? -1 : 1));
+      });
+    }
+  }
+  customElements.define('line-chart', LineChart);
+</script>

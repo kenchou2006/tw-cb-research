@@ -1,0 +1,59 @@
+# 資料庫
+
+以 PostgreSQL 16 測試，目標平台為 Neon。
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_init.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試後會回復，不留資料
+```
+
+測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
+
+## 兩個 schema
+
+- `core`：pipeline 寫入的完整資料，可能包含不得公開的來源。
+- `web`：網站讀取的 view。只列出 `core.data_source.public_display = true` 的來源，新來源預設不公開。
+
+網站使用的帳號只給 `web` 的讀取權限：
+
+```sql
+grant usage on schema web to <網站帳號>;
+grant select on all tables in schema web to <網站帳號>;
+```
+
+模型結果是由多種輸入算出來的，資料庫無法自動判斷能不能公開。發布模型版本（`model_run.is_published = true`）前，要先確認所有輸入的授權都允許公開衍生結果。
+
+## 資料表
+
+| 分類 | 資料表 | 一列代表 |
+| --- | --- | --- |
+| 來源 | `data_source` | 一個資料來源與授權 |
+| | `ingest_run` | 一次匯入 |
+| 主檔 | `stock` | 一檔股票 |
+| | `bond` | 一檔可轉債，已下櫃的也保留 |
+| 條款 | `conversion_price` | 一次轉換價生效 |
+| | `put_schedule` | 一個賣回日 |
+| | `call_term` | 一項贖回條款 |
+| | `bond_balance` | 某日的餘額 |
+| | `bond_event` | 一個事件 |
+| 每日 | `bond_daily_price` | 一檔可轉債的一個交易日 |
+| | `stock_daily_price` | 一檔股票的一個交易日 |
+| | `risk_free_rate` | 某日某年期的無風險利率 |
+| 模型 | `model_run` | 一個模型版本 |
+| | `valuation` | 某版本對某日的理論價，含當時的輸入 |
+| | `deviation_prediction` | 某版本對某日偏誤的預測 |
+| | `deviation_contribution` | 一個特徵的 SHAP 貢獻 |
+
+## 設計重點
+
+- **轉換價依生效日保存。** 某日適用的轉換價是生效日不晚於該日的最新一列。公告日另存，讓模型只用當時已知的資訊。
+- **無成交日也要有一列。** 成交量為 0 時收盤價必須是空值，參考價存在另一欄。
+- **股價存原始值與還原係數。** 轉換價值用原始股價，報酬與波動度用還原股價。
+- **每種模型同時只發布一個版本。** 重算時可以保留舊版本，切換後網站才會改變。
+- **已減少比例不等於已轉換比例。** 只有餘額時，分不出轉換、賣回與買回。
+
+## 待確認
+
+- 政府開放資料的發行資料只有「發行時轉換價格」，歷次轉換價需要其他來源。
+- 可轉債每日行情需先取得授權，才能匯入並設為公開。
+- 發行資料中有些列沒有債券代碼，無法放進以代碼為主鍵的 `bond`，匯入時應計入 `ingest_run.rows_rejected`。

@@ -1,0 +1,130 @@
+import { daysBetween, yearsBetween } from './dates';
+import type { BondSummary } from './types';
+
+export const TABS = {
+  all: { label: '全部', hint: '所有流通中的可轉債' },
+  new: { label: '新發行', hint: '發行未滿 90 天' },
+  put: { label: '一年內可賣回', hint: '下一個賣回日在 365 天內' },
+  'low-premium': { label: '低溢價', hint: '轉換溢價率 5% 以下' },
+  'below-model': { label: '市價低於理論價', hint: '定價偏誤為負值' },
+} as const;
+export type Tab = keyof typeof TABS;
+
+export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put'] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
+export interface ListQuery {
+  tab: Tab;
+  q: string;
+  priceMax: number | null;
+  premiumMax: number | null;
+  yearsMax: number | null;
+  secured: 'yes' | 'no' | null;
+  deviationMax: number | null;
+  sort: SortKey;
+  dir: 'asc' | 'desc';
+}
+
+/** 不合法的值會用預設值代替，並把參數名稱放進 errors。百分比參數以 % 為單位。 */
+export function parseListQuery(params: URLSearchParams): { query: ListQuery; errors: string[] } {
+  const errors: string[] = [];
+
+  const choice = <T extends string>(name: string, allowed: readonly T[]): T | null => {
+    const raw = params.get(name);
+    if (!raw) return null;
+    if ((allowed as readonly string[]).includes(raw)) return raw as T;
+    errors.push(name);
+    return null;
+  };
+  const number = (name: string): number | null => {
+    const raw = params.get(name)?.trim();
+    if (!raw) return null;
+    const value = Number(raw);
+    if (Number.isFinite(value)) return value;
+    errors.push(name);
+    return null;
+  };
+
+  const query: ListQuery = {
+    tab: choice('tab', Object.keys(TABS) as Tab[]) ?? 'all',
+    q: params.get('q')?.trim() ?? '',
+    priceMax: number('priceMax'),
+    premiumMax: number('premiumMax'),
+    yearsMax: number('yearsMax'),
+    secured: choice('secured', ['yes', 'no']),
+    deviationMax: number('deviationMax'),
+    sort: choice('sort', SORT_KEYS) ?? 'code',
+    dir: choice('dir', ['asc', 'desc']) ?? 'asc',
+  };
+  return { query, errors };
+}
+
+const atMost = (value: number | null, max: number | null) => max === null || (value !== null && value <= max);
+
+function matchesTab({ bond, latest }: BondSummary, tab: Tab, today: string): boolean {
+  switch (tab) {
+    case 'all':
+      return true;
+    case 'new':
+      return daysBetween(bond.issueDate, today) < 90;
+    case 'put': {
+      if (!bond.nextPutDate) return false;
+      const days = daysBetween(today, bond.nextPutDate);
+      return days >= 0 && days <= 365;
+    }
+    case 'low-premium':
+      return latest.premium !== null && latest.premium <= 0.05;
+    case 'below-model':
+      return latest.deviation !== null && latest.deviation < 0;
+  }
+}
+
+function sortValue({ bond, latest }: BondSummary, key: SortKey): string | number | null {
+  switch (key) {
+    case 'code':
+      return bond.code;
+    case 'price':
+      return latest.close;
+    case 'value':
+      return latest.conversionValue;
+    case 'premium':
+      return latest.premium;
+    case 'theory':
+      return latest.theoreticalPrice;
+    case 'deviation':
+      return latest.deviation;
+    case 'years':
+      return bond.maturityDate;
+    case 'put':
+      return bond.nextPutDate;
+  }
+}
+
+export function applyListQuery(all: BondSummary[], query: ListQuery, today: string): BondSummary[] {
+  const needle = query.q.toLowerCase();
+  const percent = (value: number | null) => (value === null ? null : value / 100);
+  const sign = query.dir === 'asc' ? 1 : -1;
+
+  return all
+    .filter((item) => {
+      const { bond, latest } = item;
+      return (
+        matchesTab(item, query.tab, today) &&
+        [bond.code, bond.name, bond.stockId, bond.stockName].some((text) => text.toLowerCase().includes(needle)) &&
+        atMost(latest.close, query.priceMax) &&
+        atMost(latest.premium, percent(query.premiumMax)) &&
+        atMost(latest.deviation, percent(query.deviationMax)) &&
+        atMost(yearsBetween(today, bond.maturityDate), query.yearsMax) &&
+        (query.secured === null || bond.isSecured === (query.secured === 'yes'))
+      );
+    })
+    .sort((a, b) => {
+      const left = sortValue(a, query.sort);
+      const right = sortValue(b, query.sort);
+      if (left === right) return a.bond.code < b.bond.code ? -1 : 1;
+      // 沒有值的一律排最後，不受排序方向影響
+      if (left === null) return 1;
+      if (right === null) return -1;
+      return left < right ? -sign : sign;
+    });
+}

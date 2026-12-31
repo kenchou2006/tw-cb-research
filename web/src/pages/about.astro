@@ -1,0 +1,68 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { formatPercent } from '../lib/format';
+import { repository } from '../lib/repository';
+
+const [meta, bonds] = await Promise.all([repository.getMeta(), repository.listBonds()]);
+const histories = await Promise.all(bonds.map(({ bond }) => repository.getHistory(bond.code)));
+const observations = histories.flat();
+const untraded = observations.filter((day) => day.close === null).length / observations.length;
+---
+
+<Layout title="方法與資料">
+  <div class="prose">
+    <div class="page-head">
+      <h1>方法與資料</h1>
+      <p class="muted">本站比較可轉換公司債的市價與模型理論價，並說明偏離的可能原因。</p>
+    </div>
+
+    <section class="section">
+      <h2>指標算法</h2>
+      <p>可轉債以每 100 元面額報價，每張面額 10 萬元。</p>
+      <ul>
+        <li><strong>轉換價值</strong> = 100 ÷ 轉換價 × 股價</li>
+        <li><strong>轉換溢價率</strong> = 可轉債市價 ÷ 轉換價值 − 1</li>
+        <li><strong>定價偏誤</strong> =（市價 − 理論價）÷ 理論價。負值代表市價低於模型理論價。</li>
+        <li><strong>已減少比例</strong> = 1 − 餘額 ÷ 發行總額，包含轉換、賣回與買回。</li>
+        <li><strong>年化波動度</strong> = 對數報酬平方和 ÷ 經過的交易日數 × 252，再開根號。</li>
+      </ul>
+      <p>轉換價依生效日套用，公告後、生效前仍使用原轉換價。</p>
+    </section>
+
+    <section class="section">
+      <h2>無成交的處理</h2>
+      <p>
+        可轉債不一定每天成交。沒有成交的日子會標示「無成交」，不用參考價代替，也不計算溢價率與偏誤。目前資料中有
+        {formatPercent(untraded)} 的觀察值沒有成交。
+      </p>
+    </section>
+
+    <section class="section">
+      <h2>模型</h2>
+      <p>
+        研究規劃以納入信用風險的評價模型計算理論價，再用可解釋的機器學習模型分析偏誤。<strong>兩個模型都還沒有完成</strong>，目前頁面上的理論價與偏誤原因是虛構的示範值。
+      </p>
+      <p>理論價取決於波動度、信用利差等假設，偏誤可能來自市場，也可能來自模型本身。</p>
+    </section>
+
+    <section class="section">
+      <h2>資料來源</h2>
+      <p>目前使用：</p>
+      <ul>
+        {meta.sources.map((source) => <li><strong>{source.name}</strong>：{source.attribution}</li>)}
+      </ul>
+      <p>規劃使用政府資料開放平臺的資料集（尚未匯入）：</p>
+      <ul>
+        <li><a href="https://data.gov.tw/dataset/11406">轉（交）換債發行資料</a></li>
+        <li><a href="https://data.gov.tw/dataset/11549">上市個股日成交資訊</a></li>
+        <li><a href="https://data.gov.tw/dataset/11371">上櫃股票收盤行情</a></li>
+      </ul>
+      <p>可轉債每日行情與歷史轉換價的來源還在確認授權。</p>
+    </section>
+
+    <section class="section">
+      <h2>使用限制</h2>
+      <p>本站是學術研究成果，不提供投資建議。</p>
+    </section>
+  </div>
+</Layout>

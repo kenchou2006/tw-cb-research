@@ -1,0 +1,110 @@
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --accent: #1b64be;
+  --notice: #fff3d6;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --positive: #257de0;
+  --negative: #ec4647;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --accent: #84b9f3;
+    --notice: #3a2e10;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --positive: #338ced;
+    --negative: #eb6263;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+a { color: var(--accent); }
+h1 { margin: 0 0 4px; font-size: 1.6rem; line-height: 1.3; }
+h2 { margin: 0 0 12px; font-size: 1.15rem; }
+p { margin: 0 0 12px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wrap { max-width: 1120px; margin-inline: auto; padding-inline: 16px; }
+.muted { color: var(--ink-2); }
+.small { font-size: 0.875rem; }
+.nowrap { white-space: nowrap; }
+
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 16px; top: 8px; z-index: 2; padding: 4px 12px; background: var(--surface); }
+
+.notice { background: var(--notice); font-size: 0.9rem; }
+.notice .wrap { padding-block: 8px; }
+
+.site-header { background: var(--surface); border-bottom: 1px solid var(--grid); }
+.site-header .wrap { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; padding-block: 12px; }
+.brand { font-weight: 600; color: inherit; text-decoration: none; }
+nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
+[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
+
+main { padding-block: 28px 48px; }
+footer { border-top: 1px solid var(--grid); padding-block: 20px; }
+.page-head { margin-bottom: 20px; }
+.section { margin-top: 32px; }
+
+.panel { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 16px; }
+
+.links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 16px; padding: 0; list-style: none; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+.filters label { display: grid; gap: 2px; font-size: 0.875rem; color: var(--ink-2); }
+.filters input, .filters select {
+  width: 8.5rem; height: 38px; padding: 6px 8px; font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--axis); border-radius: 6px;
+}
+.filters button {
+  height: 38px; padding: 0 16px; font: inherit; color: var(--surface);
+  background: var(--ink); border: 0; border-radius: 6px; cursor: pointer;
+}
+
+.scroll { overflow-x: auto; position: relative; }
+table { width: 100%; border-collapse: collapse; font-size: 0.925rem; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+tbody tr:last-child > * { border-bottom: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th a { color: inherit; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; }
+.stats dt { color: var(--ink-2); font-size: 0.875rem; }
+.stats dd { margin: 0; font-size: 1.6rem; font-weight: 600; line-height: 1.3; }
+.stats dd small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--ink-2); }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 32px; margin: 0; }
+.facts div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--grid); }
+.facts dt { color: var(--ink-2); }
+.facts dd { margin: 0; text-align: right; }
+
+details { margin-top: 12px; }
+summary { cursor: pointer; }
+details .scroll { max-height: 360px; overflow-y: auto; }
+.prose { max-width: 46rem; }
+.prose li { margin-bottom: 6px; }

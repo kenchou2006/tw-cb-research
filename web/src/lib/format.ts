@@ -1,0 +1,41 @@
+import type { ConversionPriceChange, EventType } from './types';
+
+export const EMPTY = '—';
+
+export function formatNumber(value: number | null, digits = 2): string {
+  if (value === null) return EMPTY;
+  return value.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+export function formatPercent(value: number | null, { digits = 1, signed = false } = {}): string {
+  if (value === null) return EMPTY;
+  return value.toLocaleString('zh-TW', {
+    style: 'percent',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: signed ? 'exceptZero' : 'negative',
+  });
+}
+
+/** 以億元表示 */
+export function formatHundredMillion(amount: number): string {
+  return `${formatNumber(amount / 1e8, 1)} 億元`;
+}
+
+export const EVENT_LABELS: Record<EventType, string> = {
+  listing: '上櫃',
+  put: '賣回',
+  maturity: '到期',
+  conversion_price_change: '轉換價調整',
+  conversion_suspension: '停止轉換',
+  call: '贖回',
+  delisting: '下櫃',
+};
+
+export const REASON_LABELS: Record<ConversionPriceChange['reason'], string> = {
+  issue: '發行',
+  dividend: '除權息',
+  capital_change: '股本變動',
+  reset: '重設',
+  other: '其他',
+};

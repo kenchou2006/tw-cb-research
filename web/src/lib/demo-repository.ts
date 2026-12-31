@@ -1,0 +1,246 @@
+// 示範資料：全部由固定種子的亂數產生，公司、代號、價格與事件皆為虛構。
+// 理論價用一個平滑函數湊出外形，不是研究的評價模型。
+
+import { addDays, yearsBetween } from './dates';
+import { conversionPremium, conversionValue, priceDeviation } from './metrics';
+import type { Repository } from './repository';
+import type {
+  Bond,
+  BondEvent,
+  BondSummary,
+  ConversionPriceChange,
+  DailyMetric,
+  Explanation,
+} from './types';
+
+const DATA_DATE = '2026-12-30';
+const HISTORY_DAYS = 260;
+
+interface Spec {
+  id: string;
+  company: string;
+  issueDate: string;
+  /** 從發行日起算第幾年可賣回；null 表示沒有賣回權 */
+  putYear: number | null;
+  issueAmount: number;
+  remaining: number;
+  guarantor: string | null;
+  stockPrice: number;
+  conversionPrice: number;
+  volatility: number;
+  creditSpread: number;
+  /** 每天有成交的機率 */
+  liquidity: number;
+  /** 偏誤的長期平均 */
+  bias: number;
+  reset?: { effectiveDate: string; price: number; reason: ConversionPriceChange['reason'] };
+  suspension?: { startDate: string; endDate: string };
+}
+
+// 發行期間一律 3 年
+const SPECS: Spec[] = [
+  { id: '01', company: '甲電子', issueDate: '2025-01-15', putYear: 2, issueAmount: 1.5e9, remaining: 0.82, guarantor: null, stockPrice: 62, conversionPrice: 58, volatility: 0.38, creditSpread: 0.021, liquidity: 0.95, bias: -0.02, reset: { effectiveDate: '2026-08-05', price: 55.4, reason: 'dividend' } },
+  { id: '02', company: '乙材料', issueDate: '2024-01-22', putYear: 2, issueAmount: 8e8, remaining: 0.35, guarantor: '示範銀行', stockPrice: 41, conversionPrice: 36, volatility: 0.31, creditSpread: 0.012, liquidity: 0.7, bias: 0.01 },
+  { id: '03', company: '丙生技', issueDate: '2026-10-19', putYear: 2, issueAmount: 6e8, remaining: 1, guarantor: null, stockPrice: 118, conversionPrice: 126, volatility: 0.46, creditSpread: 0.034, liquidity: 0.9, bias: 0.035 },
+  { id: '04', company: '丁航運', issueDate: '2025-06-11', putYear: 2, issueAmount: 2e9, remaining: 0.97, guarantor: null, stockPrice: 27, conversionPrice: 33.5, volatility: 0.35, creditSpread: 0.028, liquidity: 0.55, bias: -0.045, reset: { effectiveDate: '2027-01-12', price: 31.8, reason: 'capital_change' }, suspension: { startDate: '2027-01-08', endDate: '2027-01-14' } },
+  { id: '05', company: '戊光電', issueDate: '2025-03-03', putYear: 2, issueAmount: 1e9, remaining: 0.64, guarantor: null, stockPrice: 88, conversionPrice: 61, volatility: 0.42, creditSpread: 0.025, liquidity: 0.98, bias: -0.008 },
+  { id: '06', company: '己營建', issueDate: '2024-09-09', putYear: null, issueAmount: 5e8, remaining: 0.99, guarantor: '示範銀行', stockPrice: 19, conversionPrice: 27.2, volatility: 0.22, creditSpread: 0.015, liquidity: 0.2, bias: -0.03 },
+  { id: '07', company: '庚機械', issueDate: '2026-11-25', putYear: 2, issueAmount: 7e8, remaining: 1, guarantor: null, stockPrice: 74, conversionPrice: 79, volatility: 0.33, creditSpread: 0.023, liquidity: 0.92, bias: 0.05 },
+  { id: '08', company: '辛食品', issueDate: '2025-08-18', putYear: 2, issueAmount: 4e8, remaining: 0.9, guarantor: null, stockPrice: 53, conversionPrice: 55, volatility: 0.2, creditSpread: 0.018, liquidity: 0.4, bias: -0.015, suspension: { startDate: '2027-01-20', endDate: '2027-02-02' } },
+  { id: '09', company: '壬網通', issueDate: '2025-11-05', putYear: 2, issueAmount: 1.2e9, remaining: 0.93, guarantor: null, stockPrice: 146, conversionPrice: 138, volatility: 0.44, creditSpread: 0.022, liquidity: 0.97, bias: 0.012 },
+  { id: '10', company: '癸紡織', issueDate: '2024-04-02', putYear: null, issueAmount: 3e8, remaining: 0.58, guarantor: '示範證券', stockPrice: 22, conversionPrice: 24.6, volatility: 0.24, creditSpread: 0.016, liquidity: 0.3, bias: -0.025 },
+];
+
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const round = (value: number, digits = 2) => Number(value.toFixed(digits));
+
+/** 只排除週末，不處理國定假日 */
+function weekdaysUntil(end: string, count: number): string[] {
+  const days: string[] = [];
+  for (let day = end; days.length < count; day = addDays(day, -1)) {
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) days.unshift(day);
+  }
+  return days;
+}
+
+const addYears = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
+
+interface DemoBond {
+  summary: BondSummary;
+  history: DailyMetric[];
+  conversionPrices: ConversionPriceChange[];
+  explanation: Explanation | null;
+  events: BondEvent[];
+}
+
+function build(spec: Spec, index: number): DemoBond {
+  const next = random(1000 + index);
+  const normal = () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
+
+  const maturityDate = addYears(spec.issueDate, 3);
+  const putDate = spec.putYear === null ? null : addYears(spec.issueDate, spec.putYear);
+  const hasFuturePut = putDate !== null && putDate >= DATA_DATE;
+  const bond: Bond = {
+    code: `DEMO${spec.id}`,
+    name: `示範${spec.company}一`,
+    stockId: `D${spec.id}`,
+    stockName: `示範${spec.company}`,
+    issueDate: spec.issueDate,
+    maturityDate,
+    issueAmount: spec.issueAmount,
+    outstandingAmount: spec.issueAmount * spec.remaining,
+    isSecured: spec.guarantor !== null,
+    guarantor: spec.guarantor,
+    nextPutDate: hasFuturePut ? putDate : null,
+    nextPutPrice: hasFuturePut ? 101 : null,
+  };
+
+  const conversionPrices: ConversionPriceChange[] = [
+    { effectiveDate: spec.issueDate, price: spec.conversionPrice, reason: 'issue' },
+    ...(spec.reset ? [spec.reset] : []),
+  ];
+
+  // 股價由最後一天往回推，讓最新價格落在設定值
+  const dates = weekdaysUntil(DATA_DATE, HISTORY_DAYS);
+  const stock: number[] = [spec.stockPrice];
+  while (stock.length < dates.length) {
+    stock.unshift(stock[0]! / Math.exp((spec.volatility / Math.sqrt(252)) * normal()));
+  }
+
+  let noise = 0;
+  const history = dates.flatMap((date, i): DailyMetric[] => {
+    noise = 0.94 * noise + 0.006 * normal();
+    const isTraded = next() < spec.liquidity;
+    if (date < spec.issueDate) return [];
+
+    const stockClose = round(stock[i]!);
+    const conversionPrice = conversionPrices.findLast((change) => change.effectiveDate <= date)!.price;
+    const value = conversionValue(stockClose, conversionPrice);
+    const horizon = putDate !== null && putDate > date ? putDate : maturityDate;
+    const years = Math.max(yearsBetween(date, horizon), 0.02);
+    const floor = 100 * Math.exp(-(0.015 + spec.creditSpread) * years);
+    const width = 60 * spec.volatility * Math.sqrt(years);
+    const moneyness = (value - floor) / width;
+    const theoreticalPrice = round(floor + width * Math.log1p(Math.exp(moneyness)));
+    const close = isTraded ? round(theoreticalPrice * (1 + spec.bias + noise), 1) : null;
+
+    return [
+      {
+        date,
+        close,
+        volume: isTraded ? 1 + Math.floor(next() * 400 * spec.liquidity ** 2) : 0,
+        stockClose,
+        stockAdjustedClose: stockClose,
+        conversionPrice,
+        conversionValue: round(value),
+        premium: conversionPremium(close, value),
+        theoreticalPrice,
+        delta: round(1 / (1 + Math.exp(-moneyness)), 3),
+        volatility: spec.volatility,
+        creditSpread: spec.creditSpread,
+        deviation: priceDeviation(close, theoreticalPrice),
+      },
+    ];
+  });
+
+  const lastTraded = history.findLast((day) => day.close !== null);
+  const event = (type: BondEvent['type'], startDate: string, endDate: string | null, note: string | null): BondEvent => ({
+    code: bond.code,
+    bondName: bond.name,
+    type,
+    startDate,
+    endDate,
+    note,
+  });
+
+  return {
+    summary: {
+      bond,
+      latest: history.at(-1)!,
+      lastTrade: lastTraded ? { date: lastTraded.date, close: lastTraded.close! } : null,
+    },
+    history,
+    conversionPrices,
+    explanation: lastTraded ? explain(spec, lastTraded, normal) : null,
+    events: [
+      event('listing', spec.issueDate, null, null),
+      event('maturity', maturityDate, null, '到期贖回價 100 元'),
+      ...(putDate ? [event('put', putDate, null, '賣回價 101 元')] : []),
+      ...(spec.reset
+        ? [event('conversion_price_change', spec.reset.effectiveDate, null, `${spec.conversionPrice} 元調整為 ${spec.reset.price} 元`)]
+        : []),
+      ...(spec.suspension ? [event('conversion_suspension', spec.suspension.startDate, spec.suspension.endDate, null)] : []),
+    ],
+  };
+}
+
+function explain(spec: Spec, day: DailyMetric, normal: () => number): Explanation {
+  const baseValue = -0.005;
+  const predictedDeviation = round(day.deviation! + 0.004 * normal(), 4);
+  const raw = [
+    { feature: '成交頻率', shapValue: round((spec.liquidity - 0.7) * 0.05, 4) },
+    { feature: '信用利差', shapValue: round((0.021 - spec.creditSpread) * 0.9, 4) },
+    { feature: '歷史波動度', shapValue: round((0.33 - spec.volatility) * 0.08, 4) },
+    { feature: '餘額規模', shapValue: round((spec.remaining - 0.8) * 0.03, 4) },
+    { feature: '轉換溢價率', shapValue: round(0.006 * normal(), 4) },
+  ];
+  // 最後一項吸收差額，讓總和等於預測值
+  const rest = predictedDeviation - baseValue - raw.reduce((sum, item) => sum + item.shapValue, 0);
+  return {
+    date: day.date,
+    baseValue,
+    predictedDeviation,
+    contributions: [...raw, { feature: '距離賣回日', shapValue: round(rest, 4) }].sort(
+      (a, b) => Math.abs(b.shapValue) - Math.abs(a.shapValue),
+    ),
+  };
+}
+
+let cache: Map<string, DemoBond> | undefined;
+const bonds = () => (cache ??= new Map(SPECS.map(build).map((item) => [item.summary.bond.code, item])));
+
+export const demoRepository: Repository = {
+  async getMeta() {
+    return {
+      isDemo: true,
+      dataDate: DATA_DATE,
+      sources: [{ name: '示範資料', attribution: '由程式產生的虛構資料，不對應任何真實公司或債券。' }],
+    };
+  },
+  async listBonds() {
+    return [...bonds().values()].map((item) => item.summary);
+  },
+  async getBond(code) {
+    return bonds().get(code)?.summary ?? null;
+  },
+  async getHistory(code) {
+    return bonds().get(code)?.history ?? [];
+  },
+  async getConversionPrices(code) {
+    return bonds().get(code)?.conversionPrices ?? [];
+  },
+  async getExplanation(code) {
+    return bonds().get(code)?.explanation ?? null;
+  },
+  async listEvents({ from, to, code }) {
+    return [...bonds().values()]
+      .flatMap((item) => item.events)
+      .filter(
+        (event) =>
+          (!code || event.code === code) &&
+          (!from || (event.endDate ?? event.startDate) >= from) &&
+          (!to || event.startDate <= to),
+      )
+      .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.code.localeCompare(b.code));
+  },
+};

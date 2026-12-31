@@ -1,0 +1,66 @@
+---
+import '../styles/global.css';
+import { repository } from '../lib/repository';
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const meta = await repository.getMeta();
+const nav = [
+  { href: '/', label: '可轉債列表' },
+  { href: '/calendar', label: '事件行事曆' },
+  { href: '/about', label: '方法與資料' },
+];
+---
+
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}｜臺灣可轉債定價研究</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {meta.isDemo && <meta name="robots" content="noindex" />}
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到主要內容</a>
+    {
+      meta.isDemo && (
+        <div class="notice" role="note">
+          <div class="wrap">
+            <strong>示範資料</strong>：全站的公司、債券、價格與模型結果都是虛構的，只用來展示版面。
+          </div>
+        </div>
+      )
+    }
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="/">臺灣可轉債定價研究</a>
+        <nav aria-label="主選單">
+          <ul>
+            {
+              nav.map(({ href, label }) => (
+                <li>
+                  <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>
+                    {label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="wrap">
+      <slot />
+    </main>
+    <footer>
+      <div class="wrap small muted">
+        <p>資料日期 {meta.dataDate}。來源：{meta.sources.map((source) => source.name).join('、')}。</p>
+        <p>本站為學術研究成果，不提供投資建議。</p>
+      </div>
+    </footer>
+  </body>
+</html>
