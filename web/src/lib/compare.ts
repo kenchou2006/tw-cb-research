@@ -3,7 +3,8 @@ import type { DailyMetric } from './types';
 export const RANGES = { '3m': '3 個月', '6m': '6 個月', '1y': '1 年' } as const;
 export type Range = keyof typeof RANGES;
 const TRADING_DAYS: Record<Range, number> = { '3m': 63, '6m': 126, '1y': 252 };
-const TRADING_DAYS_PER_YEAR = 252;
+/** 2021–2026 年臺股平均每年約 244 個交易日，和評價程式相同 */
+const TRADING_DAYS_PER_YEAR = 244;
 /** 成交日太少時，漲跌參與程度的估計不可靠，不顯示 */
 const MIN_REGRESSION_PAIRS = 20;
 

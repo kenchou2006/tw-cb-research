@@ -34,6 +34,10 @@ MAX_QUOTE_AGE = timedelta(days=14)
 MAX_MONTH_AGE = timedelta(days=60)
 # Neon 免費方案每個專案 1 GB，滿了就不能再寫入；用掉八成時先提醒
 STORAGE_LIMIT_MB = 1024
+# 來源大範圍故障時，每個都重試會超過 Actions 的時間上限，連漏存檢查都做不到；超過這個時間後每個來源只試一次
+PATIENCE_SECONDS = 30 * 60
+# 漏掉的交易日在這個天數內回報為失敗，會寄通知；更早的補不回來，只留提醒，免得每天都失敗
+MISSING_ALERT = timedelta(days=7)
 
 
 class BadData(Exception):
@@ -215,9 +219,9 @@ def _open_url(url):
         return response.read()
 
 
-def fetch(url, open_url=_open_url, sleep=time.sleep):
+def fetch(url, open_url=_open_url, sleep=time.sleep, *, patient=True):
     # 櫃買中心偶爾會連續幾分鐘回應 525；漏掉的交易日補不回來，所以多等幾次
-    for wait in (10, 30, 60, 120, None):
+    for wait in (10, 30, 60, 120, None) if patient else (None,):
         try:
             return open_url(url)
         except (OSError, http.client.HTTPException):
@@ -238,18 +242,26 @@ def _process(dataset, connect, fetch_url, now):
 
 
 def run(datasets, connect, fetch_url, now):
-    """connect 為 None 時只檢查來源，不寫入。"""
+    """connect 為 None 時只檢查來源，不寫入。連不上的來源，等其他來源都跑完後再試一次。"""
     results = {}
-    for dataset in datasets:
+
+    def attempt(dataset):
+        unreachable = False
         try:
             result = _process(dataset, connect, fetch_url, now)
-        except (OSError, http.client.HTTPException, BadData) as error:
+        except BadData as error:
             result = f"failed：{error}"
         except psycopg.Error as error:
             # 訊息可能含主機與帳號，而 Actions 的紀錄是公開的
             result = f"failed：資料庫錯誤 {type(error).__name__}"
+        except (OSError, http.client.HTTPException) as error:
+            result, unreachable = f"failed：{error}", True
         results[dataset.name] = result
         print(f"{dataset.name}: {result}", flush=True)
+        return unreachable
+
+    for dataset in [dataset for dataset in datasets if attempt(dataset)]:
+        attempt(dataset)
     return results
 
 
@@ -267,6 +279,47 @@ def report_size(connect):
         print(f"::warning::資料庫已用 {used:.0f} MB，免費方案上限是 {STORAGE_LIMIT_MB} MB，滿了就存不進新資料", flush=True)
 
 
+def missing_days(conn, today):
+    """有開市、卻沒有存到行情的日子：[(日期, 資料名稱)]。
+
+    開市日取自報酬指數，它列出當月每個交易日。當天的行情傍晚以後才會公布，所以只檢查今天以前。
+    """
+    found = conn.execute(
+        """select distinct s.data_date, s.dataset from archive.open_data_snapshot s where s.dataset like 'quotes!_%' escape '!'"""
+    ).fetchall()
+    if not found:
+        return []
+    # 上櫃的行情比上市早幾小時更新，第一次存檔時兩邊可能差一天，所以各自從自己的第一天算起
+    names = ("quotes_twse", "quotes_tpex")
+    first = min(day for day, _ in found)
+    starts = {name: min((day for day, saved in found if saved == name), default=first) for name in names}
+    listed = conn.execute(
+        """select distinct r->>'Date' from archive.open_data_snapshot s, json_array_elements(s.body) r
+           where s.dataset in ('index_twse', 'index_tpex') and s.data_date >= %s""", (first,)).fetchall()
+    # 兩個市場同一天開市，所以另一個市場有行情也算
+    open_days = {parse_date(text) for (text,) in listed if text} | {day for day, _ in found}
+    saved = set(found)
+    return [(day, name) for day in sorted(open_days) for name in names
+            if starts[name] <= day < today and (day, name) not in saved]
+
+
+def report_missing(connect, today):
+    """列出漏掉的交易日。最近幾天有漏時回傳 False。"""
+    try:
+        with connect() as conn:
+            missing = missing_days(conn, today)
+    except (psycopg.Error, BadData) as error:
+        print(f"::warning::無法檢查有沒有漏掉的交易日：{type(error).__name__}", flush=True)
+        return True
+    recent = False
+    for day, name in missing:
+        urgent = today - day <= MISSING_ALERT
+        recent |= urgent
+        # 來源在下一個交易日更新前仍是這一天，還來得及重跑
+        print(f"::{'error' if urgent else 'warning'}::{day} 有開市，但沒有存到 {name}", flush=True)
+    return not recent
+
+
 def main():
     if sys.argv[1:] == ["--dry-run"]:
         connect = None
@@ -276,13 +329,17 @@ def main():
     else:
         sys.exit("缺少 DATABASE_URL。在 GitHub Actions 請設定 secret OPEN_DATA_DATABASE_URL（見 pipeline/README.md）；只檢查來源請加 --dry-run")
 
+    started = time.monotonic()
+
     def polite_fetch(url):
         time.sleep(2)  # 不要連續密集請求
-        return fetch(url)
+        return fetch(url, patient=time.monotonic() - started < PATIENCE_SECONDS)
     results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
+    complete = True
     if connect:
         report_size(connect)
-    if any(r.startswith("failed") for r in results.values()):
+        complete = report_missing(connect, datetime.now(TAIPEI).date())
+    if not complete or any(r.startswith("failed") for r in results.values()):
         sys.exit(1)
 
 

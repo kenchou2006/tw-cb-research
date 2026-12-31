@@ -83,6 +83,9 @@ begin
   -- 市場平均只計入有成交且有理論價的觀察值；研究結果只取已發布版本
   assert (select count(*) from web.market_deviation) = 1, '市場偏誤';
   assert (select round(median::numeric, 6) from web.market_deviation) = 0.05, '市場偏誤中位數';
+  update core.valuation set call_condition_met = true;
+  assert (select count(*) from web.market_deviation) = 0, '已達贖回條件的日子不列入市場平均';
+  update core.valuation set call_condition_met = false;
   assert (select array_agg(beta) from web.convergence_estimate) = array[-0.2::double precision], '未發布的研究結果外洩';
 
   -- 賣回日 07-01 為第 0 天，06-30 為前一個交易日；沒有理論價的日子不計入

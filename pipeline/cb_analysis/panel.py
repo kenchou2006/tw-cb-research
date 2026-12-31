@@ -4,6 +4,7 @@
   bond_code, stock_id, trade_date, close（無成交為 NaN）, high, low, volume（張）, theoretical_price,
   stock_price, stock_adjusted_close, conversion_price, volatility, credit_spread, maturity_date, next_put_date,
   outstanding_ratio, is_secured, debt_ratio, current_ratio, operating_margin, put_pressure
+有 amount（成交金額，元）時用它，否則以張數與收盤價估計。
 只使用當日與之前的資料。
 """
 
@@ -53,7 +54,10 @@ def build(daily: pd.DataFrame) -> pd.DataFrame:
         return getattr(rolled, how)().droplevel(0).sort_index()
 
     traded = data["close"].notna()
-    amount = (data["volume"] * data["close"] / 100 * FACE_PER_LOT).fillna(0.0)
+    amount = data["volume"] * data["close"] / 100 * FACE_PER_LOT
+    if "amount" in data:
+        amount = data["amount"].astype(float).fillna(amount)
+    amount = amount.where(traded, 0.0).fillna(0.0)
     data["untraded_ratio"] = trailing(1.0 - traded, "mean", 20)
     data["log_amount"] = np.log1p(trailing(amount, "mean", 20))
     # 兩次成交之間的報酬除以當日成交金額（百萬元）；中間隔了幾天也算一次

@@ -11,8 +11,8 @@ import pytest
 pytest.importorskip("scipy")
 pytest.importorskip("lightgbm")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cb_analysis import convergence, learning, panel, participation, portfolio  # noqa: E402
-from cb_analysis.regression import fit, identified  # noqa: E402
+from cb_analysis import convergence, learning, panel, participation, portfolio, put_dates  # noqa: E402
+from cb_analysis.regression import fit, identified, mean  # noqa: E402
 
 
 def market(bonds=60, days=300, *, speed=0.03, seed=0, untraded=0.0, group=None, noise=0.006):
@@ -141,6 +141,26 @@ def test_month_end_observations_do_not_overlap_when_the_clock_is_given():
     assert right.degrees > 12 and wrong.degrees == 1
 
 
+def test_average_interval_allows_for_market_wide_swings():
+    """整個市場的偏誤一起慢慢變動、真正平均是 0 時，信賴區間仍應大致涵蓋 0。"""
+    covered, narrow, draws = 0, 0, 150
+    for seed in range(draws):
+        rng = np.random.default_rng(seed)
+        days, bonds = 240, 20
+        market_wide = np.zeros(days)
+        for t in range(1, days):
+            market_wide[t] = 0.9 * market_wide[t - 1] + rng.normal(0, 0.01)
+        data = pd.DataFrame({"bond_code": np.tile(np.arange(bonds), days), "trade_date": np.repeat(np.arange(days), bonds),
+                             "m": np.repeat(market_wide, bonds) + rng.normal(0, 0.02, days * bonds)})  # fmt: skip
+        for lags in (40, 0):
+            _, _, low, high, _ = mean(data, "m", lags=lags)
+            if lags:
+                covered += low <= 0 <= high
+            else:
+                narrow += low <= 0 <= high
+    assert covered / draws > 0.82 and narrow / draws < 0.6
+
+
 # ---------------------------------------------------------------- 變數
 
 
@@ -166,6 +186,14 @@ def test_liquidity_measures():
     traded = data.dropna(subset=["close"])
     impact = traded["close"].pct_change().abs() / (traded["volume"] * traded["close"] / 1000)
     assert last["amihud"] == pytest.approx(np.log1p(impact[impact.index >= 40].mean() * 1e4))
+
+
+def test_reported_amount_is_used_when_available():
+    data = market(1, 100)
+    data["amount"] = np.where(np.arange(100) < 50, 2e6, np.nan)
+    built = panel.build(data)
+    expected = np.where(np.arange(100) < 50, 2e6, data["volume"] * data["close"] * 1000)
+    assert built["log_amount"].iloc[-1] == pytest.approx(np.log1p(expected[-60:].mean()))
 
 
 def test_main_sample_excludes_untraded_and_callable_days():
@@ -252,6 +280,49 @@ def test_stable_direction_needs_all_nine_scenarios():
     assert dict(zip(found["bond_code"], found["stable"], strict=True)) == {"A": 1.0, "B": 1.0, "C": 0.0}
 
 
+# ---------------------------------------------------------------- 賣回日
+
+
+def put_market(effect=0.0, **options):
+    """前 40 檔各有一個賣回日；賣回日當天起，偏誤多出 effect。"""
+    data = market(120, 260, **options)
+    calendar = np.sort(data["trade_date"].unique())
+    dates = {f"B{i:03}": calendar[80 + 3 * i] for i in range(40)}
+    data["next_put_date"] = None
+    puts = pd.DataFrame({"bond_code": list(dates), "put_date": list(dates.values())})
+    after = data["trade_date"] >= data["bond_code"].map(dates).fillna(date(2099, 1, 1))
+    data["close"] *= 1 + effect * after
+    return panel.build(data), puts, calendar
+
+
+@pytest.mark.parametrize("effect", [0.0, 0.05])
+def test_change_around_the_put_date_is_measured_against_similar_bonds(effect):
+    data, puts, _ = put_market(effect, seed=2, untraded=0.2)
+    rows, counts = put_dates.windows(data, puts)
+    assert counts["events"] == 40 and 30 <= counts["matched"] <= 40
+    found = put_dates.change_around_put(rows, "gap")
+    assert list(found) == ["-40 至 -21 日", "-20 至 -1 日", "0 至 20 日", "21 至 40 日", "41 至 60 日"]
+    before, after = found["-20 至 -1 日"], found["21 至 40 日"]
+    assert before[2] < 0 < before[3]
+    assert after[2] < effect < after[3] and (effect == 0 or after[2] > 0)
+
+
+def test_controls_never_have_a_put_of_their_own_in_the_window():
+    data, puts, calendar = put_market(seed=4)
+    everyone = pd.DataFrame({"bond_code": sorted(data["bond_code"].unique()), "put_date": calendar[120]})
+    rows, counts = put_dates.windows(data, everyone)
+    assert rows.empty and counts["events"] == 120 and counts["matched"] == 0
+
+
+def test_days_to_the_next_put():
+    data, _, calendar = put_market(seed=4)
+    puts = pd.DataFrame({"bond_code": ["B001", "B001", "B002"], "put_date": [calendar[50], calendar[200], date(2099, 1, 1)]})
+    left = put_dates.days_to_put(data, puts)
+    mine = left[data["bond_code"] == "B001"].to_numpy()
+    assert (mine[0], mine[50], mine[51], mine[200]) == (50, 0, 149, 0) and np.isnan(mine[201])
+    assert left[data["bond_code"] == "B002"].isna().all()
+
+
 # ---------------------------------------------------------------- 分組報酬
 
 
@@ -299,6 +370,39 @@ def test_returns_across_an_untraded_day_are_not_paired():
     data.loc[10, "close"] = np.nan
     assert len(participation.paired_returns(data)) == 27
     assert len(participation.paired_returns(data, weekly=True)) == 5
+
+
+def test_participation_is_compared_with_the_model():
+    """市價跟著模型走時，和模型的差距是 0；只跟到模型的八成時，看得出來。"""
+    data = panel.build(market(40, 300, noise=0.0, speed=0.0))
+    value = 100 * data["stock_price"] / 50
+    slope = 0.3 / np.cosh(data["stock_price"] / 50 - 1) ** 2
+    data["delta"] = slope * (1 + 0 * value)
+    same = participation.against_model(participation.paired_returns(data))
+    assert same["實際減模型"].coefficients == pytest.approx([0, 0], abs=1e-9)
+    assert same["Delta 的倍數"].coefficients == pytest.approx([1, 1], abs=0.06)
+    model = data.groupby("bond_code")["theoretical_price"].pct_change().fillna(0)
+    data["close"] = 100 * (1 + 0.8 * model).groupby(data["bond_code"]).cumprod()
+    less = participation.against_model(participation.paired_returns(data))["實際減模型"].table()
+    assert (less["high"] < 0).all()
+
+
+def test_groups_use_only_what_was_known_before_the_move():
+    returns = participation.paired_returns(panel.build(market(20, 80)).assign(delta=0.5))
+    parts = participation.groups(returns)
+    assert sum(len(parts[name]) for name in ("價外", "價平", "價內")) == len(returns)
+    assert (parts["價外"]["start_value"] <= 90).all() and (parts["價內"]["start_value"] >= 110).all()
+    assert len(parts["偏誤較低"]) + len(parts["偏誤較高"]) == len(returns)
+
+
+def test_risk_measures():
+    prices = pd.Series([100.0, 110, 99, 120])
+    found = participation.risk(prices, prices.pct_change().dropna())
+    assert found["累積報酬"] == pytest.approx(0.2) and found["最大回落"] == pytest.approx(0.1)
+    assert found["下檔標準差"] == pytest.approx(0.1 / 3**0.5 * 244**0.5)
+    table = participation.risk_comparison(panel.build(market(10, 120)))
+    assert table["bonds"].eq(10).all()
+    assert table.loc["年化波動度：可轉債減股票", "high"] < 0
 
 
 # ---------------------------------------------------------------- 機器學習
