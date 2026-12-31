@@ -4,8 +4,11 @@
 export interface Meta {
   /** true 時全站顯示假資料警語 */
   isDemo: boolean;
+  /** false 時沒有任何可轉債逐檔行情，市價、溢價率與偏誤都會是 null */
+  hasBondQuotes: boolean;
+  /** 最新的行情日期 */
   dataDate: string;
-  sources: { name: string; attribution: string }[];
+  sources: { name: string; attribution: string; url: string | null; dataDate: string | null }[];
   /** 目前發布的模型版本 */
   models: ModelVersion[];
 }
@@ -26,28 +29,33 @@ export interface Bond {
   maturityDate: string;
   /** 仍在流通時為 null */
   delistedDate: string | null;
-  conversionStartDate: string;
-  conversionEndDate: string;
+  conversionStartDate: string | null;
+  conversionEndDate: string | null;
+  /** 發行時的轉換價，之後可能調整過 */
+  issueConversionPrice: number | null;
   couponRate: number;
-  maturityPrice: number;
+  maturityPrice: number | null;
   issueAmount: number;
-  outstandingAmount: number;
+  outstandingAmount: number | null;
   isSecured: boolean;
   guarantor: string | null;
   nextPutDate: string | null;
   nextPutPrice: number | null;
 }
 
+/** 流通期間內，標的股票每個交易日一筆 */
 export interface DailyMetric {
   date: string;
   /** 當日沒有成交時為 null，不以參考價代替 */
   close: number | null;
-  volume: number;
-  stockClose: number;
-  /** 還原股價，只用來算報酬 */
-  stockAdjustedClose: number;
-  conversionPrice: number;
-  conversionValue: number;
+  /** 0 = 當日無成交；null = 沒有這一天的可轉債行情 */
+  volume: number | null;
+  stockClose: number | null;
+  /** 還原股價，只用來算報酬；沒有除權息資料時為 null */
+  stockAdjustedClose: number | null;
+  /** 不確定當時的轉換價時為 null，不以發行時的轉換價代替 */
+  conversionPrice: number | null;
+  conversionValue: number | null;
   premium: number | null;
   theoreticalPrice: number | null;
   /** 理論價對轉換價值的敏感度，0 到 1 */
@@ -59,6 +67,7 @@ export interface DailyMetric {
 
 export interface BondSummary {
   bond: Bond;
+  /** 還沒有任何每日資料時，除日期外都是 null */
   latest: DailyMetric;
   lastTrade: { date: string; close: number } | null;
   /** 相對前一個成交價的漲跌幅；當日無成交時為 null */
@@ -149,6 +158,7 @@ export interface ScenarioGrid {
 export interface FinancialReport {
   year: number;
   quarter: number;
+  /** 最早可以使用這份數字的日期 */
   publishedDate: string;
   debtRatio: number;
   currentRatio: number | null;

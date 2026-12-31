@@ -1,7 +1,8 @@
 ---
 import '../styles/global.css';
-import { repository } from '../lib/repository';
+import { repositoryFor } from '../lib/repository';
 
+const repository = repositoryFor(Astro.request);
 interface Props {
   title: string;
 }

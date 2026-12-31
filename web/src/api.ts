@@ -4,15 +4,16 @@ import { isIsoDate } from './lib/dates';
 import { applyListQuery, parseListQuery } from './lib/list-query';
 import { untradedRatio } from './lib/metrics';
 import { describeBond } from './lib/narrative';
-import { repository } from './lib/repository';
+import { repositoryFor } from './lib/repository';
 
 export const api = new Hono();
 
 api.get('/health', (c) => c.json({ ok: true }));
 
-api.get('/meta', async (c) => c.json(await repository.getMeta()));
+api.get('/meta', async (c) => c.json(await repositoryFor(c.req.raw).getMeta()));
 
 api.get('/bonds', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const { query, errors } = parseListQuery(new URL(c.req.url).searchParams);
   if (errors.length > 0) return c.json({ error: 'invalid_query', details: errors }, 400);
   const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
@@ -20,6 +21,7 @@ api.get('/bonds', async (c) => {
 });
 
 api.get('/bonds/:code', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const code = c.req.param('code');
   const summary = await repository.getBond(code);
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
@@ -32,7 +34,7 @@ api.get('/bonds/:code', async (c) => {
   ]);
   const narrative = describeBond(summary, explanation);
   const quality = {
-    tradingDays: history.length,
+    tradingDays: history.filter((day) => day.volume !== null).length,
     untradedRatio: untradedRatio(history),
     untradedRatio60: untradedRatio(history, 60),
   };
@@ -40,6 +42,7 @@ api.get('/bonds/:code', async (c) => {
 });
 
 api.get('/bonds/:code/history', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const code = c.req.param('code');
   if (!(await repository.getBond(code))) return c.json({ error: 'bond_not_found' }, 404);
   const [meta, data] = await Promise.all([repository.getMeta(), repository.getHistory(code)]);
@@ -47,6 +50,7 @@ api.get('/bonds/:code/history', async (c) => {
 });
 
 api.get('/bonds/:code/scenarios', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const code = c.req.param('code');
   if (!(await repository.getBond(code))) return c.json({ error: 'bond_not_found' }, 404);
   const [meta, data] = await Promise.all([repository.getMeta(), repository.getScenarios(code)]);
@@ -54,6 +58,7 @@ api.get('/bonds/:code/scenarios', async (c) => {
 });
 
 api.get('/bonds/:code/financials', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const summary = await repository.getBond(c.req.param('code'));
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
   const [meta, data] = await Promise.all([repository.getMeta(), repository.getFinancials(summary.bond.stockId)]);
@@ -61,6 +66,7 @@ api.get('/bonds/:code/financials', async (c) => {
 });
 
 api.get('/bonds/:code/compare', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const code = c.req.param('code');
   if (!(await repository.getBond(code))) return c.json({ error: 'bond_not_found' }, 404);
   const range = parseRange(c.req.query('range'));
@@ -70,6 +76,7 @@ api.get('/bonds/:code/compare', async (c) => {
 });
 
 api.get('/events', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const from = c.req.query('from');
   const to = c.req.query('to');
   const invalid = Object.entries({ from, to })
@@ -84,6 +91,7 @@ api.get('/events', async (c) => {
 });
 
 api.get('/research', async (c) => {
+  const repository = repositoryFor(c.req.raw);
   const [meta, marketDeviation, factorImportance, putWindow, study] = await Promise.all([
     repository.getMeta(),
     repository.getMarketDeviation(),
@@ -92,6 +100,12 @@ api.get('/research', async (c) => {
     repository.getStudyResults(),
   ]);
   return c.json({ meta, data: { marketDeviation, factorImportance, putWindow, ...study } });
+});
+
+// 資料庫出錯時不把細節（主機、帳號）回傳給使用者
+api.onError((error, c) => {
+  console.error(error);
+  return c.json({ error: 'internal_error' }, 500);
 });
 
 // 未知的 /api 網址回 JSON，不要落到 Astro 的 404 頁

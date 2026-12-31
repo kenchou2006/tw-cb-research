@@ -1,4 +1,4 @@
--- 結構測試：在 0001_init.sql 之後執行，全部包在交易內並回復，不留資料。
+-- 結構測試：在 migrations 全部套用後執行，全部包在交易內並回復，不留資料。
 -- 用法：psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql
 begin;
 
@@ -9,13 +9,15 @@ insert into core.stock values ('T1', '測試股票', 'TWSE', null, 'open');
 insert into core.bond (bond_code, name, stock_id, issue_date, maturity_date, issue_amount, is_secured, source_id) values
   ('A', '公開債', 'T1', '2026-01-02', '2029-01-02', 1000000, false, 'open'),
   ('B', '未授權債', 'T1', '2026-01-02', '2029-01-02', 1000000, false, 'open');
+update core.bond set conversion_price_known_through = '2026-07-02';
 insert into core.bond_balance values ('A', '2026-06-01', 750000, 'open');
 insert into core.conversion_price values
   ('A', '2026-01-02', 50, null, 'issue', 'open'),
   ('A', '2026-07-01', 40, '2026-06-15', 'dividend', 'open'),
   ('B', '2026-01-02', 50, null, 'issue', 'open');
 insert into core.stock_daily_price (stock_id, trade_date, close, volume, source_id) values
-  ('T1', '2026-06-30', 60, 1, 'open'), ('T1', '2026-07-01', 60, 1, 'open'), ('T1', '2026-07-02', 60, 1, 'open');
+  ('T1', '2025-12-31', 60, 1, 'open'), ('T1', '2026-06-30', 60, 1, 'open'), ('T1', '2026-07-01', 60, 1, 'open'),
+  ('T1', '2026-07-02', 60, 1, 'open'), ('T1', '2026-07-03', 60, 1, 'open');
 insert into core.bond_daily_price (bond_code, trade_date, close, volume, source_id) values
   ('A', '2026-06-30', 126, 10, 'open'),
   ('A', '2026-07-01', 156, 10, 'open'),
@@ -64,7 +66,16 @@ begin
   assert m.close is null and m.conversion_premium is null and m.deviation is null, '無成交日';
 
   -- 未獲授權的行情不會出現在網站 view
-  assert not exists (select from web.bond_daily_metric where bond_code = 'B'), '未授權來源外洩';
+  assert not exists (select from web.bond_daily_metric where bond_code = 'B'
+                     and (close is not null or volume is not null or conversion_premium is not null)), '未授權來源外洩';
+
+  -- 沒有可轉債行情的日子仍有股價；超過轉換價紀錄範圍的日子不顯示轉換價與轉換價值
+  select * into strict m from web.bond_daily_metric where bond_code = 'A' and trade_date = '2026-07-03';
+  assert m.stock_close = 60 and m.volume is null and m.conversion_price is null and m.conversion_value is null, '沒有資料的日子';
+  assert not exists (select from web.bond_daily_metric where trade_date < '2026-01-02'), '發行前的日子不應出現';
+  assert m.stock_adjusted_close is null, '沒有還原係數時不應有還原股價';
+  assert (select issue_conversion_price from web.bond where bond_code = 'A') = 50, '發行時轉換價';
+  assert (select (stock_date, bond_date) = ('2026-07-03'::date, '2026-07-02'::date) from web.quote_date), '行情日期';
   assert (select count(*) from web.data_source) = 1, '未授權來源不應列出';
 
   -- 市場平均只計入有成交且有理論價的觀察值；研究結果只取已發布版本
@@ -99,7 +110,7 @@ grant select on all tables in schema web to schema_test_reader;
 set local role schema_test_reader;
 do $$
 begin
-  assert (select count(*) from web.bond_daily_metric) = 3, '網站帳號應可讀 view';
+  assert (select count(*) from web.bond_daily_metric where volume is not null) = 3, '網站帳號應可讀 view';
   begin
     perform 1 from core.bond_daily_price;
     raise exception '網站帳號不應能讀 core';

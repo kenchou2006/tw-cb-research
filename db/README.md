@@ -1,11 +1,19 @@
 # 資料庫
 
-以 PostgreSQL 16 測試，目標平台為 Neon。
+以 PostgreSQL 16 與 18 測試，目標平台為 Neon（18）。
 
 ```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_init.sql
+for file in db/migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$file" || break; done
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試後會回復，不留資料
 ```
+
+每個 migration 只能執行一次，要依編號順序。
+
+| 檔案 | 內容 |
+| --- | --- |
+| `0001_init.sql` | `core` 與 `web` |
+| `0002_open_data_archive.sql` | `archive`：開放資料原文，與每日存檔用的帳號 |
+| `0003_open_data_in_core.sql` | 讓缺少的欄位可以留空，新增整理資料與網站用的帳號 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 
@@ -14,12 +22,21 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 - `core`：pipeline 寫入的完整資料，可能包含不得公開的來源。
 - `web`：網站讀取的 view。只列出 `core.data_source.public_display = true` 的來源，新來源預設不公開。
 
-網站使用的帳號只給 `web` 的讀取權限：
+帳號由 migration 建立，密碼隨機產生，連線字串從 Neon 主控台的 Connect 取得：
 
-```sql
-grant usage on schema web to <網站帳號>;
-grant select on all tables in schema web to <網站帳號>;
-```
+| 帳號 | 用途 | 權限 |
+| --- | --- | --- |
+| `open_data_writer` | 每日存檔 | 讀取與新增 `archive` |
+| `open_data_loader` | 整理進 `core` | 讀取 `archive`，寫入 `core` 的部分資料表 |
+| `web_reader` | 網站 | 只能讀 `web` |
+
+## 缺少的資料
+
+不知道的值一律留空，不用預設值代替：
+
+- `core.bond.conversion_price_known_through`：轉換價調整紀錄完整到哪一天。開放資料只有發行時的轉換價，所以這一天就是發行日，之後的轉換價與轉換價值在網站上是空的。匯入歷史轉換價時要一起更新這個欄位。
+- `web.bond_daily_metric.volume`：`0` 是當日無成交，`null` 是沒有那天的可轉債行情。
+- `core.stock_daily_price.adjustment_factor`：沒有除權息資料時為 `null`，不能當成 1 來算報酬或波動度。
 
 模型結果是由多種輸入算出來的，資料庫無法自動判斷能不能公開。發布模型版本（`model_run.is_published = true`）前，要先確認所有輸入的授權都允許公開衍生結果。
 

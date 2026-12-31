@@ -1,5 +1,5 @@
 import { daysBetween, yearsBetween } from './dates';
-import { holdingReturn } from './metrics';
+import { holdingReturn, issueParity, reducedRatio } from './metrics';
 import type { BondSummary } from './types';
 
 export const TABS = {
@@ -11,8 +11,10 @@ export const TABS = {
   delisted: { label: '已下櫃', hint: '保留歷史資料，避免只看到存活的債券' },
 } as const;
 export type Tab = keyof typeof TABS;
+/** 需要可轉債市價才有結果的頁籤 */
+export const QUOTE_TABS: readonly Tab[] = ['low-premium', 'below-model'];
 
-export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put', 'putReturn'] as const;
+export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put', 'putReturn', 'stock', 'issuePrice', 'issueParity', 'putPrice', 'reduced'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface ListQuery {
@@ -110,6 +112,16 @@ function sortValue(item: BondSummary, key: SortKey): string | number | null {
       return bond.nextPutDate;
     case 'putReturn':
       return putReturn(item)?.total ?? null;
+    case 'stock':
+      return latest.stockClose;
+    case 'issuePrice':
+      return bond.issueConversionPrice;
+    case 'issueParity':
+      return issueParity(item);
+    case 'putPrice':
+      return bond.nextPutPrice;
+    case 'reduced':
+      return reducedRatio(bond);
   }
 }
 

@@ -1,4 +1,4 @@
-import type { ConvergenceGroup, ConversionPriceChange, EventType, ModelVersion } from './types';
+import type { ConvergenceGroup, ConversionPriceChange, DailyMetric, EventType, ModelVersion } from './types';
 
 export const EMPTY = '—';
 
@@ -31,8 +31,15 @@ export function formatPoints(value: number): string {
   return `${text} 個百分點`;
 }
 
+/** 可轉債市價。「無成交」是有行情但當天沒人買賣，「無資料」是沒有行情 */
+export function formatBondPrice(day: DailyMetric): string {
+  if (day.close !== null) return formatNumber(day.close);
+  return day.volume === null ? '無資料' : '無成交';
+}
+
 /** 以億元表示 */
-export function formatHundredMillion(amount: number): string {
+export function formatHundredMillion(amount: number | null): string {
+  if (amount === null) return EMPTY;
   return `${formatNumber(amount / 1e8, 1)} 億元`;
 }
 
