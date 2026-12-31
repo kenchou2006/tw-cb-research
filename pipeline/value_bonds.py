@@ -37,10 +37,11 @@ MAX_RATE_AGE = timedelta(days=62)
 BATCH = 400
 
 
-def parameters(volatility_days: int, volatility_lag: int = 0) -> dict:
+def parameters(volatility_days: int, volatility_lag: int = 0, spread_set: str = "base") -> dict:
     """影響結果的設定；設定不同就是不同的 model_run，結果不會混在一起。"""
     lag = {"volatility_lag": volatility_lag} if volatility_lag else {}
-    return lag | {
+    spread = {"spread_set": spread_set} if spread_set != "base" else {}
+    return lag | spread | {
         "model": "Tsiveriotis-Fernandes",
         "volatility_days": volatility_days,
         "ignored_terms": ["small_balance", "conversion_suspension"],
@@ -74,10 +75,10 @@ class Result:
     failed: bool = False
 
 
-def group(conn, query: str) -> dict[str, list[dict]]:
+def group(conn, query: str, values: tuple = ()) -> dict[str, list[dict]]:
     """把查詢結果依第一欄分組。"""
     groups = defaultdict(list)
-    for row in conn.execute(query):
+    for row in conn.execute(query, values or None):
         groups[next(iter(row.values()))].append(row)
     return groups
 
@@ -85,14 +86,18 @@ def group(conn, query: str) -> dict[str, list[dict]]:
 class Inputs:
     """一次讀入所有輸入；每個方法只回傳指定日期當時已經知道的內容。"""
 
-    def __init__(self, conn, start: date, end: date, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0):
+    def __init__(
+        self, conn, start: date, end: date, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0, spread_set: str = "base"
+    ):
         self.volatility_days, self.volatility_lag = volatility_days, volatility_lag
         self.bonds = conn.execute("select * from core.bond order by bond_code").fetchall()
         self.conversion_prices = group(conn, "select * from core.conversion_price order by bond_code, effective_date")
         self.puts = group(conn, "select * from core.put_schedule order by bond_code, put_date")
         self.calls = group(conn, "select * from core.call_term where kind = 'price_trigger'")
         self.called = group(conn, "select bond_code, start_date from core.bond_event where event_type = 'call'")
-        self.spreads = group(conn, "select * from core.credit_spread order by bond_code, effective_date")
+        self.spreads = group(
+            conn, "select * from core.credit_spread where spread_set = %s order by bond_code, effective_date", (spread_set,)
+        )
         self.rates = group(conn, "select * from core.risk_free_rate order by rate_date, tenor_years")
         self.rate_dates = sorted(self.rates)
         calendar = conn.execute(
@@ -244,9 +249,11 @@ def value(job: Job) -> Result:
     return Result(job.bond_code, job.day, row, grid)
 
 
-def model_run_id(conn, commit: str, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0) -> int:
+def model_run_id(
+    conn, commit: str, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0, spread_set: str = "base"
+) -> int:
     """同一版本與參數共用一筆 model_run，每天的新結果會接在後面。"""
-    key = ("valuation", MODEL_VERSION, json.dumps(parameters(volatility_days, volatility_lag)))
+    key = ("valuation", MODEL_VERSION, json.dumps(parameters(volatility_days, volatility_lag, spread_set)))
     found = conn.execute(
         """select model_run_id from core.model_run
            where kind = %s and model_version = %s and parameters = %s::jsonb order by 1 limit 1""",
@@ -330,6 +337,7 @@ def run(
     recompute: bool = False,
     volatility_days: int = VOLATILITY_DAYS,
     volatility_lag: int = 0,
+    spread_set: str = "base",
 ) -> bool:
     """評價 start 到 end 的每個交易日；情境只算每檔的最後一天與每月最後一個交易日。回傳是否沒有計算錯誤。
 
@@ -338,8 +346,8 @@ def run(
     conn.row_factory = dict_row
     pool = None if workers == 1 else ProcessPoolExecutor(workers)
     try:
-        inputs = Inputs(conn, start, end, volatility_days, volatility_lag)
-        run_id = model_run_id(conn, commit, volatility_days, volatility_lag)
+        inputs = Inputs(conn, start, end, volatility_days, volatility_lag, spread_set)
+        run_id = model_run_id(conn, commit, volatility_days, volatility_lag, spread_set)
         rows = conn.execute("select bond_code, trade_date from core.valuation where model_run_id = %s", (run_id,))
         done = set() if recompute else {(row["bond_code"], row["trade_date"]) for row in rows}
         valued, reasons, failed = 0, Counter(), False
@@ -381,6 +389,9 @@ def main() -> None:
         default=0,
         help="改用這麼多個交易日之前估計的波動度，供收斂檢定對照；不計算情境",
     )
+    parser.add_argument(
+        "--spread-set", choices=("base", "low", "high"), default="base", help="使用哪一組信用利差；三組分別執行，結果分開存"
+    )
     options = parser.parse_args()
     if not os.environ.get("DATABASE_URL"):
         sys.exit("請設定 DATABASE_URL")
@@ -399,6 +410,7 @@ def main() -> None:
                 recompute=options.recompute,
                 volatility_days=options.volatility_days,
                 volatility_lag=options.volatility_lag,
+                spread_set=options.spread_set,
             )
     except psycopg.Error as error:
         # 資料庫的錯誤訊息可能含主機與帳號，而 Actions 的紀錄是公開的

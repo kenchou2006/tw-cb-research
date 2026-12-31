@@ -43,7 +43,7 @@ export interface Repository {
   getMarketDeviation(): Promise<MarketDeviation[]>;
   /** 各特徵的平均 |SHAP|，由大到小 */
   getFactorImportance(): Promise<{ feature: string; meanAbsoluteShap: number }[]>;
-  /** 已發生的賣回日前 60 至後 20 個交易日 */
+  /** 已發生的賣回日前後各 60 個交易日 */
   getPutWindow(): Promise<PutWindowPoint[]>;
   getStudyResults(): Promise<StudyResults>;
 }

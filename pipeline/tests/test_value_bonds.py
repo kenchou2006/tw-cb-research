@@ -165,6 +165,21 @@ def test_earlier_volatility_is_a_separate_run_without_scenarios(conn):
     assert found[1][1] == pytest.approx(historical_volatility(history).value, abs=1e-6)
 
 
+def test_spread_sets_are_valued_separately(conn):
+    conn.execute("insert into core.credit_spread values ('90011', '2025-01-01', 0.04, '測試', 'made-up', 'high')")
+    run(conn)
+    run(conn, spread_set="high")
+    found = conn.execute(
+        """select coalesce(parameters->>'spread_set', 'base'), v.credit_spread::float8, v.theoretical_price
+           from core.valuation v join core.model_run using (model_run_id) order by 1"""
+    ).fetchall()
+    assert [row[:2] for row in found] == [("base", 0.02), ("high", 0.04)]
+    assert found[1][2] < found[0][2]
+    # 沒有設定的那一組不會拿其他組代替
+    run(conn, spread_set="low")
+    assert reasons(conn) == ["沒有信用利差"]
+
+
 def test_scenarios_are_stored_for_the_last_day_only(conn):
     conn.execute("insert into core.risk_free_rate values (%s, 3, 0.015, 'made-up')", (DAYS[-2],))
     run(conn, start=DAYS[-2])
