@@ -2,8 +2,9 @@ name: 保存開放資料
 
 on:
   schedule:
-    # 臺灣時間每天 08:17 與 20:17；第二次用來補救第一次失敗。沒有新內容時不會寫入
-    - cron: '17 0,12 * * *'
+    # 臺灣時間每天 08:17、14:17 與 20:17；多次用來補救前一次失敗，也避免漏掉只顯示當天的內容。
+    # 沒有新內容時不會寫入
+    - cron: '17 0,6,12 * * *'
   workflow_dispatch:
   push:
     paths:
@@ -73,7 +74,13 @@ jobs:
         run: |
           psql "$DATABASE_URL" -c "select dataset, data_date, row_count, octet_length(body::text) / 1024 as source_kb,
             pg_column_size(body) / 1024 as stored_kb from archive.open_data_snapshot order by snapshot_id"
+      - name: 每份存檔的欄位與第一列
+        if: ${{ !cancelled() }}
+        run: |
+          psql "$DATABASE_URL" -At -c "select dataset || ' ' || left((body -> 0)::text, 900) from archive.open_data_snapshot
+            where dataset !~ '^(income|balance)' order by snapshot_id"
       - name: 整理進資料表
+        if: ${{ !cancelled() }}
         run: python pipeline/load_open_data.py
       - name: 整理結果
         if: ${{ !cancelled() }}
@@ -87,7 +94,7 @@ jobs:
     # 排程與手動執行時會略過 test，仍要執行這個工作
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
