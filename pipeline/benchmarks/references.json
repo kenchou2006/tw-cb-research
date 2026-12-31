@@ -1,0 +1,340 @@
+{
+ "quantlib": [
+  {
+   "stock": 50,
+   "vol": 0.3,
+   "years": 3,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 117.9211,
+   "standard_error": 0.0
+  },
+  {
+   "stock": 35,
+   "vol": 0.45,
+   "years": 3,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 109.7732,
+   "standard_error": 0.0001
+  },
+  {
+   "stock": 70,
+   "vol": 0.3,
+   "years": 5,
+   "spread": 0.0,
+   "dividend": 0.03,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 143.8092,
+   "standard_error": 0.0
+  },
+  {
+   "stock": 50,
+   "vol": 0.25,
+   "years": 1,
+   "spread": 0.0,
+   "dividend": 0.05,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 107.1153,
+   "standard_error": 0.0001
+  },
+  {
+   "stock": 40,
+   "vol": 0.35,
+   "years": 3,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": 2,
+   "put_price": 101,
+   "call": false,
+   "price": 110.4401,
+   "standard_error": 0.0001
+  },
+  {
+   "stock": 55,
+   "vol": 0.4,
+   "years": 5,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": 3,
+   "put_price": 102,
+   "call": false,
+   "price": 137.8908,
+   "standard_error": 0.0001
+  },
+  {
+   "stock": 45,
+   "vol": 0.3,
+   "years": 3,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": true,
+   "price": 109.5268,
+   "standard_error": 0.0013
+  },
+  {
+   "stock": 48,
+   "vol": 0.35,
+   "years": 5,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": true,
+   "price": 114.3088,
+   "standard_error": 0.0014
+  },
+  {
+   "stock": 50,
+   "vol": 0.4,
+   "years": 3,
+   "spread": 0.0,
+   "dividend": 0.0,
+   "put_time": 2,
+   "put_price": 101,
+   "call": true,
+   "price": 116.8735,
+   "standard_error": 0.0069
+  }
+ ],
+ "pde": [
+  {
+   "stock": 50,
+   "vol": 0.3,
+   "years": 3,
+   "spread": 0.02,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 114.7534,
+   "grid_difference": 0.0013
+  },
+  {
+   "stock": 70,
+   "vol": 0.3,
+   "years": 5,
+   "spread": 0.05,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 144.224,
+   "grid_difference": 0.001
+  },
+  {
+   "stock": 50,
+   "vol": 0.25,
+   "years": 1,
+   "spread": 0.02,
+   "dividend": 0.05,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 106.0273,
+   "grid_difference": 0.0001
+  },
+  {
+   "stock": 55,
+   "vol": 0.4,
+   "years": 5,
+   "spread": 0.04,
+   "dividend": 0.0,
+   "put_time": 3,
+   "put_price": 102,
+   "call": false,
+   "price": 129.2039,
+   "grid_difference": 0.0002
+  },
+  {
+   "stock": 48,
+   "vol": 0.35,
+   "years": 5,
+   "spread": 0.02,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": true,
+   "price": 111.0374,
+   "grid_difference": 0.0005
+  },
+  {
+   "stock": 50,
+   "vol": 0.4,
+   "years": 3,
+   "spread": 0.03,
+   "dividend": 0.0,
+   "put_time": 2,
+   "put_price": 101,
+   "call": true,
+   "price": 114.489,
+   "grid_difference": 0.0017
+  }
+ ],
+ "pde_holdout": [
+  {
+   "stock": 43,
+   "vol": 0.52,
+   "years": 4,
+   "spread": 0.045,
+   "dividend": 0.0,
+   "put_time": 2,
+   "put_price": 101.5,
+   "call": false,
+   "price": 118.0162,
+   "grid_difference": 0.0052
+  },
+  {
+   "stock": 61,
+   "vol": 0.24,
+   "years": 3,
+   "spread": 0.035,
+   "dividend": 0.0,
+   "put_time": null,
+   "put_price": null,
+   "call": true,
+   "price": 123.9077,
+   "grid_difference": 0.0002
+  },
+  {
+   "stock": 38,
+   "vol": 0.37,
+   "years": 5,
+   "spread": 0.03,
+   "dividend": 0.0,
+   "put_time": 3,
+   "put_price": 103,
+   "call": true,
+   "price": 103.2452,
+   "grid_difference": 0.001
+  },
+  {
+   "stock": 57,
+   "vol": 0.28,
+   "years": 2,
+   "spread": 0.05,
+   "dividend": 0.02,
+   "put_time": null,
+   "put_price": null,
+   "call": false,
+   "price": 117.339,
+   "grid_difference": 0.0026
+  }
+ ],
+ "path_dependent_call": [
+  {
+   "stock": 50,
+   "vol": 0.35,
+   "years": 3,
+   "start": 0.0,
+   "end": 2.8904109589041096,
+   "days_met": 0,
+   "price": 118.85,
+   "standard_error": 0.007
+  },
+  {
+   "stock": 60,
+   "vol": 0.35,
+   "years": 3,
+   "start": 0.0,
+   "end": 2.8904109589041096,
+   "days_met": 0,
+   "price": 130.6673,
+   "standard_error": 0.0099
+  },
+  {
+   "stock": 66,
+   "vol": 0.3,
+   "years": 1.5,
+   "start": 0.0,
+   "end": 1.3904109589041096,
+   "days_met": 15,
+   "price": 134.9463,
+   "standard_error": 0.0095
+  },
+  {
+   "stock": 45,
+   "vol": 0.5,
+   "years": 4.5,
+   "start": 0.2,
+   "end": 4.390410958904109,
+   "days_met": 0,
+   "price": 121.4696,
+   "standard_error": 0.0127
+  },
+  {
+   "stock": 55,
+   "vol": 0.27,
+   "years": 2.3,
+   "start": 0.0,
+   "end": 2.1904109589041094,
+   "days_met": 0,
+   "price": 119.9546,
+   "standard_error": 0.0063
+  },
+  {
+   "stock": 68,
+   "vol": 0.42,
+   "years": 3.6,
+   "start": 0.0,
+   "end": 3.4904109589041097,
+   "days_met": 8,
+   "price": 142.7883,
+   "standard_error": 0.0098
+  },
+  {
+   "stock": 40,
+   "vol": 0.55,
+   "years": 1.2,
+   "start": 0.0,
+   "end": 1.0904109589041096,
+   "days_met": 0,
+   "price": 110.9164,
+   "standard_error": 0.0071
+  }
+ ],
+ "path_dependent_call_holdout": [
+  {
+   "stock": 58,
+   "vol": 0.48,
+   "years": 2.7,
+   "start": 0.15,
+   "end": 2.5904109589041098,
+   "days_met": 0,
+   "price": 133.1371,
+   "standard_error": 0.0096
+  },
+  {
+   "stock": 72,
+   "vol": 0.33,
+   "years": 4.1,
+   "start": 0.0,
+   "end": 3.9904109589041092,
+   "days_met": 21,
+   "price": 144.5804,
+   "standard_error": 0.0041
+  },
+  {
+   "stock": 47,
+   "vol": 0.22,
+   "years": 3.3,
+   "start": 0.0,
+   "end": 3.1904109589041094,
+   "days_met": 0,
+   "price": 109.2057,
+   "standard_error": 0.0058
+  }
+ ]
+}
