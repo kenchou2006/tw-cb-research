@@ -32,6 +32,8 @@ DATE_KEYS = ("Date", "出表日期")
 MAX_QUOTE_AGE = timedelta(days=14)
 # Neon 免費方案每個專案 1 GB，滿了就不能再寫入；用掉八成時先提醒
 STORAGE_LIMIT_MB = 1024
+# 漏掉的交易日在這個天數內回報為失敗，會寄通知；更早的補不回來，只留提醒，免得每天都失敗
+MISSING_ALERT = timedelta(days=7)
 
 
 class BadData(Exception):
@@ -243,6 +245,44 @@ def report_size(connect):
         print(f"::warning::資料庫已用 {used:.0f} MB，免費方案上限是 {STORAGE_LIMIT_MB} MB，滿了就存不進新資料", flush=True)
 
 
+def missing_days(conn, today):
+    """有開市、卻沒有存到行情的日子：[(日期, 資料名稱)]。
+
+    開市日取自報酬指數，它列出當月每個交易日。當天的行情傍晚以後才會公布，所以只檢查今天以前。
+    """
+    found = conn.execute(
+        """select distinct s.data_date, s.dataset from archive.open_data_snapshot s where s.dataset like 'quotes!_%' escape '!'"""
+    ).fetchall()
+    if not found:
+        return []
+    first = min(day for day, _ in found)
+    listed = conn.execute(
+        """select distinct r->>'Date' from archive.open_data_snapshot s, json_array_elements(s.body) r
+           where s.dataset in ('index_twse', 'index_tpex') and s.data_date >= %s""", (first,)).fetchall()
+    # 兩個市場同一天開市，所以另一個市場有行情也算
+    open_days = {parse_date(text) for (text,) in listed if text} | {day for day, _ in found}
+    saved = set(found)
+    return [(day, name) for day in sorted(open_days) if first <= day < today
+            for name in ("quotes_twse", "quotes_tpex") if (day, name) not in saved]
+
+
+def report_missing(connect, today):
+    """列出漏掉的交易日。最近幾天有漏時回傳 False。"""
+    try:
+        with connect() as conn:
+            missing = missing_days(conn, today)
+    except (psycopg.Error, BadData) as error:
+        print(f"::warning::無法檢查有沒有漏掉的交易日：{type(error).__name__}", flush=True)
+        return True
+    recent = False
+    for day, name in missing:
+        urgent = today - day <= MISSING_ALERT
+        recent |= urgent
+        # 來源在下一個交易日更新前仍是這一天，還來得及重跑
+        print(f"::{'error' if urgent else 'warning'}::{day} 有開市，但沒有存到 {name}", flush=True)
+    return not recent
+
+
 def main():
     if sys.argv[1:] == ["--dry-run"]:
         connect = None
@@ -256,9 +296,11 @@ def main():
         time.sleep(2)  # 不要連續密集請求
         return fetch(url)
     results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
+    complete = True
     if connect:
         report_size(connect)
-    if any(r.startswith("failed") for r in results.values()):
+        complete = report_missing(connect, datetime.now(TAIPEI).date())
+    if not complete or any(r.startswith("failed") for r in results.values()):
         sys.exit(1)
 
 

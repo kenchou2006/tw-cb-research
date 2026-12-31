@@ -282,3 +282,66 @@ def test_changed_file_is_refused(folder):
     (folder / "quotes_2026-12-30.json.gz").write_bytes(gzip.compress(body("1151230", "9")))
     with pytest.raises(a.BadData, match="不符"):
         importer.read(folder)
+
+
+# ---------------------------------------------------------------- 漏掉的交易日
+
+
+def index(*days):
+    return json.dumps([{"Date": day, "TPExTotalReturnIndex": "1"} for day in days]).encode()
+
+
+@pytest.fixture
+def store(connect):
+    """以正式的資料名稱存一份。"""
+    def run(name, raw, now=NOW):
+        dataset = a.Dataset(name, "", 1, "https://example.test/x", daily=name.startswith("quotes"), dated=name.startswith("quotes"))
+        with connect() as conn:
+            return a.save(conn, dataset, a.check(dataset, raw, now), now)
+    return run
+
+
+def missing(connect, today):
+    with connect() as conn:
+        return a.missing_days(conn, today)
+
+
+def test_missed_trading_day_is_found_from_the_index(connect, store):
+    for name in ("quotes_twse", "quotes_tpex"):
+        store(name, body("1151229", "1"))
+    # 12/28 早於開始存檔；1/1 沒開市；12/31 還沒過完
+    store("index_twse", index("1151228", "1151229", "1151230", "1151231"))
+    store("quotes_tpex", body("1151230", "2"))
+    assert missing(connect, date(2026, 12, 31)) == [(date(2026, 12, 30), "quotes_twse")]
+    assert missing(connect, date(2027, 1, 2)) == [
+        (date(2026, 12, 30), "quotes_twse"), (date(2026, 12, 31), "quotes_twse"), (date(2026, 12, 31), "quotes_tpex")]
+
+
+def test_missed_day_in_an_earlier_month_is_still_found(connect, store):
+    """指數每月重新開始，只看最新一份會漏掉月底。"""
+    for name in ("quotes_twse", "quotes_tpex"):
+        store(name, body("1151229", "1"))
+    store("index_tpex", index("1151229", "1151230"))
+    store("index_tpex", index("1160104"), datetime(2027, 1, 4, 12, tzinfo=timezone.utc))
+    for name in ("quotes_twse", "quotes_tpex"):
+        store(name, body("1160104", "3"))
+    assert missing(connect, date(2027, 1, 5)) == [(date(2026, 12, 30), "quotes_twse"), (date(2026, 12, 30), "quotes_tpex")]
+
+
+def test_nothing_is_missing_before_the_first_quotes_or_when_complete(connect, store):
+    store("index_twse", index("1151229", "1151230"))
+    assert missing(connect, date(2027, 1, 5)) == []
+    for day in ("1151229", "1151230"):
+        for name in ("quotes_twse", "quotes_tpex"):
+            store(name, body(day, "1"))
+    assert missing(connect, date(2027, 1, 5)) == []
+
+
+def test_only_recent_gaps_fail_the_run(connect, store, capsys):
+    for name in ("quotes_twse", "quotes_tpex"):
+        store(name, body("1151229", "1"))
+    store("index_twse", index("1151229", "1151230"))
+    assert a.report_missing(connect, date(2026, 12, 31)) is False
+    assert "::error::2026-12-30" in capsys.readouterr().out
+    assert a.report_missing(connect, date(2027, 1, 7)) is True
+    assert "::warning::2026-12-30" in capsys.readouterr().out

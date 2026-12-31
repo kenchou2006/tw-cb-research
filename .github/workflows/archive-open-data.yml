@@ -109,3 +109,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_DATABASE_URL }}
         run: python pipeline/archive_open_data.py
+      - name: 確認排程不會被停用
+        # 公開存放庫連續 60 天沒有提交時，GitHub 會停用排程。提早以失敗通知，提交任何更新後就會恢復正常
+        if: ${{ !cancelled() }}
+        run: |
+          days=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+          echo "距離上次提交 $days 天"
+          if [ "$days" -ge 50 ]; then
+            echo "::error::已經 $days 天沒有提交。滿 60 天時 GitHub 會停用排程，行情會停止保存；請提交一次更新"
+            exit 1
+          fi
