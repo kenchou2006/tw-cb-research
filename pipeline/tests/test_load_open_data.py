@@ -168,6 +168,49 @@ def test_incomplete_source_is_not_treated_as_delisting(db):
     assert db.query("select count(*) from core.ingest_run where status = 'failed'") == [(1,)]
 
 
+def test_bad_archive_does_not_block_later_days(db):
+    """壞的存檔記為失敗並跳過；當次執行回報失敗，下一次就恢復正常。"""
+    codes = [f"9001{i}" for i in range(1, 10)]
+    archive_basics(db, [cb(code) for code in codes])
+    db.load()
+    one, two = DAY + timedelta(days=1), DAY + timedelta(days=2)
+    db.archive("cb_issuance", one, [cb("90011")])
+    db.archive("cb_issuance", two, [cb(code, OutstandingAmount="700000000") for code in codes])
+    db.archive("quotes_twse", one, [{"Date": "1151231", "Code": "9001"}])  # 欄位改名
+    db.archive("quotes_tpex", one, [tpex("9001", day="1151231", close="33.00")])
+    db.archive("quotes_twse", two, [twse(day="1160101", close="42.00")])
+    db.archive("balance_twse_ci", one, [{"公司代號": "9001", "年度": "115", "季別": "3"}])
+    db.archive("balance_twse_ci", two, [balance()])
+    assert not db.load()
+    assert db.query("select data_date, count(*) from core.ingest_run where status = 'failed' group by 1") == [(one, 3)]
+    assert db.query("select distinct outstanding_amount from web.bond") == [(700000000,)]
+    assert db.query("select close from core.stock_daily_price where stock_id = '9001' order by trade_date") == [(40,), (33,), (42,)]
+    assert db.query("select total_assets from core.company_financial") == [(200000,)]
+    assert db.load()
+
+
+def test_connection_problem_is_retried(db, monkeypatch):
+    """不是內容造成的錯誤不能記為失敗，否則那一天不會再匯入。"""
+    archive_basics(db)
+
+    def broken(*args):
+        raise psycopg.OperationalError("連線中斷")
+    with monkeypatch.context() as patch:
+        patch.setattr(load, "save_bonds", broken)
+        with pytest.raises(psycopg.OperationalError):
+            db.load()
+    assert db.load()
+    assert db.query("select count(*) from core.bond") == [(2,)]
+
+
+def test_exchangeable_bonds_are_skipped(db, capsys):
+    archive_basics(db, [cb(), cb("140201", ShortName="已知E1永"), cb("90022", ShortName="新案E2")])
+    assert db.load()
+    assert db.query("select bond_code from core.bond") == [("90011",)]
+    output = capsys.readouterr().out
+    assert "90022 新案E2 疑似交換公司債" in output and "140201" not in output
+
+
 def test_new_issuer_gets_earlier_quotes_and_reports(db):
     archive_basics(db, [cb()])
     db.archive("balance_tpex_ci", DAY, [balance("9002")])

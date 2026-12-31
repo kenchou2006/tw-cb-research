@@ -6,10 +6,12 @@
 
 讀 archive.open_data_snapshot（由 archive_open_data.py 寫入），不直接連來源。
 只收公開發行的可轉債，以及它們的發行公司。來源沒有的欄位留空，不用預設值代替。
-可轉債、股票行情、財報各用一個交易；其中一類失敗時，其他類照常匯入，最後以結束代碼 1 回報。
+每份存檔各用一個交易。內容不能用的存檔會記為失敗並跳過，之後的日期照常匯入，最後以結束代碼 1 回報。
+失敗的存檔不會再試；改好轉換規則後用 --all 重新處理。
 """
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -37,6 +39,14 @@ SOURCES = {
 MAX_REJECTED = 0.05
 # 一次消失的債券超過這個比例時，視為來源不完整，不當成下櫃
 MAX_DELISTED = 0.2
+
+
+# 交換公司債：換到的是別家公司的股票，不在研究範圍，來源也沒有標的欄位。
+# 140201 換亞泥、140202 換遠百：https://www.ctee.com.tw/news/20240808701355-430201
+EXCHANGEABLE = {"140201", "140202"}
+
+# 表示存檔內容本身有問題，重試也不會成功。連線中斷等其他資料庫錯誤不算，下次會再試
+BAD_CONTENT = (BadData, KeyError, AttributeError, TypeError, psycopg.DataError, psycopg.IntegrityError)
 
 
 class BadRow(Exception):
@@ -107,6 +117,11 @@ class BondRow:
 def is_public_bond(row):
     """上櫃交易的公開發行可轉債。私募債（OfferingMethod 8）不在櫃買中心交易，代號也不固定。"""
     return row["OfferingMethod"] == "7" and row["ListingStatus"] == "2"
+
+
+def is_exchangeable(row):
+    """來源沒有欄位可以區分，只有簡稱帶「E1」這類編號。寧可漏收，也不要配錯標的股票。"""
+    return row["BondCode"].strip() in EXCHANGEABLE or re.search(r"E\d", row["ShortName"]) is not None
 
 
 def parse_bond(row):
@@ -195,6 +210,8 @@ def parse_balance(row):
     equity = required(number(row, "權益總計", "權益總額"), "權益總額")
     if abs(assets - liabilities - equity) > 2:
         raise BadRow("資產不等於負債加權益")
+    if liabilities < 0 or any((number(row, key, optional=True) or 0) < 0 for key in ("流動資產", "流動負債")):
+        raise BadRow("資產或負債是負數")
     return {  # 金融業沒有流動資產與流動負債
         "total_assets": thousands(assets),
         "total_liabilities": thousands(liabilities),
@@ -252,7 +269,7 @@ def save_sources(conn):
 
 
 def snapshots(conn, prefixes, *, everything):
-    """每個資料日期的最新版本，由舊到新。everything 為 False 時略過已匯入的。"""
+    """每個資料日期的最新版本，由舊到新。everything 為 False 時略過已處理的（包含失敗的）。"""
     return conn.execute(
         """select * from (
              select distinct on (dataset, data_date) snapshot_id, dataset, data_date,
@@ -261,21 +278,50 @@ def snapshots(conn, prefixes, *, everything):
              where dataset like any(%s)
              order by dataset, data_date, revision desc
            ) s
-           where %s or not exists (
-             select from core.ingest_run r where r.snapshot_id = s.snapshot_id and r.status = 'succeeded')
+           where %s or not exists (select from core.ingest_run r where r.snapshot_id = s.snapshot_id)
            order by data_date, snapshot_id""",
         ([prefix + "%" for prefix in prefixes], everything)).fetchall()
 
 
-def finish(conn, snapshot, source_id, report):
+def check(snapshot, report):
     if len(report.rejected) > max(MAX_REJECTED * report.read, 1):
         raise BadData(f"{snapshot['dataset']} {snapshot['data_date']} 退回過多：{report.message()}")
+
+
+def finish(conn, snapshot, report):
+    check(snapshot, report)
     conn.execute(
         """insert into core.ingest_run
              (source_id, snapshot_id, data_date, finished_at, status, rows_read, rows_rejected, message)
            values (%s, %s, %s, now(), 'succeeded', %s, %s, %s)""",
-        (source_id, snapshot["snapshot_id"], snapshot["data_date"], report.read, len(report.rejected), report.message()))
+        (source_of(snapshot), snapshot["snapshot_id"], snapshot["data_date"], report.read, len(report.rejected), report.message()))
     print(f"{snapshot['dataset']} {snapshot['data_date']}：讀取 {report.read} 列，退回 {len(report.rejected)} 列", flush=True)
+
+
+def fail(conn, snapshot, error):
+    message = str(error) if isinstance(error, BadData) else f"{type(error).__name__} {error}"
+    if isinstance(error, psycopg.Error):
+        message = f"資料庫錯誤 {type(error).__name__}"
+    print(f"::error::{snapshot['dataset']} {snapshot['data_date']} 不能匯入：{message}", flush=True)
+    conn.execute(
+        """insert into core.ingest_run (source_id, snapshot_id, data_date, finished_at, status, message)
+           values (%s, %s, %s, now(), 'failed', %s)""",
+        (source_of(snapshot), snapshot["snapshot_id"], snapshot["data_date"], message))
+
+
+def each_snapshot(conn, pending, load):
+    """逐份處理，各自成為一個交易。回傳是否全部成功。"""
+    succeeded = True
+    for snapshot in pending:
+        report = Report()
+        try:
+            with conn.transaction():
+                load(snapshot, report)
+                finish(conn, snapshot, report)
+        except BAD_CONTENT as error:
+            fail(conn, snapshot, error)
+            succeeded = False
+    return succeeded
 
 
 def stock_markets(conn):
@@ -286,22 +332,28 @@ def stock_markets(conn):
            from (select distinct on (dataset) dataset, body from archive.open_data_snapshot
                  where dataset in ('quotes_twse', 'quotes_tpex')
                  order by dataset, data_date desc, revision desc) s, json_array_elements(s.body) q""")
-    return {row["stock_id"].strip(): row["market"] for row in rows}
+    return {row["stock_id"].strip(): row["market"] for row in rows if row["stock_id"]}
 
 
 def load_bonds(conn, everything):
     pending = snapshots(conn, ["cb_issuance"], everything=everything)
     if not pending:
-        return
+        return True
     markets = {row["stock_id"]: row["market"] for row in conn.execute("select stock_id, market from core.stock")}
     markets |= stock_markets(conn)
-    issued = {row["bond_code"]: row["issue_date"] for row in conn.execute("select bond_code, issue_date from core.bond")}
-    for snapshot in pending:
+
+    def load(snapshot, report):
         body = conn.execute("select body from archive.open_data_snapshot where snapshot_id = %s",
                             (snapshot["snapshot_id"],)).fetchone()["body"]
-        report = Report()
-        rows = [row for row in body if is_public_bond(row)]
-        report.notes.append(f"略過 {len(body) - len(rows)} 列私募債")
+        issued = {row["bond_code"]: row["issue_date"] for row in conn.execute("select bond_code, issue_date from core.bond")}
+        public = [row for row in body if is_public_bond(row)]
+        rows = [row for row in public if not is_exchangeable(row)]
+        report.notes.append(f"略過 {len(body) - len(public)} 列私募債、{len(public) - len(rows)} 列交換公司債")
+        for row in public:
+            if is_exchangeable(row) and row["BondCode"].strip() not in EXCHANGEABLE:
+                warning = f"{row['BondCode']} {row['ShortName']} 疑似交換公司債，已略過，請核對後更新 EXCHANGEABLE"
+                report.notes.append(warning)
+                print(f"::warning::{warning}", flush=True)
         bonds = []
         for row in rows:
             bond = report.parse(parse_bond, row, row["BondCode"])
@@ -316,8 +368,9 @@ def load_bonds(conn, everything):
         save_bonds(conn, bonds, markets, snapshot["data_date"])
         # 退回的債券仍在來源裡，不能當成下櫃
         mark_delisted(conn, [row["BondCode"].strip() for row in rows], snapshot["data_date"])
-        finish(conn, snapshot, "tpex_cb_issuance", report)
-    rebuild_events(conn)
+        rebuild_events(conn)
+
+    return each_snapshot(conn, pending, load)
 
 
 def save_bonds(conn, bonds, markets, data_date):
@@ -412,19 +465,25 @@ def stocks_without(conn, table):
 
 def load_quotes(conn, everything):
     stocks = [row["stock_id"] for row in conn.execute("select stock_id from core.stock")]
+    new = stocks_without(conn, "stock_daily_price")
     pending = snapshots(conn, ["quotes_"], everything=everything)
-    for snapshot in pending:
-        report = Report()
-        save_quotes(conn, snapshot, stocks, report)
-        finish(conn, snapshot, source_of(snapshot), report)
-    done = {snapshot["snapshot_id"] for snapshot in pending}
-    if new := stocks_without(conn, "stock_daily_price"):
+    succeeded = each_snapshot(conn, pending, lambda snapshot, report: save_quotes(conn, snapshot, stocks, report))
+    if new:
+        done = {snapshot["snapshot_id"] for snapshot in pending}
         for snapshot in snapshots(conn, ["quotes_"], everything=True):
-            if snapshot["snapshot_id"] not in done:
-                save_quotes(conn, snapshot, new, Report())
+            if snapshot["snapshot_id"] in done:
+                continue
+            try:
+                with conn.transaction():
+                    save_quotes(conn, snapshot, new, Report())
+            except BAD_CONTENT:
+                pass  # 第一次處理時已經記為失敗
+    return succeeded
 
 
 def source_of(snapshot):
+    if snapshot["dataset"] == "cb_issuance":
+        return "tpex_cb_issuance"
     kind, market = snapshot["dataset"].split("_")[:2]
     return f"{market}_quotes" if kind == "quotes" else f"{market}_financials"
 
@@ -448,33 +507,28 @@ def save_quotes(conn, snapshot, stocks, report):
 
 
 def load_financials(conn, everything):
-    """資產負債表與損益表分開存檔，所以每次都由所有存檔重新配對，再寫入有變動的部分。"""
+    """資產負債表與損益表分開存檔，所以每次都由所有存檔重新配對，在同一個交易裡寫入。"""
     kinds = ["balance_", "income_"]
     pending = {snapshot["snapshot_id"] for snapshot in snapshots(conn, kinds, everything=everything)}
     if not pending and not stocks_without(conn, "company_financial"):
-        return
+        return True
     stocks = [row["stock_id"] for row in conn.execute("select stock_id from core.stock")]
     # (公司, 年, 季) -> (數字, 第一次出現的日期, 來源)
     found = {"balance": {}, "income": {}}
+    reports, failures = [], []
     for snapshot in snapshots(conn, kinds, everything=True):
-        kind, _, industry = snapshot["dataset"].split("_")
-        rows = conn.execute(
-            """select (select json_object_agg(key, value) from json_each_text(r) where key = any(%s)) as r
-               from archive.open_data_snapshot, json_array_elements(body) r
-               where snapshot_id = %s and coalesce(r->>'公司代號', r->>'SecuritiesCompanyCode') = any(%s)""",
-            (REPORT_KEYS, snapshot["snapshot_id"], stocks)).fetchall()
         report = Report()
-        for row in rows:
-            label = row["r"].get("公司代號") or row["r"].get("SecuritiesCompanyCode")
-            parsed = report.parse(
-                lambda r: (report_key(r), parse_balance(r) if kind == "balance" else parse_income(r, industry)),
-                row["r"], label)
-            if parsed:
-                key, values = parsed
-                if key not in found[kind] or found[kind][key][0] != values:
-                    found[kind][key] = (values, snapshot["fetched_on"], source_of(snapshot))
-        if snapshot["snapshot_id"] in pending:
-            finish(conn, snapshot, source_of(snapshot), report)
+        try:
+            parsed = read_reports(conn, snapshot, stocks, report)
+            check(snapshot, report)
+        except BAD_CONTENT as error:
+            failures.append((snapshot, error))
+            continue
+        reports.append((snapshot, report))
+        numbers = found[snapshot["dataset"].split("_")[0]]
+        for key, values in parsed:
+            if key not in numbers or numbers[key][0] != values:
+                numbers[key] = (values, snapshot["fetched_on"], source_of(snapshot))
 
     empty = {"revenue": None, "operating_income": None, "net_income": None}
     records = []
@@ -483,7 +537,7 @@ def load_financials(conn, everything):
         stock_id, year, quarter = key
         records.append({"stock_id": stock_id, "year": year, "quarter": quarter, "source": source,
                         "published": max(seen, income_seen), **balance, **income})
-    with conn.cursor() as cursor:
+    with conn.transaction(), conn.cursor() as cursor:
         cursor.executemany(
             """insert into core.company_financial (stock_id, fiscal_year, fiscal_quarter, published_date, total_assets,
                  total_liabilities, current_assets, current_liabilities, revenue, operating_income, net_income, source_id)
@@ -494,30 +548,36 @@ def load_financials(conn, everything):
                  current_assets = excluded.current_assets, current_liabilities = excluded.current_liabilities,
                  revenue = excluded.revenue, operating_income = excluded.operating_income, net_income = excluded.net_income
                where core.company_financial.source_id = excluded.source_id""", records)
+        for snapshot, report in reports:
+            if snapshot["snapshot_id"] in pending:
+                finish(conn, snapshot, report)
+        failures = [item for item in failures if item[0]["snapshot_id"] in pending]
+        for snapshot, error in failures:
+            fail(conn, snapshot, error)
+    return not failures
 
 
-STEPS = [("tpex_cb_issuance", load_bonds), ("twse_quotes", load_quotes), ("twse_financials", load_financials)]
+def read_reports(conn, snapshot, stocks, report):
+    kind, _, industry = snapshot["dataset"].split("_")
+    rows = conn.execute(
+        """select (select json_object_agg(key, value) from json_each_text(r) where key = any(%s)) as r
+           from archive.open_data_snapshot, json_array_elements(body) r
+           where snapshot_id = %s and coalesce(r->>'公司代號', r->>'SecuritiesCompanyCode') = any(%s)""",
+        (REPORT_KEYS, snapshot["snapshot_id"], stocks)).fetchall()
+
+    def parse(row):
+        return report_key(row), parse_balance(row) if kind == "balance" else parse_income(row, industry)
+
+    parsed = [report.parse(parse, row["r"], row["r"].get("公司代號") or row["r"].get("SecuritiesCompanyCode")) for row in rows]
+    return [item for item in parsed if item]
 
 
 def run(conn, *, everything=False):
-    """回傳是否全部成功。conn 必須是 autocommit，讓每一類各自成為一個交易。"""
+    """回傳是否全部成功。conn 必須是 autocommit，讓每份存檔各自成為一個交易。"""
     conn.row_factory = dict_row
     save_sources(conn)
-    succeeded = True
-    for source_id, step in STEPS:
-        try:
-            with conn.transaction():
-                step(conn, everything)
-        except (BadData, KeyError, psycopg.Error) as error:
-            if conn.closed:
-                raise
-            succeeded = False
-            # 資料庫的錯誤訊息可能含主機與帳號，而 Actions 的紀錄是公開的
-            message = f"資料庫錯誤 {type(error).__name__}" if isinstance(error, psycopg.Error) else f"{type(error).__name__} {error}"
-            print(f"{step.__name__} 失敗：{message}", flush=True)
-            conn.execute("insert into core.ingest_run (source_id, finished_at, status, message) values (%s, now(), 'failed', %s)",
-                         (source_id, message))
-    return succeeded
+    # 三類都要執行，所以不能用 and 串接
+    return all([step(conn, everything) for step in (load_bonds, load_quotes, load_financials)])
 
 
 def main():
