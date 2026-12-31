@@ -212,21 +212,31 @@ if __name__ == "__main__":
         case(55, 0.4, 5, 0.04, put_time=3, put_price=102), case(48, 0.35, 5, 0.02, call=True),
         case(50, 0.4, 3, 0.03, put_time=2, put_price=101, call=True),
     ]  # fmt: skip
+    pde_holdout = [
+        case(43, 0.52, 4, 0.045, put_time=2, put_price=101.5), case(61, 0.24, 3, 0.035, call=True),
+        case(38, 0.37, 5, 0.03, put_time=3, put_price=103, call=True), case(57, 0.28, 2, 0.05, dividend=0.02),
+    ]  # fmt: skip
+    # 步數是 3 與 5 的倍數，賣回日剛好落在時間點上
+    everything = pde + pde_holdout
     with ProcessPoolExecutor() as pool:
-        coarse_prices = pool.map(finite_difference, pde, [1050] * len(pde), [2000] * len(pde))
-        fine_prices = pool.map(finite_difference, pde, [2100] * len(pde), [4000] * len(pde))
-    for c, coarse, fine in zip(pde, coarse_prices, fine_prices, strict=True):
+        coarse_prices = pool.map(finite_difference, everything, [1050] * len(everything), [2000] * len(everything))
+        fine_prices = pool.map(finite_difference, everything, [2100] * len(everything), [4000] * len(everything))
+    for c, coarse, fine in zip(pde + pde_holdout, coarse_prices, fine_prices, strict=True):
         c["price"], c["grid_difference"] = round(fine, 4), round(abs(fine - coarse), 4)
         print(c)
     if "--no-monte-carlo" in sys.argv:
         target = Path(__file__).parent / "references.json"
-        target.write_text(json.dumps(json.loads(target.read_text()) | {"quantlib": quantlib, "pde": pde}, indent=1) + "\n")
+        target.write_text(json.dumps(json.loads(target.read_text()) | {"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout}, indent=1) + "\n")
         sys.exit()
     groups = {
         "path_dependent_call": [
             path(50, 0.35, 3), path(60, 0.35, 3), path(66, 0.3, 1.5, days_met=15), path(45, 0.5, 4.5, start=0.2),
+            # 以下三題原是第一組保留題，第 5 輪用過後併入一般題目
+            path(55, 0.27, 2.3), path(68, 0.42, 3.6, days_met=8), path(40, 0.55, 1.2),
         ],
-        "path_dependent_call_holdout": [path(55, 0.27, 2.3), path(68, 0.42, 3.6, days_met=8), path(40, 0.55, 1.2)],
+        "path_dependent_call_holdout": [
+            path(58, 0.48, 2.7, start=0.15), path(72, 0.33, 4.1, days_met=21), path(47, 0.22, 3.3),
+        ],
     }  # fmt: skip
     for cases in groups.values():
         with ProcessPoolExecutor() as pool:
@@ -235,4 +245,4 @@ if __name__ == "__main__":
             c["price"], c["standard_error"] = round(price, 4), round(error, 4)
             print(c)
     target = Path(__file__).parent / "references.json"
-    target.write_text(json.dumps({"quantlib": quantlib, "pde": pde, **groups}, indent=1) + "\n")
+    target.write_text(json.dumps({"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout, **groups}, indent=1) + "\n")

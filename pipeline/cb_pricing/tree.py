@@ -55,6 +55,22 @@ def smooth_payoff(x: np.ndarray, h: float, strike: float) -> tuple[np.ndarray, n
     return strike * (edge - low) / h, (np.exp(high) - np.exp(edge)) / h
 
 
+def exercised_share(gain: np.ndarray) -> np.ndarray:
+    """每個節點所屬區間中，賣回比續抱有利（gain > 0）的比例。
+
+    賣回時股權部分整個轉為債券部分，分界點落在兩節點之間時若只取 0 或 1，價格會隨格點跳動。
+    """
+    share = (gain > 0).astype(float)
+    left, right = gain[..., :-1], gain[..., 1:]
+    crossing = np.nonzero((left > 0) & (right <= 0))
+    # 分界點與左節點的距離，以節點間距為單位
+    position = left[crossing] / (left[crossing] - right[crossing])
+    before, after = crossing, (*crossing[:-1], crossing[-1] + 1)
+    share[before] = np.minimum(1.0, 0.5 + position)
+    share[after] = np.maximum(0.0, position - 0.5)
+    return share
+
+
 def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
     """計算理論價。refine 是時間與股價格點加密的倍數，只用來檢查收斂。"""
     validate(bond, market)
@@ -116,8 +132,8 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
         put = on(put_prices, t)
         if put is not None:
             floor = put_prices[put] + interest
-            exercised = debt + equity < floor
-            debt, equity = np.where(exercised, floor, debt), np.where(exercised, 0.0, equity)
+            share = exercised_share(floor - debt - equity)
+            debt, equity = share * floor + (1 - share) * debt, (1 - share) * equity
         if convertible:
             converted = debt + equity < cv
             if converted.any():

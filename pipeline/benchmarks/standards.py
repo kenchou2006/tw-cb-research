@@ -152,7 +152,7 @@ def evaluate(seed: int = 116, holdout: bool = False) -> dict:
     bond, m, expected = literature_case()
     result["literature"] = abs(price_bond(bond, m).price - expected)
     for group in ("quantlib", "pde"):
-        result[group] = max(abs(price_bond(*reference_bond(c)).price - c["price"]) for c in REFERENCES[group])
+        result[group] = max(abs(price_bond(*reference_bond(c)).price - c["price"]) for c in REFERENCES[name])
     contracts = list(synthetic_contracts(seed, 25))
     result["convergence"] = max(
         abs(price_bond(b, m).price - price_bond(b, m, refine=4).price) for b, m in contracts
@@ -176,7 +176,8 @@ def evaluate(seed: int = 116, holdout: bool = False) -> dict:
 if __name__ == "__main__":
     import sys
 
-    seed, holdout = (2026, True) if "--holdout" in sys.argv else (116, False)
+    # 種子 2026 是第一組保留題，第 5 輪用過後改用新的
+    seed, holdout = (31415, True) if "--holdout" in sys.argv else (116, False)
     outcome = evaluate(seed, holdout)
     for key, limit in LIMITS.items():
         print(f"{'未過' if key in outcome['failed'] else '通過'}  {key:22} {outcome[key]:9.4f}  門檻 {limit}")
