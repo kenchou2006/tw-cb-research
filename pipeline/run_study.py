@@ -198,13 +198,22 @@ def rows_of(study: str, found: Fit) -> list[tuple]:
     ]
 
 
+def reliable(found: Fit) -> bool:
+    """樣本太少時，群聚標準誤可能算成 0，看起來像極為顯著，其實是無法估計。"""
+    return bool((found.standard_errors > 1e-9).all())
+
+
 def attempt(label: str, function):
     """樣本不足時略過這一項並印出原因，不用其他數字代替。"""
     try:
-        return function()
+        found = function()
     except ValueError as error:
         print(f"{label}：無法估計，{error}", flush=True)
         return None
+    if isinstance(found, Fit) and not reliable(found):
+        print(f"{label}：無法估計，樣本太少，算不出標準誤", flush=True)
+        return None
+    return found
 
 
 def average_deviations(data: pd.DataFrame, sample: pd.DataFrame, scenarios: pd.DataFrame) -> list[tuple]:
@@ -345,11 +354,15 @@ def stock_comparison(data: pd.DataFrame) -> list[tuple]:
             if not found:
                 continue
             both, difference = found
+            if not reliable(both):
+                continue
             result += [(study, {"up": "上漲", "down": "下跌"}[v], *rest) for _, v, *rest in rows_of(study, both)]
             values = (float(difference[c]) for c in ("coefficient", "standard_error", "low", "high"))
             result.append((study, "上漲減下跌", *values, both.observations))
         models = attempt(f"與模型比較 {label}", lambda returns=returns: participation.against_model(returns)) or {}
         for name, found in models.items():
+            if not reliable(found):
+                continue
             study = f"股債參與程度（{label}）：{name}"
             names = {"up": "上漲", "down": "下跌", "delta_up": "上漲", "delta_down": "下跌"}
             result += [(study, names[v], *rest) for _, v, *rest in rows_of(study, found)]
@@ -409,11 +422,13 @@ def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable
             names = {"moderator": label, "deviation_x": f"偏誤 × {label}"}
             checks += [(study, names.get(v, v), *rest) for study, v, *rest in rows_of(f"{horizon} 日收斂：速度與{label}", found)]
     for size, found in convergence.similar_size(prepared, horizon, "stable").items():
+        if not reliable(found):
+            continue
         names = {"moderator": LABELS["stable"], "deviation_x": f"偏誤 × {LABELS['stable']}"}
         study = f"{horizon} 日收斂：偏誤幅度{size}的債券"
         checks += [(study, names.get(v, v), *rest) for _, v, *rest in rows_of(study, found)]
     parts = attempt(f"{horizon} 日 拆解", lambda: convergence.who_corrects(prepared, horizon))
-    if parts is not None:
+    if parts is not None and (parts["standard_error"] > 1e-9).all():
         count = int(prepared[["log_change", "log_deviation"]].notna().all(axis=1).sum())
         names = {"log_change": "合計", "market_change": "市價變動", "model_change": "理論價變動"}
         checks += [
