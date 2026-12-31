@@ -1,14 +1,15 @@
-import csv
-import gzip
 import http.client
 import json
+import os
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import psycopg
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pipeline"))
 import archive_open_data as a  # noqa: E402
 
 NOW = datetime(2026, 12, 31, 0, 17, tzinfo=timezone.utc)
@@ -21,9 +22,39 @@ def body(day, *values, key="Date"):
                       ensure_ascii=False).encode()
 
 
-def manifest(root):
-    with open(root / "manifest.csv", encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
+@pytest.fixture(scope="session")
+def database():
+    """在測試用的 PostgreSQL 建立資料表；用每日工作的帳號權限執行測試。"""
+    url = os.environ["TEST_DATABASE_URL"]
+    host = psycopg.conninfo.conninfo_to_dict(url).get("host")
+    assert host in ("localhost", "127.0.0.1"), "測試會清空存檔，只能用本機資料庫"
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("drop schema if exists archive cascade")
+        conn.execute((ROOT / "db/migrations/0002_open_data_archive.sql").read_text(encoding="utf-8"))
+    return url
+
+
+@pytest.fixture
+def connect(database):
+    with psycopg.connect(database, autocommit=True) as conn:
+        conn.execute("truncate archive.open_data_snapshot")
+
+    def open_connection():
+        return psycopg.connect(database, options="-c role=open_data_writer")
+    return open_connection
+
+
+@pytest.fixture
+def save(connect):
+    def run(dataset, raw):
+        with connect() as conn:
+            return a.save(conn, dataset, a.check(dataset, raw, NOW), NOW)
+    return run
+
+
+def rows(connect, columns):
+    with connect() as conn:
+        return conn.execute(f"select {columns} from archive.open_data_snapshot order by snapshot_id").fetchall()
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -41,50 +72,64 @@ def test_rejects_unknown_date_formats(text):
         a.parse_date(text)
 
 
-def test_saves_original_bytes_and_records_them(tmp_path):
+def test_saves_the_original_text_and_its_dates(connect, save):
     raw = body("1151230", "9.88")
-    assert a.save(QUOTES, raw, tmp_path, NOW) == "saved"
-    [row] = manifest(tmp_path)
-    assert row["path"] == "quotes/2026/2026-12-30.json.gz"
-    assert gzip.decompress((tmp_path / row["path"]).read_bytes()) == raw
-    assert (row["data_date"], row["rows"], row["fetched_at"]) == ("2026-12-30", "1", "2026-12-31T00:17:00Z")
+    assert save(QUOTES, raw) == "saved"
+    assert rows(connect, "dataset, data_date, revision, fetched_at, row_count, url, body::text") == [
+        ("quotes", date(2026, 12, 30), 1, NOW, 1, QUOTES.url, raw.decode())]
 
 
-def test_same_trading_day_is_not_saved_twice(tmp_path):
-    a.save(QUOTES, body("1151230", "1", "2"), tmp_path, NOW)
+def test_byte_order_mark_is_accepted(connect, save):
+    raw = body("1151230", "1")
+    assert save(QUOTES, b"\xef\xbb\xbf" + raw) == "saved"
+    assert rows(connect, "body::text") == [(raw.decode(),)]
+
+
+def test_same_trading_day_is_not_saved_twice(connect, save):
+    save(QUOTES, body("1151230", "1", "2"))
     reordered = json.dumps(json.loads(body("1151230", "1", "2"))[::-1]).encode()
-    assert a.save(QUOTES, reordered, tmp_path, NOW) == "unchanged"
-    assert len(manifest(tmp_path)) == 1
+    assert save(QUOTES, reordered) == "unchanged"
+    assert len(rows(connect, "1")) == 1
 
 
-def test_corrected_trading_day_keeps_both_versions(tmp_path):
-    a.save(QUOTES, body("1151230", "1"), tmp_path, NOW)
-    assert a.save(QUOTES, body("1151230", "2"), tmp_path, NOW) == "saved"
-    assert [r["path"] for r in manifest(tmp_path)] == [
-        "quotes/2026/2026-12-30.json.gz", "quotes/2026/2026-12-30_r2.json.gz"]
+def test_corrected_trading_day_keeps_both_versions(connect, save):
+    save(QUOTES, body("1151230", "1"))
+    assert save(QUOTES, body("1151230", "2")) == "saved"
+    assert rows(connect, "data_date, revision") == [(date(2026, 12, 30), 1), (date(2026, 12, 30), 2)]
 
 
-def test_new_trading_day_is_saved_even_when_values_match(tmp_path):
-    a.save(QUOTES, body("1151229", "1"), tmp_path, NOW)
-    assert a.save(QUOTES, body("1151230", "1"), tmp_path, NOW) == "saved"
+def test_new_trading_day_is_saved_even_when_values_match(save):
+    save(QUOTES, body("1151229", "1"))
+    assert save(QUOTES, body("1151230", "1")) == "saved"
 
 
-def test_previous_trading_day_served_again_is_not_a_correction(tmp_path):
-    a.save(QUOTES, body("1151229", "1"), tmp_path, NOW)
-    a.save(QUOTES, body("1151230", "2"), tmp_path, NOW)
-    assert a.save(QUOTES, body("1151229", "1"), tmp_path, NOW) == "unchanged"
+def test_previous_trading_day_served_again_is_not_a_correction(save):
+    save(QUOTES, body("1151229", "1"))
+    save(QUOTES, body("1151230", "2"))
+    assert save(QUOTES, body("1151229", "1")) == "unchanged"
 
 
-def test_report_with_only_a_new_print_date_is_not_saved(tmp_path):
-    a.save(REPORT, body("1151230", "1", key="出表日期"), tmp_path, NOW)
-    assert a.save(REPORT, body("1151231", "1", key="出表日期"), tmp_path, NOW) == "unchanged"
-    assert a.save(REPORT, body("1160101", "9", key="出表日期"), tmp_path, NOW) == "saved"
+def test_report_with_only_a_new_print_date_is_not_saved(save):
+    save(REPORT, body("1151230", "1", key="出表日期"))
+    assert save(REPORT, body("1151231", "1", key="出表日期")) == "unchanged"
+    assert save(REPORT, body("1160101", "9", key="出表日期")) == "saved"
 
 
-def test_blank_placeholder_row_counts_as_empty(tmp_path):
+def test_datasets_do_not_affect_each_other(save):
+    save(QUOTES, body("1151230", "1"))
+    assert save(REPORT, body("1151230", "1")) == "saved"
+
+
+def test_writer_cannot_change_or_delete_history(connect, save):
+    save(QUOTES, body("1151230", "1"))
+    for statement in ("delete from archive.open_data_snapshot", "update archive.open_data_snapshot set url = ''"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), connect() as conn:
+            conn.execute(statement)
+
+
+def test_blank_placeholder_row_counts_as_empty():
     raw = json.dumps([{"Date": "1100616", "公司代號": ""}]).encode()
-    assert a.save(REPORT, raw, tmp_path, NOW) == "empty"
-    assert not (tmp_path / "manifest.csv").exists()
+    assert a.check(REPORT, raw, NOW) is None
 
 
 @pytest.mark.parametrize("raw", [
@@ -95,37 +140,43 @@ def test_blank_placeholder_row_counts_as_empty(tmp_path):
     b'[{"Date": "1151230", "x": ""}]',
     b'[{"x": "1"}]',
 ])
-def test_unusable_quotes_are_rejected(tmp_path, raw):
+def test_unusable_quotes_are_rejected(raw):
     with pytest.raises(a.BadData):
-        a.save(QUOTES, raw, tmp_path, NOW)
-    assert list(tmp_path.iterdir()) == []
+        a.check(QUOTES, raw, NOW)
 
 
-def test_quotes_that_stopped_updating_are_reported(tmp_path):
+def test_quotes_that_stopped_updating_are_reported():
     with pytest.raises(a.BadData, match="2026-12-01"):
-        a.save(QUOTES, body("1151201", "1"), tmp_path, NOW)
+        a.check(QUOTES, body("1151201", "1"), NOW)
 
 
-def test_one_failed_source_does_not_stop_the_others(tmp_path):
+def test_one_failed_source_does_not_stop_the_others(connect):
     def fetch(url):
         if url == QUOTES.url:
             raise OSError("連線中斷")
         return body("1151230", "1")
-    results = a.run([QUOTES, REPORT], tmp_path, fetch, NOW)
+    results = a.run([QUOTES, REPORT], connect, fetch, NOW)
     assert results["quotes"].startswith("failed") and "連線中斷" in results["quotes"]
     assert results["report"] == "saved"
+    assert rows(connect, "dataset") == [("report",)]
 
 
-def test_archive_readme_attributes_every_source(tmp_path):
-    a.run([QUOTES, REPORT], tmp_path, lambda url: body("1151230", "1"), NOW)
-    text = (tmp_path / "README.md").read_text(encoding="utf-8")
-    for d in (QUOTES, REPORT):
-        assert d.title in text and f"https://data.gov.tw/dataset/{d.gov_id}" in text
-    assert "https://data.gov.tw/license" in text
+def test_unreachable_database_is_reported_per_source():
+    def connect():
+        raise psycopg.OperationalError("connection to ep-secret-host failed")
+    results = a.run([QUOTES, REPORT], connect, lambda url: body("1151230", "1"), NOW)
+    assert all(r.startswith("failed") and "OperationalError" in r for r in results.values())
+    assert "ep-secret-host" not in str(results)  # Actions 的紀錄是公開的
 
 
-def test_fetch_retries_then_succeeds():
-    answers = [OSError("525"), b"ok"]
+def test_trial_run_checks_without_a_database():
+    results = a.run([QUOTES, REPORT], None, lambda url: body("1151230", "1", "2"), NOW)
+    assert results == {"quotes": "ok (2 rows)", "report": "ok (2 rows)"}
+
+
+@pytest.mark.parametrize("error", [OSError("525"), http.client.IncompleteRead(b"par")])
+def test_fetch_retries_then_succeeds(error):
+    answers = [error, b"ok"]
     waits = []
 
     def open_url(url):
@@ -135,17 +186,6 @@ def test_fetch_retries_then_succeeds():
         return answer
     assert a.fetch("u", open_url, waits.append) == b"ok"
     assert len(waits) == 1
-
-
-def test_fetch_retries_when_the_response_is_cut_off():
-    answers = [http.client.IncompleteRead(b"par"), b"ok"]
-
-    def open_url(url):
-        answer = answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-    assert a.fetch("u", open_url, lambda s: None) == b"ok"
 
 
 def test_fetch_gives_up_after_three_attempts():
