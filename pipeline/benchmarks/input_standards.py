@@ -276,7 +276,7 @@ def daily_mistakes() -> list[str]:
     check("理論價與直接計算不一致", abs(expected.price - base.theoretical_price) < 1e-9)
 
     def with_run(length, before=40.0):
-        closes = [before] * (161 - length) + [70.0] * length
+        closes = [before + 0.5 * (i % 2) for i in range(161 - length)] + [70.0 + 0.5 * (i % 2) for i in range(length)]
         return [StockDay(d.date, c) for d, c in zip(history, closes, strict=False)]
 
     check("連續達標天數算錯", [run(with_run(k)).days_met for k in (0, 1, 12, 30, 45)] == [0, 1, 12, 30, 30])

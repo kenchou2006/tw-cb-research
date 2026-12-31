@@ -1,4 +1,7 @@
-"""納入信用風險的三元樹，採 Tsiveriotis–Fernandes（1998）的債券／股權拆分。
+"""納入信用風險的三元樹。
+
+預設採 Tsiveriotis–Fernandes（1998）的債券／股權拆分，也可改用 Ayache–Forsyth–Vetzal（2003）
+的違約模型作對照。
 
 和二元樹解的是同一個模型。改用三元樹是因為股價間距可以自由選，能讓贖回門檻剛好落在
 節點上，也能讓賣回日、付息日剛好落在時間點上。
@@ -8,10 +11,12 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 
-from .contracts import TRADING_DAYS_PER_YEAR, Bond, Market, Valuation, validate
+from .contracts import TRADING_DAYS_PER_YEAR, Bond, DefaultModel, Market, Valuation, validate
 
 MIN_STEPS = 600
 # 股價範圍：到期分布的標準差倍數
@@ -71,27 +76,72 @@ def exercised_share(gain: np.ndarray) -> np.ndarray:
     return share
 
 
-def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
-    """計算理論價。refine 是時間與股價格點加密的倍數，只用來檢查收斂。"""
-    validate(bond, market)
+def price_bond(bond: Bond, market: Market, *, model: DefaultModel | None = None, refine: int = 1) -> Valuation:
+    """計算理論價。
+
+    model 為 None 時用 TF 模型。refine 是時間與股價格點加密的倍數，只用來檢查收斂。
+    """
+    return price_curve(bond, market, [market.stock_price], model=model, refine=refine)[0]
+
+
+def price_curve(
+    bond: Bond,
+    market: Market,
+    stock_prices: Sequence[float],
+    *,
+    model: DefaultModel | None = None,
+    refine: int = 1,
+) -> list[Valuation]:
+    """一次算出多個目前股價的理論價，只需要解一次。
+
+    股價低於贖回門檻時，已連續達標天數視為 0。
+    """
+    for stock in stock_prices:
+        call = bond.call
+        if call and call.trigger_ratio is not None and stock < call.trigger_ratio * bond.conversion_price * (1 - 1e-9):
+            if stock != market.stock_price:
+                call = replace(call, days_met=0)
+        validate(replace(bond, call=call), replace(market, stock_price=stock))
     call = bond.call
     days = bond.maturity * TRADING_DAYS_PER_YEAR
     if call is None or call.trigger_ratio is None or call.consecutive_days == 1:
-        return solve(bond, market, math.ceil(MIN_STEPS / days) * refine, counting=False)
+        return solve(bond, market, stock_prices, math.ceil(MIN_STEPS / days) * refine, model, counting=False)
     # 追蹤連續天數時，誤差與步數成反比；用疏、密兩次結果外插，比直接加密準也比較快
     steps_per_day = math.ceil(MIN_STEPS / 2 / days) * refine
-    coarse, fine = (solve(bond, market, steps_per_day * k, counting=True) for k in (1, 2))
-    debt, equity, delta = (2 * getattr(fine, f) - getattr(coarse, f) for f in ("debt", "equity", "delta"))
-    conversion_value = bond.conversion_ratio * market.stock_price
+    coarse, fine = (solve(bond, market, stock_prices, steps_per_day * k, model, counting=True) for k in (1, 2))
+    return [
+        extrapolate(low, high, bond.conversion_ratio * stock)
+        for low, high, stock in zip(coarse, fine, stock_prices, strict=True)
+    ]
+
+
+def extrapolate(coarse: Valuation, fine: Valuation, conversion_value: float) -> Valuation:
     if fine.price == conversion_value:
         return fine
+    debt, equity, delta = (2 * getattr(fine, f) - getattr(coarse, f) for f in ("debt", "equity", "delta"))
     return Valuation(debt + equity, debt, equity, delta)
 
 
-def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> Valuation:
+def solve(
+    bond: Bond,
+    market: Market,
+    stock_prices: Sequence[float],
+    steps_per_day: int,
+    model: DefaultModel | None,
+    *,
+    counting: bool,
+) -> list[Valuation]:
     r, vol, call = market.risk_free_rate, market.volatility, bond.call
-    drift = r - market.dividend_yield - vol * vol / 2
-    cv0 = bond.conversion_ratio * market.stock_price
+    if model:
+        # 存活期間股價多漲一點，補償違約時的下跌；兩部分都以無風險利率加違約強度折現
+        hazard = market.credit_spread / (1 - model.recovery)
+        carry = r + hazard * model.stock_drop - market.dividend_yield
+        debt_rate = equity_rate = r + hazard
+    else:
+        hazard, carry = 0.0, r - market.dividend_yield
+        debt_rate, equity_rate = r + market.credit_spread, r
+    drift = carry - vol * vol / 2
+    lowest, highest = (math.log(bond.conversion_ratio * f(stock_prices)) for f in (min, max))
     step = 1 / TRADING_DAYS_PER_YEAR / steps_per_day
     times = time_grid(bond, step, counting)
     n = len(times) - 1
@@ -99,17 +149,16 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
     # 節點是 ln(轉換價值)；有贖回門檻時對齊門檻，否則對齊目前股價
     h = vol * math.sqrt(3 * step)
     barrier = call.trigger_ratio * bond.face if call and call.trigger_ratio is not None else None
-    x0 = math.log(cv0)
     # 要連續多日達標時，每天只看一次收盤價，門檻放在兩個節點中間最準
-    anchor = (math.log(barrier) + (h / 2 if counting else 0.0)) if barrier else x0
+    anchor = (math.log(barrier) + (h / 2 if counting else 0.0)) if barrier else math.log(bond.conversion_ratio * market.stock_price)
     reach = WIDTH * vol * math.sqrt(bond.maturity) + abs(drift) * bond.maturity + 3 * h
-    top = x0 + reach
+    top = highest + reach
     if barrier:
         # 股價遠高於門檻時必定很快被贖回，價值就是轉換價值，更高的節點不必計算
         until_called = call.consecutive_days / TRADING_DAYS_PER_YEAR + call.start + bond.maturity - call.end
         margin = WIDTH * vol * math.sqrt(max(until_called, 0.0)) + 3 * h
-        top = min(top, max(x0, math.log(barrier)) + margin)
-    x = anchor + h * np.arange(math.floor((x0 - reach - anchor) / h), math.ceil((top - anchor) / h) + 1)
+        top = min(top, max(highest, math.log(barrier)) + margin)
+    x = anchor + h * np.arange(math.floor((lowest - reach - anchor) / h), math.ceil((top - anchor) / h) + 1)
     cv = np.exp(x)
 
     put_prices = {p.time: p.price for p in bond.puts}
@@ -146,6 +195,9 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
     else:
         debt, equity = np.full(len(x), final), np.zeros(len(x))
 
+    if hazard:
+        default_value = np.maximum(cv * (1 - model.stock_drop), model.recovery * bond.face)
+
     # 每一塊是 (節點範圍, 可否贖回, 債券部分, 股權部分)。
     # 第一塊是一般狀態。要連續達標時，另有一塊存「已連續 1、2、…天達標」的各列：
     # 這些狀態昨天收盤時高於門檻，所以只需要門檻附近以上的節點。
@@ -181,9 +233,8 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
             variance = max(variance - h * h / 12, 0.0)
         second, first = (variance + (drift * dt) ** 2) / h**2, drift * dt / h
         up, down = (second + first) / 2, (second - first) / 2
-        risk_free = math.exp(-r * dt)
-        risky = risk_free * math.exp(-market.credit_spread * dt)
-        growth = math.exp((r - market.dividend_yield) * dt)
+        debt_discount, equity_discount = math.exp(-debt_rate * dt), math.exp(-equity_rate * dt)
+        growth = math.exp(carry * dt)
 
         def hold(v, discount, edge_growth, up=up, down=down):
             out = np.empty_like(v)
@@ -193,10 +244,15 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
             out[..., 0], out[..., -1] = v[..., 0] * discount, v[..., -1] * edge_growth * discount
             return out
 
+        if hazard:
+            # 這一步內違約所得的現值，取頭尾平均
+            on_default = hazard * dt / 2 * (default_value + hold(default_value, equity_discount, growth))
         coupon = bond.coupon if on(coupon_dates, times[i]) is not None else 0.0
         updated = []
         for nodes, callable_now, block_debt, block_equity in blocks:
-            block_debt, block_equity = hold(block_debt, risky, 1.0), hold(block_equity, risk_free, growth)
+            block_debt, block_equity = hold(block_debt, debt_discount, 1.0), hold(block_equity, equity_discount, growth)
+            if hazard:
+                block_equity += on_default[nodes]
             if i:
                 block_debt, block_equity = exercise(times[i], cv[nodes], callable_now, block_debt, block_equity)
                 block_debt = block_debt + coupon
@@ -215,28 +271,32 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
                 debt_runs, equity_runs = np.tile(debt[near], shape), np.tile(equity[near], shape)
             blocks = [(all_nodes, never, debt, equity), (near, due, debt_runs, equity_runs)]
 
-    _, _, debt, equity = blocks[0]
-    if counting and call.days_met:
-        # 已連續達標表示今天收盤高於門檻，目前股價一定在這一塊的範圍內
-        _, _, debt_runs, equity_runs = blocks[1]
-        debt, equity, x = debt_runs[call.days_met - 1], equity_runs[call.days_met - 1], x[near]
+    def value_now(stock: float) -> Valuation:
+        """在節點間內插出目前股價的續抱價值，再檢查能否立即贖回、賣回、轉換。"""
+        cv0 = bond.conversion_ratio * stock
+        nodes, _, debt, equity = blocks[0]
+        days_met = call.days_met if counting and cv0 >= barrier * (1 - 1e-9) else 0
+        if days_met:
+            # 已連續達標表示今天收盤高於門檻，目前股價一定在這一塊的範圍內
+            nodes, _, debt_runs, equity_runs = blocks[1]
+            debt, equity = debt_runs[days_met - 1], equity_runs[days_met - 1]
+        grid = x[nodes]
+        position = (math.log(cv0) - grid[0]) / h
+        k = min(max(int(position + 1e-9) - 1, 0), len(grid) - 4)
+        weights, slopes = lagrange(position - k)
+        held = np.array([weights @ debt[k : k + 4]]), np.array([weights @ equity[k : k + 4]])
+        if counting:
+            triggered = np.array([days_met == call.consecutive_days])
+        else:
+            triggered = np.array([barrier is None or cv0 >= barrier])
+        now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *held))
+        if now_debt == held[0][0] and now_equity == held[1][0]:
+            delta = float(slopes @ (debt + equity)[k : k + 4]) / h / cv0
+        else:
+            delta = 1.0 if now_equity == cv0 else 0.0
+        return Valuation(now_debt + now_equity, now_debt, now_equity, delta)
 
-    # 評價日：先在節點間內插出目前股價的續抱價值，再檢查能否立即贖回、賣回、轉換
-    k = min(max(int((x0 - x[0]) / h + 1e-9) - 1, 0), len(x) - 4)
-    u = (x0 - x[k]) / h
-    weights, slopes = lagrange(u)
-    held = np.array([weights @ debt[k : k + 4]]), np.array([weights @ equity[k : k + 4]])
-    slope = float(slopes @ (debt + equity)[k : k + 4]) / h / cv0
-    if counting:
-        triggered = np.array([call.days_met == call.consecutive_days])
-    else:
-        triggered = np.array([barrier is None or cv0 >= barrier])
-    now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *held))
-    if now_debt == held[0][0] and now_equity == held[1][0]:
-        delta = slope
-    else:
-        delta = 1.0 if now_equity == cv0 else 0.0
-    return Valuation(now_debt + now_equity, now_debt, now_equity, delta)
+    return [value_now(stock) for stock in stock_prices]
 
 
 def lagrange(u: float) -> tuple[np.ndarray, np.ndarray]:

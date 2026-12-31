@@ -65,9 +65,25 @@ class Market:
 
 
 @dataclass(frozen=True)
+class DefaultModel:
+    """Ayache–Forsyth–Vetzal（2003）違約模型的設定。
+
+    違約強度由信用利差換算：利差 ÷（1 − recovery）。
+    違約時投資人拿回 recovery × 面額，或轉換為已下跌 stock_drop 比例的股票，取較高者。
+    """
+
+    recovery: float
+    stock_drop: float
+
+    def __post_init__(self) -> None:
+        if not (0 <= self.recovery < 1 and 0 <= self.stock_drop <= 1):
+            raise ValueError("回收率必須在 0 以上、1 以下（不含 1），股價跌幅必須在 0 到 1 之間")
+
+
+@dataclass(frozen=True)
 class Valuation:
     price: float
-    # Tsiveriotis–Fernandes 拆分：price = debt + equity
+    # price = debt + equity。使用違約模型時，違約時取得的價值計入 equity
     debt: float
     equity: float
     # 對轉換價值的敏感度，與資料表 core.valuation.delta 同定義
