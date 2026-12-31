@@ -16,6 +16,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | `0003_open_data_in_core.sql` | 讓缺少的欄位可以留空，新增整理資料與網站用的帳號 |
 | `0004_valuation_inputs.sql` | 信用利差、無法評價的原因，與評價程式用的帳號 |
 | `0005_investor_checks.sql` | 贖回公告的期限與贖回價，網站可讀流動資產與流動負債 |
+| `0006_valuation_sources.sql` | 除權息、處置期間與可轉債相關重大訊息，並標示已達贖回條件的理論價 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 
@@ -39,7 +40,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 
 - `core.bond.conversion_price_known_through`：轉換價調整紀錄完整到哪一天。開放資料只有發行時的轉換價，所以這一天就是發行日，之後的轉換價與轉換價值在網站上是空的。匯入歷史轉換價時要一起更新這個欄位。
 - `web.bond_daily_metric.volume`：`0` 是當日無成交，`null` 是沒有那天的可轉債行情。
-- `core.stock_daily_price.adjustment_factor`：沒有除權息資料時為 `null`，不能當成 1 來算報酬或波動度。
+- `core.stock_daily_price.adjustment_factor`：不能確定要調整多少時為 `null`，不能當成 1 來算報酬或波動度。每次有新的除權息，之前所有日子的係數都會改變。
 
 模型結果是由多種輸入算出來的，資料庫無法自動判斷能不能公開。發布模型版本（`model_run.is_published = true`）前，要先確認所有輸入的授權都允許公開衍生結果。
 
@@ -60,6 +61,9 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | | `stock_daily_price` | 一檔股票的一個交易日 |
 | 每季 | `company_financial` | 一家公司一季的財報 |
 | 每日 | `risk_free_rate` | 某日某年期的無風險利率 |
+| 事件 | `stock_ex_date` | 一檔股票的一次除權息 |
+| | `stock_alert` | 一段處置期間 |
+| | `bond_news` | 發行公司一則與可轉債有關的重大訊息，只當查證線索 |
 | 模型 | `model_run` | 一個模型版本 |
 | | `valuation` | 某版本對某日的理論價，含當時的輸入 |
 | | `valuation_scenario` | 某日某種假設組合下的理論價 |
