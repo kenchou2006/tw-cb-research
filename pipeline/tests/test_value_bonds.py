@@ -134,6 +134,14 @@ def test_month_end_scenarios_are_kept_for_the_study(conn):
     assert scenario_days(conn) == expected
 
 
+def test_days_already_meeting_the_call_condition_are_marked(conn):
+    run(conn)
+    assert conn.execute("select call_condition_met from core.valuation").fetchall() == [(False,)]
+    conn.execute("update core.stock_daily_price set close = 70 where trade_date >= %s", (DAYS[-30],))
+    run(conn, recompute=True)
+    assert conn.execute("select call_condition_met, theoretical_price from core.valuation").fetchall() == [(True, 140)]
+
+
 def test_sixty_day_volatility_needs_less_history_and_is_a_separate_run(conn):
     conn.execute("delete from core.stock_daily_price where trade_date < %s", (DAYS[-61],))
     run(conn)

@@ -105,7 +105,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60            
 | 轉換價調整紀錄，且 `conversion_price_known_through` 涵蓋評價日 | `core.conversion_price`、`core.bond` |
 | 到期贖回價 | `core.bond` |
 | 贖回條款，核對完整後把 `call_terms_known` 設為 true | `core.call_term`、`core.bond` |
-| 14 天內的公債殖利率 | `core.risk_free_rate` |
+| 62 天內的公債殖利率 | `core.risk_free_rate` |
 | 信用利差 | `core.credit_spread` |
 
 - 情境結果只保留每檔最新一天（45 種）與每月最後一個交易日（股價不變的 9 種，用來判斷偏誤是否穩定）。

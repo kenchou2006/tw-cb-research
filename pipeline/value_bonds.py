@@ -31,8 +31,8 @@ MODEL_VERSION = "tf-1"
 STOCK_CHANGES = (-0.2, -0.1, 0.0, 0.1, 0.2)
 VOLATILITY_CHANGES = (-0.05, 0.0, 0.05)
 SPREAD_CHANGES = (-0.01, 0.0, 0.01)
-# 利率超過這個天數沒有更新就不使用；要能跨過春節連假
-MAX_RATE_AGE = timedelta(days=14)
+# 利率超過這個天數沒有更新就不使用。中央銀行每月公布一次，公布日可能前後差幾週
+MAX_RATE_AGE = timedelta(days=62)
 # 每批計算與寫入的筆數
 BATCH = 400
 
@@ -236,6 +236,7 @@ def value(job: Job) -> Result:
         "volatility": found.volatility,
         "credit_spread": found.credit_spread,
         "risk_free_rate": found.risk_free_rate,
+        "call_condition_met": job.terms.call is not None and found.days_met >= job.terms.call.trigger_days,
     }
     return Result(job.bond_code, job.day, row, grid)
 
@@ -271,9 +272,9 @@ def save(conn, run_id: int, results: Sequence[Result]) -> None:
         )
         cursor.executemany(
             """insert into core.valuation (model_run_id, bond_code, trade_date, theoretical_price, delta, stock_price,
-                 conversion_price, volatility, credit_spread, risk_free_rate)
+                 conversion_price, volatility, credit_spread, risk_free_rate, call_condition_met)
                values (%(run)s, %(bond)s, %(day)s, %(price)s, %(delta)s, %(stock_price)s, %(conversion_price)s,
-                 %(volatility)s, %(credit_spread)s, %(risk_free_rate)s)""",
+                 %(volatility)s, %(credit_spread)s, %(risk_free_rate)s, %(call_condition_met)s)""",
             [{"run": run_id, "bond": r.bond_code, "day": r.day, **r.row} for r in results if r.row],
         )
         cursor.executemany(
