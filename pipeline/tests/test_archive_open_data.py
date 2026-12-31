@@ -1,3 +1,4 @@
+import gzip
 import http.client
 import json
 import os
@@ -11,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline"))
 import archive_open_data as a  # noqa: E402
+import import_saved as importer  # noqa: E402
 
 NOW = datetime(2026, 12, 31, 0, 17, tzinfo=timezone.utc)
 QUOTES = a.Dataset("quotes", "行情", 1, "https://example.test/q", daily=True, min_rows=1)
@@ -242,3 +244,41 @@ def test_missing_database_url_stops_before_fetching(monkeypatch):
     monkeypatch.setattr(a, "fetch", lambda url: pytest.fail("不應該抓取"))
     with pytest.raises(SystemExit, match="OPEN_DATA_DATABASE_URL"):
         a.main()
+
+
+# ---------------------------------------------------------------- 匯入先前保存的檔案
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(importer, "BY_NAME", {"quotes": QUOTES, "report": REPORT})
+    lines = []
+    for dataset, day, raw in ((QUOTES, "2026-12-30", body("1151230", "1")), (REPORT, "2026-12-31", body("1151231", "甲"))):
+        found = a.check(dataset, raw, NOW)
+        (tmp_path / f"{dataset.name}_{day}.json.gz").write_bytes(gzip.compress(raw))
+        lines.append(json.dumps({"dataset": dataset.name, "data_date": day, "fetched_at": "2026-12-31T06:18:17Z",
+                                 "row_count": found.row_count, "content_sha256": found.content_sha256}))
+    (tmp_path / "manifest.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_saved_files_keep_their_fetch_time_and_are_imported_once(folder, connect):
+    for expected in ({"quotes": "saved", "report": "saved"}, {"quotes": "已有，略過", "report": "已有，略過"}):
+        with connect() as conn:
+            assert importer.run(conn, importer.read(folder)) == expected
+    fetched = datetime(2026, 12, 31, 6, 18, 17, tzinfo=timezone.utc)
+    assert rows(connect, "dataset, data_date, fetched_at") == [
+        ("quotes", date(2026, 12, 30), fetched), ("report", date(2026, 12, 31), fetched)]
+
+
+def test_old_report_does_not_replace_a_newer_one_but_missing_quotes_are_added(folder, connect, save):
+    save(QUOTES, body("1151231", "2"))
+    save(REPORT, body("1160104", "乙"))
+    with connect() as conn:
+        assert importer.run(conn, importer.read(folder)) == {"quotes": "saved", "report": "已有，略過"}
+
+
+def test_changed_file_is_refused(folder):
+    (folder / "quotes_2026-12-30.json.gz").write_bytes(gzip.compress(body("1151230", "9")))
+    with pytest.raises(a.BadData, match="不符"):
+        importer.read(folder)

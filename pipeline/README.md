@@ -61,6 +61,15 @@ where q->>'Code' = '2330';
 - 重大訊息可以找到部分轉換價調整與贖回公告，但公司不一定用重大訊息公告，所以找不到不代表沒有。
 - 公開存放庫連續 60 天沒有活動時，GitHub 會停用排程，需要到 Actions 頁面重新啟用。
 
+### 補上先前手動保存的檔案
+
+每日存檔開始前手動保存的原文，可以用 `import_saved.py` 匯入，會保留原本的抓取時間。資料夾的格式寫在程式開頭。
+
+```sh
+python pipeline/import_saved.py 資料夾 --check             # 只檢查列數、日期與雜湊
+DATABASE_URL=... python pipeline/import_saved.py 資料夾     # 已有同一天或更新的版本時略過
+```
+
 ## 整理進網站資料表
 
 `load_open_data.py` 把存檔整理進 `core`，網站由 `web` 的 view 讀取。它只讀存檔，不連來源；沒有新的存檔時不做任何事。
