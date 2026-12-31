@@ -121,6 +121,7 @@ DATABASE_URL=... python pipeline/value_bonds.py                                 
 DATABASE_URL=... python pipeline/value_bonds.py --start 2026-01-01 --end 2026-06-30     # 回補；中斷後重新執行會接續
 DATABASE_URL=... python pipeline/value_bonds.py --recompute                             # 輸入資料更正後重算
 DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60                    # 研究計畫方案二的基準；與 120 日的結果分開存
+DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatility-lag 20            # 收斂檢定的對照：改用 20 個交易日前的波動度，60 日另外執行一次
 ```
 
 目前只用編造的資料測試過。**真實債券還不能評價**，因為部分輸入還沒有資料，也還沒有設定排程：
@@ -157,6 +158,8 @@ DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validatio
 - 沒有可轉債行情的日子不列入，因為不知道有沒有成交；所以取得行情授權前不能執行。
 - 主分析排除沒有成交、沒有理論價與已達贖回條件的日子，規則在 `cb_analysis/panel.py`。
 - 樣本不足或變數沒有變動時略過那一項，並在畫面印出原因，不用其他數字代替。
+- 「波動度固定在期初」的檢定要先用同樣的波動度日數執行 `value_bonds.py --volatility-lag 20` 與 `--volatility-lag 60`，否則略過。
+- 還不能做的檢定：以成交均價重複檢驗（行情資料表還沒有均價欄位）、公司市值與 TCRI（來源待確認）。Ayache 等人的對照模型在 `cb_pricing` 可以使用，但還沒接到資料庫。
 - 每次執行都是新的版本，預設不公開；全部成功才寫入。
 - 執行帳號是 `valuation_writer`。
 

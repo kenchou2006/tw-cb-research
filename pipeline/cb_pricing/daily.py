@@ -93,11 +93,13 @@ def value_day(
     risk_free_rate: float,
     credit_spread: float,
     volatility_days: int = VOLATILITY_DAYS,
+    volatility_lag: int = 0,
     model: DefaultModel | None = None,
 ) -> DayValue:
     """計算 as_of 當天的理論價。資料不足以評價時丟出 ValueError，並說明原因。
 
-    history 依日期排序，每個交易日一筆。
+    history 依日期排序，每個交易日一筆。volatility_lag 大於 0 時，改用那麼多個交易日之前估計的波動度，
+    其他輸入仍是當天的；用來檢查偏誤縮小是不是只因為波動度的估計期間移動。
     """
     if as_of >= terms.maturity:
         raise ValueError("評價日已到期")
@@ -106,7 +108,8 @@ def value_day(
     past = [d for d in history if d.date <= as_of]
     if not past or past[-1].date != as_of or past[-1].close is None:
         raise ValueError("評價日沒有股票收盤價")
-    window = [None if d.close is None else d.close * d.adjustment_factor for d in past[-volatility_days - 1 :]]
+    last = max(0, len(past) - volatility_lag)
+    window = [None if d.close is None else d.close * d.adjustment_factor for d in past[max(0, last - volatility_days - 1) : last]]
     if len(window) <= volatility_days or sum(c is not None for c in window) < MIN_COVERAGE * len(window):
         raise ValueError("股價歷史不足，無法估計波動度")
     volatility = historical_volatility(window)

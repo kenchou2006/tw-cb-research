@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline"))
 import value_bonds  # noqa: E402
 from cb_pricing.daily import CallTerm, StockDay, Terms, value_day  # noqa: E402
+from cb_pricing.estimates import historical_volatility  # noqa: E402
 
 START = date(2025, 1, 1)
 DAYS = [START + timedelta(days=i) for i in range(260) if (START + timedelta(days=i)).weekday() < 5][:140]
@@ -150,6 +151,18 @@ def test_sixty_day_volatility_needs_less_history_and_is_a_separate_run(conn):
     assert len(prices(conn)) == 1
     runs = conn.execute("select parameters->>'volatility_days' from core.model_run order by 1").fetchall()
     assert runs == [("120",), ("60",)]
+
+
+def test_earlier_volatility_is_a_separate_run_without_scenarios(conn):
+    run(conn, volatility_days=60)
+    run(conn, volatility_days=60, volatility_lag=20)
+    found = conn.execute(
+        """select parameters->>'volatility_lag', v.volatility::float8, (select count(*) from core.valuation_scenario s where s.model_run_id = v.model_run_id)
+           from core.valuation v join core.model_run using (model_run_id) order by model_run_id"""
+    ).fetchall()
+    history = CLOSES[-81:-20]
+    assert [(lag, count) for lag, _, count in found] == [(None, 45), ("20", 0)]
+    assert found[1][1] == pytest.approx(historical_volatility(history).value, abs=1e-6)
 
 
 def test_scenarios_are_stored_for_the_last_day_only(conn):

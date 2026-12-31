@@ -63,6 +63,16 @@ def test_short_term_volatility_window_uses_only_the_latest_days():
     assert value(history=history, volatility_days=60).volatility > 1.2 * value(history=history).volatility
 
 
+def test_earlier_volatility_changes_nothing_but_the_volatility():
+    lagged, early = value(volatility_days=60, volatility_lag=20), HISTORY[:141]
+    expected = value_day(TERMS, early, early[-1].date, risk_free_rate=0.015, credit_spread=0.02, volatility_days=60).volatility
+    assert lagged.volatility == expected
+    now = value(volatility_days=60)
+    assert (lagged.stock_price, lagged.conversion_price, lagged.days_met) == (now.stock_price, now.conversion_price, now.days_met)
+    with pytest.raises(ValueError, match="股價歷史不足"):
+        value(volatility_days=150, volatility_lag=20)
+
+
 def test_large_move_beyond_the_price_limit_counts_as_that_days_return():
     # 沒有漲跌幅限制時的大跌不是漲跌停，不併入下一天
     calm = [100.0, 101.0] * 5
