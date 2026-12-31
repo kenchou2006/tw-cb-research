@@ -188,6 +188,24 @@ create table core.risk_free_rate (
   primary key (rate_date, tenor_years)
 );
 
+-- 財報。損益項目是當年度累計值。金融業沒有流動資產與流動負債。
+create table core.company_financial (
+  stock_id             text not null references core.stock,
+  fiscal_year          smallint not null check (fiscal_year between 1990 and 2100),
+  fiscal_quarter       smallint not null check (fiscal_quarter between 1 and 4),
+  -- 公布日之後才能當成模型輸入
+  published_date       date not null,
+  total_assets         numeric(20, 0) not null check (total_assets > 0),
+  total_liabilities    numeric(20, 0) not null check (total_liabilities >= 0),
+  current_assets       numeric(20, 0) check (current_assets >= 0),
+  current_liabilities  numeric(20, 0) check (current_liabilities >= 0),
+  revenue              numeric(20, 0),
+  operating_income     numeric(20, 0),
+  net_income           numeric(20, 0),
+  source_id            text not null references core.data_source,
+  primary key (stock_id, fiscal_year, fiscal_quarter)
+);
+
 -- ---------------------------------------------------------------- 模型結果
 
 create table core.model_run (
@@ -225,6 +243,19 @@ create table core.valuation (
 create index on core.valuation (bond_code, trade_date);
 comment on column core.valuation.delta is
   '理論價對轉換價值的敏感度（0 到 1），不是對股價的敏感度。';
+
+-- 情境試算：由評價程式事先算好，網站只查結果。三個變動量都是 0 的一列是基準。
+create table core.valuation_scenario (
+  model_run_id          bigint not null,
+  bond_code             text not null,
+  trade_date            date not null,
+  stock_change          numeric(6, 4) not null check (stock_change > -1),
+  volatility_change     numeric(6, 4) not null,
+  credit_spread_change  numeric(6, 4) not null,
+  theoretical_price     numeric(12, 4) not null check (theoretical_price > 0),
+  primary key (model_run_id, bond_code, trade_date, stock_change, volatility_change, credit_spread_change),
+  foreign key (model_run_id, bond_code, trade_date) references core.valuation on delete cascade
+);
 
 create table core.deviation_prediction (
   model_run_id         bigint not null,
@@ -387,6 +418,48 @@ select trade_date, avg(deviation) as average,
 from web.bond_daily_metric
 where deviation is not null
 group by trade_date;
+
+-- 賣回日前 60 至後 20 個交易日的偏誤。只納入已發生的賣回日；
+-- 位移以該債券自己的每日資料列計算，無成交日也算一個交易日。
+create view web.put_window as
+with numbered as (
+  select bond_code, trade_date, deviation,
+         row_number() over (partition by bond_code order by trade_date) as day_number
+  from web.bond_daily_metric
+), put_day as (
+  select s.bond_code, s.put_date, min(n.day_number) as day_number
+  from core.put_schedule s
+  join core.data_source d on d.source_id = s.source_id and d.public_display
+  join numbered n on n.bond_code = s.bond_code and n.trade_date >= s.put_date
+  group by s.bond_code, s.put_date
+  having min(n.day_number) > 1
+)
+select (n.day_number - p.day_number)::integer as day_offset, avg(n.deviation) as average_deviation,
+       avg(abs(n.deviation)) as average_absolute_deviation, count(*) as bond_count
+from numbered n
+join put_day p using (bond_code)
+where n.deviation is not null and n.day_number - p.day_number between -60 and 20
+group by n.day_number - p.day_number;
+
+create view web.company_financial as
+select f.stock_id, f.fiscal_year, f.fiscal_quarter, f.published_date,
+       f.total_liabilities / f.total_assets as debt_ratio,
+       f.current_assets / nullif(f.current_liabilities, 0) as current_ratio,
+       f.operating_income / nullif(f.revenue, 0) as operating_margin,
+       f.net_income / nullif(f.revenue, 0) as net_margin
+from core.company_financial f
+join core.data_source d on d.source_id = f.source_id and d.public_display;
+
+create view web.valuation_scenario as
+select s.bond_code, s.trade_date, s.stock_change, s.volatility_change, s.credit_spread_change, s.theoretical_price
+from core.valuation_scenario s
+join core.model_run r on r.model_run_id = s.model_run_id and r.is_published
+join web.bond_daily_metric m on m.bond_code = s.bond_code and m.trade_date = s.trade_date;
+
+create view web.model_version as
+select kind, model_version, train_end_date, created_at
+from core.model_run
+where is_published;
 
 create view web.factor_importance as
 select feature, avg(abs(shap_value)) as mean_absolute_shap

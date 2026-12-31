@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { compareSeries, parseRange, sliceRange } from './lib/compare';
 import { isIsoDate } from './lib/dates';
 import { applyListQuery, parseListQuery } from './lib/list-query';
+import { untradedRatio } from './lib/metrics';
 import { describeBond } from './lib/narrative';
 import { repository } from './lib/repository';
 
@@ -22,20 +23,40 @@ api.get('/bonds/:code', async (c) => {
   const code = c.req.param('code');
   const summary = await repository.getBond(code);
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
-  const [meta, conversionPrices, callTerms, explanation] = await Promise.all([
+  const [meta, history, conversionPrices, callTerms, explanation] = await Promise.all([
     repository.getMeta(),
+    repository.getHistory(code),
     repository.getConversionPrices(code),
     repository.getCallTerms(code),
     repository.getExplanation(code),
   ]);
   const narrative = describeBond(summary, explanation);
-  return c.json({ meta, data: { ...summary, conversionPrices, callTerms, explanation, narrative } });
+  const quality = {
+    tradingDays: history.length,
+    untradedRatio: untradedRatio(history),
+    untradedRatio60: untradedRatio(history, 60),
+  };
+  return c.json({ meta, data: { ...summary, quality, conversionPrices, callTerms, explanation, narrative } });
 });
 
 api.get('/bonds/:code/history', async (c) => {
   const code = c.req.param('code');
   if (!(await repository.getBond(code))) return c.json({ error: 'bond_not_found' }, 404);
   const [meta, data] = await Promise.all([repository.getMeta(), repository.getHistory(code)]);
+  return c.json({ meta, data });
+});
+
+api.get('/bonds/:code/scenarios', async (c) => {
+  const code = c.req.param('code');
+  if (!(await repository.getBond(code))) return c.json({ error: 'bond_not_found' }, 404);
+  const [meta, data] = await Promise.all([repository.getMeta(), repository.getScenarios(code)]);
+  return c.json({ meta, data });
+});
+
+api.get('/bonds/:code/financials', async (c) => {
+  const summary = await repository.getBond(c.req.param('code'));
+  if (!summary) return c.json({ error: 'bond_not_found' }, 404);
+  const [meta, data] = await Promise.all([repository.getMeta(), repository.getFinancials(summary.bond.stockId)]);
   return c.json({ meta, data });
 });
 
@@ -63,13 +84,14 @@ api.get('/events', async (c) => {
 });
 
 api.get('/research', async (c) => {
-  const [meta, marketDeviation, factorImportance, study] = await Promise.all([
+  const [meta, marketDeviation, factorImportance, putWindow, study] = await Promise.all([
     repository.getMeta(),
     repository.getMarketDeviation(),
     repository.getFactorImportance(),
+    repository.getPutWindow(),
     repository.getStudyResults(),
   ]);
-  return c.json({ meta, data: { marketDeviation, factorImportance, ...study } });
+  return c.json({ meta, data: { marketDeviation, factorImportance, putWindow, ...study } });
 });
 
 // 未知的 /api 網址回 JSON，不要落到 Astro 的 404 頁

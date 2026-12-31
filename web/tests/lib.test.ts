@@ -10,6 +10,7 @@ import {
   deviationChange,
   holdingReturn,
   priceDeviation,
+  untradedRatio,
 } from '../src/lib/metrics';
 import { describeBond } from '../src/lib/narrative';
 import { repository } from '../src/lib/repository';
@@ -206,4 +207,41 @@ it('白話說明不替無成交的債券寫出市價或偏誤', async () => {
   const text = describeBond(untraded, null).sentences.join('');
   expect(text).toContain('沒有成交');
   expect(text).not.toContain('理論價');
+});
+
+it('無成交比例只看指定的最近天數', () => {
+  const history = [day('a', null, 1), day('b', null, 1), day('c', 1, 1), day('d', null, 1)];
+  expect(untradedRatio(history)).toBe(0.75);
+  expect(untradedRatio(history, 2)).toBe(0.5);
+  expect(untradedRatio(history, 60)).toBe(0.75);
+  expect(untradedRatio([])).toBeNull();
+});
+
+it('情境的基準點等於目前理論價，且涵蓋所有組合', async () => {
+  for (const { bond, latest } of await repository.listBonds()) {
+    const grid = await repository.getScenarios(bond.code);
+    if (bond.delistedDate) {
+      expect(grid).toBeNull();
+      continue;
+    }
+    expect(grid!.points).toHaveLength(5 * 3 * 3);
+    const base = grid!.points.find((p) => !p.stockChange && !p.volatilityChange && !p.creditSpreadChange)!;
+    expect(base.theoreticalPrice).toBe(latest.theoreticalPrice);
+  }
+});
+
+it('賣回日前後只納入已過賣回日的債券', async () => {
+  const window = await repository.getPutWindow();
+  expect(window[0]!.offset).toBeGreaterThanOrEqual(-60);
+  expect(window.at(-1)!.offset).toBeLessThanOrEqual(20);
+  // DEMO02、10 的賣回日落在資料期間內
+  expect(Math.max(...window.map((point) => point.count))).toBe(2);
+  expect(window.every((point) => point.averageAbsoluteDeviation >= Math.abs(point.averageDeviation) - 1e-12)).toBe(true);
+});
+
+it('沒有未來賣回日的債券，偏誤原因不會出現距離賣回日', async () => {
+  for (const { bond } of await repository.listBonds()) {
+    const features = (await repository.getExplanation(bond.code))!.contributions.map((item) => item.feature);
+    expect(features.includes('距離賣回日')).toBe(bond.nextPutDate !== null);
+  }
 });

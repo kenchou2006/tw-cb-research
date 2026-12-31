@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { formatPercent } from '../lib/format';
+import { formatPercent, MODEL_LABELS } from '../lib/format';
 import { repository } from '../lib/repository';
 
 const [meta, bonds] = await Promise.all([repository.getMeta(), repository.listBonds()]);
@@ -28,6 +28,7 @@ const untraded = observations.filter((day) => day.close === null).length / obser
         <li><strong>年化波動度</strong> = 對數報酬平方和 ÷ 經過的交易日數 × 252，再開根號。下檔標準差只計入負報酬。</li>
         <li><strong>漲跌參與程度</strong>：以 r<sub>債</sub> = α + β⁺ × max(r<sub>股</sub>, 0) + β⁻ × min(r<sub>股</sub>, 0) 估計，至少需要 20 筆配對報酬。</li>
         <li><strong>模型隱含的跟隨程度</strong> = Delta × 轉換價值 ÷ 理論價，取期間平均。</li>
+        <li><strong>負債比</strong> = 負債總額 ÷ 資產總額；<strong>流動比</strong> = 流動資產 ÷ 流動負債；<strong>營業利益率</strong>與<strong>淨利率</strong>以營業收入為分母。</li>
       </ul>
       <p>轉換價依生效日套用，公告後、生效前仍使用原轉換價。</p>
     </section>
@@ -45,6 +46,10 @@ const untraded = observations.filter((day) => day.close === null).length / obser
       <p>
         研究規劃以納入信用風險的評價模型計算理論價，再用可解釋的機器學習模型分析偏誤。<strong>兩個模型都還沒有完成</strong>，目前頁面上的理論價與偏誤原因是虛構的示範值。
       </p>
+      <ul>
+        {meta.models.map((model) => <li>{MODEL_LABELS[model.kind]}版本：{model.version}</li>)}
+      </ul>
+      <p>情境試算的結果由評價程式事先算好，網頁只查詢，不另外計算理論價。</p>
       <p>白話說明目前以固定句型填入算好的數字，沒有使用 AI。AI 改寫是計畫中的選配功能。</p>
       <p>理論價取決於波動度、信用利差等假設，偏誤可能來自市場，也可能來自模型本身。</p>
     </section>

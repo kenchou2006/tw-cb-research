@@ -15,8 +15,8 @@ const { events, showBond = false } = Astro.props;
     <thead>
       <tr>
         <th scope="col">日期</th>
-        {showBond && <th scope="col">債券</th>}
         <th scope="col">事件</th>
+        {showBond && <th scope="col">債券</th>}
         <th scope="col">說明</th>
       </tr>
     </thead>
@@ -24,17 +24,17 @@ const { events, showBond = false } = Astro.props;
       {
         events.map((event) => (
           <tr>
-            <td class="nowrap">
-              {event.startDate}
-              {event.endDate && ` 至 ${event.endDate}`}
+            <td>
+              <span class="nowrap">{event.startDate}</span>
+              {event.endDate && <span class="nowrap">至 {event.endDate}</span>}
             </td>
+            <td class="nowrap">{EVENT_LABELS[event.type]}</td>
             {showBond && (
               <td class="nowrap">
                 <a href={`/cb/${event.code}`}>{event.bondName}</a> <span class="muted small">{event.code}</span>
               </td>
             )}
-            <td class="nowrap">{EVENT_LABELS[event.type]}</td>
-            <td>{event.note}</td>
+            <td class="text">{event.note}</td>
           </tr>
         ))
       }

@@ -1,5 +1,5 @@
 ---
-import { formatPercent } from '../lib/format';
+import { formatPoints } from '../lib/format';
 import type { Explanation } from '../lib/types';
 
 interface Props {
@@ -22,7 +22,7 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
           <span class="track" aria-hidden="true">
             <span class:list={['bar', positive ? 'positive' : 'negative']} style={{ width }} />
           </span>
-          <span class="num">{formatPercent(item.shapValue, { digits: 2, signed: true })}</span>
+          <span class="num">{formatPoints(item.shapValue)}</span>
         </li>
       );
     })
@@ -31,7 +31,7 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
 
 <style>
   .bars { margin: 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: 7rem 1fr 4.5rem; gap: 12px; align-items: center; padding: 5px 0; }
+  li { display: grid; grid-template-columns: 6rem 1fr 8rem; gap: 12px; align-items: center; padding: 5px 0; }
   .track { position: relative; height: 18px; }
   .track::before { content: ''; position: absolute; left: 50%; inset-block: -5px; width: 1px; background: var(--axis); }
   .bar { position: absolute; inset-block: 0; }

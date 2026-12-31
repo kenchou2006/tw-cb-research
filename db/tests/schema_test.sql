@@ -33,6 +33,11 @@ insert into core.convergence_estimate (model_run_id, horizon_days, sample_group,
   select model_run_id, 20, 'all', case model_version when 'final' then -0.2 else 9 end, 0.05, 100
   from core.model_run where kind = 'study';
 
+insert into core.put_schedule values ('A', '2026-07-01', 101, 'open');
+insert into core.company_financial values ('T1', 2026, 1, '2026-05-15', 200, 80, null, null, 100, 12, 9, 'open');
+insert into core.valuation_scenario
+  select model_run_id, 'A', '2026-06-30', 0, 0, 0, 120 from core.model_run where kind = 'valuation';
+
 create function pg_temp.must_fail(stmt text, label text) returns void language plpgsql as $$
 begin
   begin
@@ -66,6 +71,13 @@ begin
   assert (select count(*) from web.market_deviation) = 1, '市場偏誤';
   assert (select round(median::numeric, 6) from web.market_deviation) = 0.05, '市場偏誤中位數';
   assert (select array_agg(beta) from web.convergence_estimate) = array[-0.2::double precision], '未發布的研究結果外洩';
+
+  -- 賣回日 07-01 為第 0 天，06-30 為前一個交易日；沒有理論價的日子不計入
+  assert (select array_agg(day_offset) from web.put_window) = array[-1], '賣回日位移';
+  assert (select round(debt_ratio, 6) = 0.4 and current_ratio is null and round(operating_margin, 6) = 0.12
+          from web.company_financial), '財務比率';
+  assert (select count(*) from web.valuation_scenario) = 1, '未發布的情境外洩';
+  assert (select array_agg(model_version order by kind) from web.model_version) = array['final', 'new'], '模型版本';
 
   assert (select round(reduced_ratio, 6) from web.bond where bond_code = 'A') = 0.25, '已減少比例';
 end $$;

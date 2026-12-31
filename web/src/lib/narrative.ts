@@ -1,4 +1,4 @@
-import { formatNumber, formatPercent } from './format';
+import { formatNumber, formatPercent, formatPoints } from './format';
 import type { BondSummary, Explanation } from './types';
 
 export interface Narrative {
@@ -33,7 +33,7 @@ export function describeBond({ bond, latest, lastTrade }: BondSummary, explanati
   if (explanation && main) {
     sentences.push(
       `在 ${explanation.date} 的偏誤模型中，影響最大的因素是「${main.feature}」，` +
-        `貢獻 ${formatPercent(main.shapValue, { digits: 2, signed: true })}。`,
+        `貢獻 ${formatPoints(main.shapValue)}。`,
     );
   }
   return { generatedBy: 'template', sentences };

@@ -12,7 +12,10 @@ import type {
   ConversionPriceChange,
   DailyMetric,
   Explanation,
+  FinancialReport,
   MarketDeviation,
+  PutWindowPoint,
+  ScenarioGrid,
   StudyResults,
 } from './types';
 
@@ -53,7 +56,7 @@ const SPECS: Spec[] = [
   { id: '07', company: '庚機械', issueDate: '2026-11-25', putYear: 2, issueAmount: 7e8, remaining: 1, guarantor: null, stockPrice: 74, conversionPrice: 79, volatility: 0.33, creditSpread: 0.023, liquidity: 0.92, bias: 0.05 },
   { id: '08', company: '辛食品', issueDate: '2025-08-18', putYear: 2, issueAmount: 4e8, remaining: 0.9, guarantor: null, stockPrice: 53, conversionPrice: 55, volatility: 0.2, creditSpread: 0.018, liquidity: 0.4, bias: -0.015, suspension: { startDate: '2027-01-20', endDate: '2027-02-02' } },
   { id: '09', company: '壬網通', issueDate: '2025-11-05', putYear: 2, issueAmount: 1.2e9, remaining: 0.93, guarantor: null, stockPrice: 146, conversionPrice: 138, volatility: 0.44, creditSpread: 0.022, liquidity: 0.97, bias: 0.012 },
-  { id: '10', company: '癸紡織', issueDate: '2024-04-02', putYear: null, issueAmount: 3e8, remaining: 0.58, guarantor: '示範證券', stockPrice: 22, conversionPrice: 24.6, volatility: 0.24, creditSpread: 0.016, liquidity: 0.3, bias: -0.025 },
+  { id: '10', company: '癸紡織', issueDate: '2024-04-02', putYear: 2, issueAmount: 3e8, remaining: 0.58, guarantor: '示範證券', stockPrice: 22, conversionPrice: 24.6, volatility: 0.24, creditSpread: 0.016, liquidity: 0.3, bias: -0.025 },
   { id: '11', company: '子鋼鐵', issueDate: '2023-10-16', putYear: 2, issueAmount: 9e8, remaining: 0, guarantor: null, stockPrice: 48, conversionPrice: 30, volatility: 0.3, creditSpread: 0.02, liquidity: 0.85, bias: -0.005, calledOn: '2026-07-15' },
 ];
 
@@ -79,12 +82,49 @@ function weekdaysUntil(end: string, count: number): string[] {
   return days;
 }
 
+/** 只求外形合理的平滑函數，不是評價模型 */
+function demoPrice(value: number, volatility: number, creditSpread: number, years: number) {
+  const floor = 100 * Math.exp(-(0.015 + creditSpread) * years);
+  const width = 60 * volatility * Math.sqrt(years);
+  const moneyness = (value - floor) / width;
+  return {
+    theoreticalPrice: round(floor + width * Math.log1p(Math.exp(moneyness))),
+    delta: round(1 / (1 + Math.exp(-moneyness)), 3),
+  };
+}
+
+const QUARTERS = [
+  { year: 2025, quarter: 3, publishedDate: '2025-11-14' },
+  { year: 2025, quarter: 4, publishedDate: '2026-03-31' },
+  { year: 2026, quarter: 1, publishedDate: '2026-05-15' },
+  { year: 2026, quarter: 2, publishedDate: '2026-08-14' },
+  { year: 2026, quarter: 3, publishedDate: '2026-11-13' },
+];
+
+function demoFinancials(spec: Spec, index: number): FinancialReport[] {
+  const next = random(5000 + index);
+  const vary = (center: number, spread: number) => round(center + (next() - 0.5) * spread, 4);
+  return QUARTERS.map((quarter) => {
+    const operatingMargin = vary(0.2 - 4 * spec.creditSpread, 0.03);
+    return {
+      ...quarter,
+      debtRatio: vary(0.25 + 10 * spec.creditSpread, 0.04),
+      currentRatio: vary(2.4 - 30 * spec.creditSpread, 0.2),
+      operatingMargin,
+      netMargin: round(operatingMargin * 0.8, 4),
+    };
+  });
+}
+
 interface DemoBond {
   summary: BondSummary;
   history: DailyMetric[];
   conversionPrices: ConversionPriceChange[];
   callTerms: CallTerm[];
   explanation: Explanation | null;
+  scenarios: ScenarioGrid | null;
+  financials: FinancialReport[];
+  putDate: string | null;
   events: BondEvent[];
 }
 
@@ -127,6 +167,8 @@ function build(spec: Spec, index: number): DemoBond {
     stock.unshift(stock[0]! / Math.exp((spec.volatility / Math.sqrt(252)) * normal()));
   }
 
+  const yearsToHorizon = (date: string) => Math.max(yearsBetween(date, putDate !== null && putDate > date ? putDate : maturityDate), 0.02);
+
   let noise = 0;
   const history = dates.flatMap((date, i): DailyMetric[] => {
     noise = 0.94 * noise + 0.006 * normal();
@@ -136,12 +178,7 @@ function build(spec: Spec, index: number): DemoBond {
     const stockClose = round(stock[i]!);
     const conversionPrice = conversionPrices.findLast((change) => change.effectiveDate <= date)!.price;
     const value = conversionValue(stockClose, conversionPrice);
-    const horizon = putDate !== null && putDate > date ? putDate : maturityDate;
-    const years = Math.max(yearsBetween(date, horizon), 0.02);
-    const floor = 100 * Math.exp(-(0.015 + spec.creditSpread) * years);
-    const width = 60 * spec.volatility * Math.sqrt(years);
-    const moneyness = (value - floor) / width;
-    const theoreticalPrice = round(floor + width * Math.log1p(Math.exp(moneyness)));
+    const { theoreticalPrice, delta } = demoPrice(value, spec.volatility, spec.creditSpread, yearsToHorizon(date));
     const close = isTraded ? round(theoreticalPrice * (1 + spec.bias + noise), 1) : null;
 
     return [
@@ -155,7 +192,7 @@ function build(spec: Spec, index: number): DemoBond {
         conversionValue: round(value),
         premium: conversionPremium(close, value),
         theoreticalPrice,
-        delta: round(1 / (1 + Math.exp(-moneyness)), 3),
+        delta,
         volatility: spec.volatility,
         creditSpread: spec.creditSpread,
         deviation: priceDeviation(close, theoreticalPrice),
@@ -190,7 +227,29 @@ function build(spec: Spec, index: number): DemoBond {
       { kind: 'price_trigger', ...callWindow, triggerRatio: 1.3, triggerDays: 30, redemptionPrice: 100 },
       { kind: 'small_balance', ...callWindow, triggerRatio: 0.1, triggerDays: null, redemptionPrice: 100 },
     ],
-    explanation: lastTraded ? explain(spec, lastTraded, normal) : null,
+    explanation: lastTraded ? explain(spec, lastTraded, normal, hasFuturePut) : null,
+    scenarios: spec.calledOn
+      ? null
+      : {
+          date: latest.date,
+          points: [-0.2, -0.1, 0, 0.1, 0.2].flatMap((stockChange) =>
+            [-0.05, 0, 0.05].flatMap((volatilityChange) =>
+              [-0.01, 0, 0.01].map((creditSpreadChange) => ({
+                stockChange,
+                volatilityChange,
+                creditSpreadChange,
+                theoreticalPrice: demoPrice(
+                  conversionValue(latest.stockClose * (1 + stockChange), latest.conversionPrice),
+                  spec.volatility + volatilityChange,
+                  spec.creditSpread + creditSpreadChange,
+                  yearsToHorizon(latest.date),
+                ).theoreticalPrice,
+              })),
+            ),
+          ),
+        },
+    financials: demoFinancials(spec, index),
+    putDate,
     events: [
       event('listing', spec.issueDate, null, null),
       ...(spec.calledOn
@@ -205,7 +264,7 @@ function build(spec: Spec, index: number): DemoBond {
   };
 }
 
-function explain(spec: Spec, day: DailyMetric, normal: () => number): Explanation {
+function explain(spec: Spec, day: DailyMetric, normal: () => number, hasFuturePut: boolean): Explanation {
   const baseValue = -0.005;
   const predictedDeviation = round(day.deviation! + 0.004 * normal(), 4);
   const raw = [
@@ -221,7 +280,7 @@ function explain(spec: Spec, day: DailyMetric, normal: () => number): Explanatio
     date: day.date,
     baseValue,
     predictedDeviation,
-    contributions: [...raw, { feature: '距離賣回日', shapValue: round(rest, 4) }].sort(
+    contributions: [...raw, { feature: hasFuturePut ? '距離賣回日' : '剩餘年限', shapValue: round(rest, 4) }].sort(
       (a, b) => Math.abs(b.shapValue) - Math.abs(a.shapValue),
     ),
   };
@@ -259,6 +318,11 @@ export const demoRepository: Repository = {
       isDemo: true,
       dataDate: DATA_DATE,
       sources: [{ name: '示範資料', attribution: '由程式產生的虛構資料，不對應任何真實公司或債券。' }],
+      models: [
+        { kind: 'valuation', version: '示範（尚無模型）', trainEndDate: null },
+        { kind: 'deviation', version: '示範（尚無模型）', trainEndDate: null },
+        { kind: 'study', version: '示範（尚未估計）', trainEndDate: null },
+      ],
     };
   },
   async listBonds() {
@@ -278,6 +342,34 @@ export const demoRepository: Repository = {
   },
   async getExplanation(code) {
     return bonds().get(code)?.explanation ?? null;
+  },
+  async getScenarios(code) {
+    return bonds().get(code)?.scenarios ?? null;
+  },
+  async getFinancials(stockId) {
+    return [...bonds().values()].find((item) => item.summary.bond.stockId === stockId)?.financials ?? [];
+  },
+  async getPutWindow() {
+    const byOffset = new Map<number, number[]>();
+    for (const { history, putDate } of bonds().values()) {
+      if (putDate === null) continue;
+      const putIndex = history.findIndex((day) => day.date >= putDate);
+      // 還沒到賣回日，或賣回日早於資料起點
+      if (putIndex <= 0) continue;
+      for (const [index, { deviation }] of history.entries()) {
+        const offset = index - putIndex;
+        if (deviation === null || offset < -60 || offset > 20) continue;
+        byOffset.set(offset, [...(byOffset.get(offset) ?? []), deviation]);
+      }
+    }
+    return [...byOffset]
+      .sort(([a], [b]) => a - b)
+      .map(([offset, values]): PutWindowPoint => ({
+        offset,
+        averageDeviation: values.reduce((sum, value) => sum + value, 0) / values.length,
+        averageAbsoluteDeviation: values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length,
+        count: values.length,
+      }));
   },
   async getMarketDeviation() {
     const byDate = new Map<string, number[]>();

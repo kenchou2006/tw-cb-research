@@ -50,7 +50,7 @@ const rows = stats && [
           <h2>同期走勢（起始日為 100）</h2>
           <LineChart
             label={`${bond.name}與${bond.stockName}的同期走勢`}
-            dates={points.map((point) => point.date)}
+            labels={points.map((point) => point.date)}
             emptyText="無成交"
             series={[
               { name: '可轉債', color: 1, values: points.map((point) => point.bond) },

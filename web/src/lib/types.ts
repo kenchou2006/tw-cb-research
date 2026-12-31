@@ -6,6 +6,15 @@ export interface Meta {
   isDemo: boolean;
   dataDate: string;
   sources: { name: string; attribution: string }[];
+  /** 目前發布的模型版本 */
+  models: ModelVersion[];
+}
+
+export interface ModelVersion {
+  kind: 'valuation' | 'deviation' | 'study';
+  version: string;
+  /** 訓練資料的最後一天，只用於 deviation */
+  trainEndDate: string | null;
 }
 
 export interface Bond {
@@ -121,4 +130,36 @@ export interface StudyResults {
   /** 第 1 組的偏誤最低（市價相對理論價最低） */
   portfolios: { horizon: number; quintile: number; grossReturn: number; netReturn: number }[];
   models: { name: string; outOfSampleR2: number; meanAbsoluteError: number }[];
+}
+
+/** 由 pipeline 事先算好；網站只查結果，不做評價 */
+export interface ScenarioGrid {
+  date: string;
+  points: {
+    /** 股價變動比率，0.1 = 上漲 10% */
+    stockChange: number;
+    /** 年化波動度的增減，0.05 = 增加 5 個百分點 */
+    volatilityChange: number;
+    creditSpreadChange: number;
+    theoreticalPrice: number;
+  }[];
+}
+
+/** 損益項目為當年度累計值。金融業沒有流動資產與流動負債，比率為 null。 */
+export interface FinancialReport {
+  year: number;
+  quarter: number;
+  publishedDate: string;
+  debtRatio: number;
+  currentRatio: number | null;
+  operatingMargin: number | null;
+  netMargin: number | null;
+}
+
+export interface PutWindowPoint {
+  /** 距賣回日的交易日數，負值為賣回日之前 */
+  offset: number;
+  averageDeviation: number;
+  averageAbsoluteDeviation: number;
+  count: number;
 }

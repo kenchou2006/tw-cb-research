@@ -1,4 +1,5 @@
 ---
+import DemoTag from '../components/DemoTag.astro';
 import Layout from '../layouts/Layout.astro';
 import { yearsBetween } from '../lib/dates';
 import { EMPTY, formatNumber, formatPercent } from '../lib/format';
@@ -8,6 +9,10 @@ import { repository } from '../lib/repository';
 const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
 const { query } = parseListQuery(Astro.url.searchParams);
 const rows = applyListQuery(all, query, meta.dataDate);
+
+// 預設只列流通中的債券；條件也符合已下櫃債券時提示使用者
+const delistedMatches =
+  query.tab === 'all' && query.q !== '' ? applyListQuery(all, { ...query, tab: 'delisted' }, meta.dataDate).length : 0;
 
 const linkWith = (changes: Record<string, string>) => {
   const params = new URLSearchParams([...Astro.url.searchParams].filter(([, value]) => value !== ''));
@@ -70,6 +75,14 @@ const columns: { key: SortKey; label: string; numeric: boolean }[] = [
   <p class="small muted">{TABS[query.tab].hint}，共 {rows.length} 檔</p>
 
   {
+    delistedMatches > 0 && (
+      <p>
+        另有 {delistedMatches} 檔已下櫃的債券符合條件。<a href={linkWith({ tab: 'delisted' })}>查看已下櫃債券</a>
+      </p>
+    )
+  }
+
+  {
     rows.length === 0 ? (
       <p class="panel">沒有符合條件的債券。可以放寬條件，或<a href="/">清除全部篩選</a>。</p>
     ) : (
@@ -88,6 +101,11 @@ const columns: { key: SortKey; label: string; numeric: boolean }[] = [
                   >
                     <a href={linkWith({ sort: key, dir: active && ascending ? 'desc' : 'asc' })}>{label}</a>
                     {active && <span aria-hidden="true">{ascending ? '↑' : '↓'}</span>}
+                    {(key === 'theory' || key === 'deviation') && (
+                      <div>
+                        <DemoTag />
+                      </div>
+                    )}
                   </th>
                 );
               })}

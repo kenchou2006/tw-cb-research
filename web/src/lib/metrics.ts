@@ -68,3 +68,9 @@ export function deviationChange(
   const to = history[toIndex]!;
   return from ? { from: from.deviation!, to: to.deviation!, fromDate: from.date, toDate: to.date } : null;
 }
+
+/** 最近 days 個交易日中沒有成交的比例；days 省略時用全部資料 */
+export function untradedRatio(history: DailyMetric[], days = history.length): number | null {
+  const recent = history.slice(Math.max(history.length - days, 0));
+  return recent.length > 0 ? recent.filter((day) => day.close === null).length / recent.length : null;
+}

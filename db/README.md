@@ -38,9 +38,11 @@ grant select on all tables in schema web to <網站帳號>;
 | | `bond_event` | 一個事件 |
 | 每日 | `bond_daily_price` | 一檔可轉債的一個交易日 |
 | | `stock_daily_price` | 一檔股票的一個交易日 |
-| | `risk_free_rate` | 某日某年期的無風險利率 |
+| 每季 | `company_financial` | 一家公司一季的財報 |
+| 每日 | `risk_free_rate` | 某日某年期的無風險利率 |
 | 模型 | `model_run` | 一個模型版本 |
 | | `valuation` | 某版本對某日的理論價，含當時的輸入 |
+| | `valuation_scenario` | 某日某種假設組合下的理論價 |
 | | `deviation_prediction` | 某版本對某日偏誤的預測 |
 | | `deviation_contribution` | 一個特徵的 SHAP 貢獻 |
 | 研究 | `convergence_estimate` | 某期間、某樣本的收斂係數 |
@@ -54,6 +56,10 @@ grant select on all tables in schema web to <網站帳號>;
 - **股價存原始值與還原係數。** 轉換價值用原始股價，報酬與波動度用還原股價。
 - **每種模型同時只發布一個版本。** 重算時可以保留舊版本，切換後網站才會改變。
 - **已減少比例不等於已轉換比例。** 只有餘額時，分不出轉換、賣回與買回。
+
+## 匯入時要注意
+
+股票行情、財報與重大訊息的開放資料只提供最新一期，發行資料只列目前狀態。匯入程式要每天保存快照，錯過的資料不能假設之後補得回來。
 
 ## 待確認
 

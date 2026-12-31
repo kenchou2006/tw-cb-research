@@ -1,4 +1,4 @@
-import type { ConvergenceGroup, ConversionPriceChange, EventType } from './types';
+import type { ConvergenceGroup, ConversionPriceChange, EventType, ModelVersion } from './types';
 
 export const EMPTY = '—';
 
@@ -19,6 +19,16 @@ export function formatPercent(value: number | null, { digits = 1, signed = false
     maximumFractionDigits: digits,
     signDisplay: signed ? 'exceptZero' : 'negative',
   });
+}
+
+/** 偏誤本身是百分比，所以貢獻與增減以百分點表示 */
+export function formatPoints(value: number): string {
+  const text = (value * 100).toLocaleString('zh-TW', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    signDisplay: 'exceptZero',
+  });
+  return `${text} 個百分點`;
 }
 
 /** 以億元表示 */
@@ -50,4 +60,10 @@ export const GROUP_LABELS: Record<ConvergenceGroup, string> = {
   illiquid: '流動性較低',
   low_spread: '信用利差較低',
   high_spread: '信用利差較高',
+};
+
+export const MODEL_LABELS: Record<ModelVersion['kind'], string> = {
+  valuation: '評價模型',
+  deviation: '偏誤模型',
+  study: '研究估計',
 };

@@ -92,6 +92,9 @@ th { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
 tbody tr:last-child > * { border-bottom: 0; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 th a { color: inherit; }
+/* 中文可以在任何字之間換行，要給最小寬度才不會被擠成直排 */
+.text { min-width: 9rem; }
+
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0; }
 .stats dt { color: var(--ink-2); font-size: 0.875rem; }
@@ -111,5 +114,11 @@ details .scroll { max-height: 360px; overflow-y: auto; }
 .note { margin-top: 12px; }
 .tag {
   display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 4px; background: var(--notice);
-  color: var(--ink); font-size: 0.8rem; font-weight: 400; vertical-align: middle;
+  color: var(--ink); white-space: nowrap; font-size: 0.8rem; font-weight: 400; vertical-align: middle;
+}
+th .tag { margin: 0; }
+
+@media (max-width: 600px) {
+  .panel { padding: 12px; }
+  th, td { padding: 8px; }
 }
