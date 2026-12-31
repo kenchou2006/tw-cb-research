@@ -41,6 +41,8 @@ const createDatabase = (name: string, fill: (client: Client) => Promise<void>) =
     await client.query(`insert into core.data_source (source_id, name, publisher, license, attribution, public_display)
                         values ('open', '測試來源', '測試', '測試', '測試', true)`);
     await fill(client);
+    // 剛寫入的資料還沒有統計值，PostgreSQL 會選到很慢的查詢方式；正式資料庫會自動更新
+    await client.query('analyze');
   });
 };
 const dropDatabase = (name: string) => () =>

@@ -11,7 +11,8 @@ DATABASE_URL=... python pipeline/archive_open_data.py   # 寫入
 TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipeline/tests/test_archive_open_data.py   # 只能用本機資料庫
 ```
 
-`.github/workflows/archive-open-data.yml` 每天在臺灣時間 08:17 與 20:17 執行。在 main 以外的分支修改相關檔案時，只會測試與檢查來源。
+`.github/workflows/archive-open-data.yml` 每天在臺灣時間 08:17 與 20:17 執行。在 main 以外的分支修改相關檔案時，會在暫時的資料庫把存檔與整理完整跑一次，並列出每份資料的大小，不會寫入 Neon。
+每次存檔後會印出資料庫大小，超過免費方案上限（1 GB）的八成時顯示提醒。
 
 | 內容 | 何時存一份 |
 | --- | --- |

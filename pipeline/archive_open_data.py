@@ -25,6 +25,8 @@ TPEX = "https://www.tpex.org.tw/openapi/v1"
 DATE_KEYS = ("Date", "出表日期")
 # 最長的連假（農曆春節）約 11 天，超過這個天數沒有新行情就視為來源停止更新
 MAX_QUOTE_AGE = timedelta(days=14)
+# Neon 免費方案每個專案 1 GB，滿了就不能再寫入；用掉八成時先提醒
+STORAGE_LIMIT_MB = 1024
 
 
 class BadData(Exception):
@@ -181,6 +183,20 @@ def run(datasets, connect, fetch_url, now):
     return results
 
 
+def report_size(connect):
+    """印出資料庫大小，快滿時在 Actions 顯示提醒。量不到時只提醒，不影響已存的資料。"""
+    try:
+        with connect() as conn:
+            (size,) = conn.execute("select pg_database_size(current_database())").fetchone()
+    except psycopg.Error as error:
+        print(f"::warning::無法取得資料庫大小：{type(error).__name__}", flush=True)
+        return
+    used = size / 1024**2
+    print(f"資料庫大小 {used:.0f} MB", flush=True)
+    if used > STORAGE_LIMIT_MB * 0.8:
+        print(f"::warning::資料庫已用 {used:.0f} MB，免費方案上限是 {STORAGE_LIMIT_MB} MB，滿了就存不進新資料", flush=True)
+
+
 def main():
     if sys.argv[1:] == ["--dry-run"]:
         connect = None
@@ -194,6 +210,8 @@ def main():
         time.sleep(2)  # 不要連續密集請求
         return fetch(url)
     results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
+    if connect:
+        report_size(connect)
     if any(r.startswith("failed") for r in results.values()):
         sys.exit(1)
 

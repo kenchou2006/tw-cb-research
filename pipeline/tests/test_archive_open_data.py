@@ -174,6 +174,22 @@ def test_trial_run_checks_without_a_database():
     assert results == {"quotes": "ok (2 rows)", "report": "ok (2 rows)"}
 
 
+def test_warns_before_the_database_is_full(connect, monkeypatch, capsys):
+    a.report_size(connect)
+    assert "資料庫大小" in (normal := capsys.readouterr().out) and "::warning::" not in normal
+    monkeypatch.setattr(a, "STORAGE_LIMIT_MB", 1)
+    a.report_size(connect)
+    assert "::warning::資料庫已用" in capsys.readouterr().out
+
+
+def test_unknown_database_size_does_not_fail_the_archive(capsys):
+    def connect():
+        raise psycopg.OperationalError("connection to ep-secret-host failed")
+    a.report_size(connect)
+    out = capsys.readouterr().out
+    assert "::warning::" in out and "ep-secret-host" not in out
+
+
 @pytest.mark.parametrize("error", [OSError("525"), http.client.IncompleteRead(b"par")])
 def test_fetch_retries_then_succeeds(error):
     answers = [error, b"ok"]

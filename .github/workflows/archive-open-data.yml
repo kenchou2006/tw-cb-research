@@ -11,7 +11,8 @@ on:
       - pipeline/tests/test_archive_open_data.py
       - pipeline/requirements.txt
       - pipeline/requirements-dev.txt
-      - db/migrations/0002_open_data_archive.sql
+      - pipeline/load_open_data.py
+      - db/migrations/**
       - .github/workflows/archive-open-data.yml
 
 permissions:
@@ -41,10 +42,50 @@ jobs:
       - run: pip install -r pipeline/requirements-dev.txt
       - run: python -m pytest -q pipeline/tests/test_archive_open_data.py
 
-  archive:
+  # main 以外的分支：用暫時的資料庫把「存檔、整理」完整跑一次，並量出一天的資料量。結束後不留資料
+  rehearse:
     needs: test
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r pipeline/requirements.txt
+      - name: 套用所有 migration
+        run: for file in db/migrations/*.sql; do psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f "$file" || exit 1; done
+      - name: 存檔
+        run: python pipeline/archive_open_data.py
+      - name: 每份存檔的大小
+        if: ${{ !cancelled() }}
+        run: |
+          psql "$DATABASE_URL" -c "select dataset, data_date, row_count, octet_length(body::text) / 1024 as source_kb,
+            pg_column_size(body) / 1024 as stored_kb from archive.open_data_snapshot order by snapshot_id"
+      - name: 整理進資料表
+        run: python pipeline/load_open_data.py
+      - name: 整理結果
+        if: ${{ !cancelled() }}
+        run: |
+          psql "$DATABASE_URL" -c "select source_id, data_date, status, rows_read, rows_rejected, message from core.ingest_run order by 1, 2"
+          psql "$DATABASE_URL" -c "select schemaname, relname, n_live_tup, pg_total_relation_size(relid) / 1024 as kb
+            from pg_stat_user_tables where n_live_tup > 0 order by 4 desc"
+
+  archive:
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.test.result != 'failure' }}
     # 排程與手動執行時會略過 test，仍要執行這個工作
-    if: ${{ !cancelled() && needs.test.result != 'failure' }}
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,13 +94,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install -r pipeline/requirements.txt
-
-      - name: 檢查來源（main 以外的分支不寫入）
-        if: github.ref != 'refs/heads/main'
-        run: python pipeline/archive_open_data.py --dry-run
-
       - name: 保存到 Neon
-        if: github.ref == 'refs/heads/main'
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_DATABASE_URL }}
         run: python pipeline/archive_open_data.py
