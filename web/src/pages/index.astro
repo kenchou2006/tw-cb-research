@@ -1,0 +1,150 @@
+---
+import DemoTag from '../components/DemoTag.astro';
+import Layout from '../layouts/Layout.astro';
+import { yearsBetween } from '../lib/dates';
+import { EMPTY, formatNumber, formatPercent } from '../lib/format';
+import { applyListQuery, parseListQuery, putReturn, TABS, type SortKey, type Tab } from '../lib/list-query';
+import { repository } from '../lib/repository';
+
+const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
+const { query } = parseListQuery(Astro.url.searchParams);
+const rows = applyListQuery(all, query, meta.dataDate);
+
+// 預設只列流通中的債券；條件也符合已下櫃債券時提示使用者
+const delistedMatches =
+  query.tab === 'all' && query.q !== '' ? applyListQuery(all, { ...query, tab: 'delisted' }, meta.dataDate).length : 0;
+
+const linkWith = (changes: Record<string, string>) => {
+  const params = new URLSearchParams([...Astro.url.searchParams].filter(([, value]) => value !== ''));
+  for (const [name, value] of Object.entries(changes)) params.set(name, value);
+  return `/?${params}`;
+};
+
+const columns: { key: SortKey; label: string; numeric: boolean }[] = [
+  { key: 'code', label: '債券', numeric: false },
+  { key: 'price', label: '市價', numeric: true },
+  { key: 'value', label: '轉換價值', numeric: true },
+  { key: 'premium', label: '溢價率', numeric: true },
+  { key: 'theory', label: '理論價', numeric: true },
+  { key: 'deviation', label: '定價偏誤', numeric: true },
+  { key: 'years', label: '剩餘年限', numeric: true },
+  { key: 'put', label: '下一個賣回日', numeric: false },
+  { key: 'putReturn', label: '持有到賣回報酬', numeric: true },
+];
+---
+
+<Layout title="可轉債列表">
+  <div class="page-head">
+    <h1>可轉債列表</h1>
+    <p class="muted">資料日期 {meta.dataDate}，價格以每 100 元面額計</p>
+  </div>
+
+  <ul class="links" aria-label="情境">
+    {
+      (Object.keys(TABS) as Tab[]).map((tab) => (
+        <li>
+          <a href={linkWith({ tab })} aria-current={tab === query.tab ? 'true' : undefined}>
+            {TABS[tab].label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+
+  <form class="filters" method="get">
+    <input type="hidden" name="tab" value={query.tab} />
+    <input type="hidden" name="sort" value={query.sort} />
+    <input type="hidden" name="dir" value={query.dir} />
+    <label>代號或名稱 <input type="search" name="q" value={query.q} /></label>
+    <label>市價上限 <input type="number" name="priceMax" step="any" value={query.priceMax} /></label>
+    <label>溢價率上限（%） <input type="number" name="premiumMax" step="any" value={query.premiumMax} /></label>
+    <label>偏誤上限（%） <input type="number" name="deviationMax" step="any" value={query.deviationMax} /></label>
+    <label>剩餘年限上限 <input type="number" name="yearsMax" step="any" value={query.yearsMax} /></label>
+    <label>
+      擔保
+      <select name="secured">
+        <option value="">不限</option>
+        <option value="yes" selected={query.secured === 'yes'}>有擔保</option>
+        <option value="no" selected={query.secured === 'no'}>無擔保</option>
+      </select>
+    </label>
+    <button type="submit">套用</button>
+    <a href="/">清除</a>
+  </form>
+
+  <p class="small muted">{TABS[query.tab].hint}，共 {rows.length} 檔</p>
+
+  {
+    delistedMatches > 0 && (
+      <p>
+        另有 {delistedMatches} 檔已下櫃的債券符合條件。<a href={linkWith({ tab: 'delisted' })}>查看已下櫃債券</a>
+      </p>
+    )
+  }
+
+  {
+    rows.length === 0 ? (
+      <p class="panel">沒有符合條件的債券。可以放寬條件，或<a href="/">清除全部篩選</a>。</p>
+    ) : (
+      <div class="panel scroll">
+        <table>
+          <thead>
+            <tr>
+              {columns.map(({ key, label, numeric }) => {
+                const active = query.sort === key;
+                const ascending = query.dir === 'asc';
+                return (
+                  <th
+                    scope="col"
+                    class:list={{ num: numeric }}
+                    aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
+                  >
+                    <a href={linkWith({ sort: key, dir: active && ascending ? 'desc' : 'asc' })}>{label}</a>
+                    {active && <span aria-hidden="true">{ascending ? '↑' : '↓'}</span>}
+                    {(key === 'theory' || key === 'deviation') && (
+                      <div>
+                        <DemoTag />
+                      </div>
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((item) => {
+              const { bond, latest, lastTrade, priceChange } = item;
+              return (
+                <tr>
+                  <td class="nowrap">
+                    <a href={`/cb/${bond.code}`}>{bond.name}</a>
+                    <div class="small muted">
+                      {bond.code}
+                      {bond.isSecured && '・有擔保'}
+                    </div>
+                  </td>
+                  <td class="num">
+                    {latest.close === null ? '無成交' : formatNumber(latest.close)}
+                    {priceChange !== null && <div class="small muted">{formatPercent(priceChange, { signed: true })}</div>}
+                    {latest.close === null && lastTrade && (
+                      <div class="small muted">
+                        {lastTrade.date.slice(5)} 成交 {formatNumber(lastTrade.close)}
+                      </div>
+                    )}
+                  </td>
+                  <td class="num">{formatNumber(latest.conversionValue)}</td>
+                  <td class="num">{formatPercent(latest.premium, { signed: true })}</td>
+                  <td class="num">{formatNumber(latest.theoreticalPrice)}</td>
+                  <td class="num">{formatPercent(latest.deviation, { signed: true })}</td>
+                  <td class="num">{bond.delistedDate ? `${bond.delistedDate} 下櫃` : formatNumber(yearsBetween(meta.dataDate, bond.maturityDate), 1)}</td>
+                  <td class="nowrap">{bond.nextPutDate ?? EMPTY}</td>
+                  <td class="num">{formatPercent(putReturn(item)?.total ?? null, { signed: true })}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+</Layout>

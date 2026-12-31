@@ -1,0 +1,274 @@
+---
+import DemoTag from '../components/DemoTag.astro';
+import LineChart from '../components/LineChart.astro';
+import Layout from '../layouts/Layout.astro';
+import { formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
+import { repository } from '../lib/repository';
+import type { PutWindowPoint } from '../lib/types';
+
+const [meta, market, factors, putWindow, study] = await Promise.all([
+  repository.getMeta(),
+  repository.getMarketDeviation(),
+  repository.getFactorImportance(),
+  repository.getPutWindow(),
+  repository.getStudyResults(),
+]);
+const latest = market.at(-1)!;
+const horizons = [...new Set(study.convergence.map((row) => row.horizon))];
+const studyVersion = meta.models.find((model) => model.kind === 'study')?.version;
+
+const offsetLabel = (offset: number) =>
+  offset === 0 ? '賣回日' : offset < 0 ? `賣回日前 ${-offset} 個交易日` : `賣回日後 ${offset} 個交易日`;
+// 沒有任何成交的日子也要占一格，橫軸間距才正確
+const offsets =
+  putWindow.length > 0
+    ? Array.from({ length: putWindow.at(-1)!.offset - putWindow[0]!.offset + 1 }, (_, i) => putWindow[0]!.offset + i)
+    : [];
+const byOffset = new Map(putWindow.map((point) => [point.offset, point]));
+const putSeries = (pick: (point: PutWindowPoint) => number) =>
+  offsets.map((offset) => {
+    const point = byOffset.get(offset);
+    return point ? pick(point) * 100 : null;
+  });
+const offsetTicks = offsets.flatMap((offset, index) =>
+  offset % 20 === 0 ? [{ index, label: offset === 0 ? '賣回日' : `${offset}` }] : [],
+);
+---
+
+<Layout title="研究結果">
+  <div class="page-head">
+    <h1>研究結果<DemoTag /></h1>
+    <p class="muted">市價是否偏離理論價、為什麼偏離，以及偏離會不會消失</p>
+    {studyVersion && <p class="small muted">估計版本：{studyVersion}，資料日期 {meta.dataDate}</p>}
+    {meta.isDemo && <p>研究還沒有開始估計。這一頁用虛構數字展示之後要呈現的內容，不能引用。</p>}
+  </div>
+
+  <section class="section">
+    <h2>全市場的定價偏誤<DemoTag /></h2>
+    <div class="panel">
+      <p>
+        {latest.date} 有成交的 {latest.count} 檔可轉債，平均偏誤 {formatPercent(latest.average, { signed: true })}，中位數{' '}
+        {formatPercent(latest.median, { signed: true })}。負值代表市價低於理論價。
+      </p>
+      <LineChart
+        label="全市場每日定價偏誤（%）"
+        labels={market.map((day) => day.date)}
+        emptyText="無成交"
+        series={[
+          { name: '平均偏誤（%）', color: 1, values: market.map((day) => day.average * 100) },
+          { name: '中位數（%）', color: 2, values: market.map((day) => day.median * 100) },
+        ]}
+      />
+      <details>
+        <summary>查看每日數字</summary>
+        <div class="scroll" tabindex="0" role="region" aria-label="每日數字">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">日期</th>
+                <th scope="col" class="num">平均</th>
+                <th scope="col" class="num">中位數</th>
+                <th scope="col" class="num">檔數</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                market.toReversed().map((day) => (
+                  <tr>
+                    <td class="nowrap">{day.date}</td>
+                    <td class="num">{formatPercent(day.average, { signed: true })}</td>
+                    <td class="num">{formatPercent(day.median, { signed: true })}</td>
+                    <td class="num">{day.count}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>哪些因素與偏誤有關<DemoTag /></h2>
+    <div class="panel scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">因素</th>
+            <th scope="col" class="num">平均影響幅度（|SHAP|，百分點）</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            factors.map((factor) => (
+              <tr>
+                <td class="nowrap">{factor.feature}</td>
+                <td class="num">{formatNumber(factor.meanAbsoluteShap * 100)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted note">只表示模型內的關聯，不代表因果。</p>
+  </section>
+
+  <section class="section">
+    <h2>模型比較<DemoTag /></h2>
+    <div class="panel scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">模型</th>
+            <th scope="col" class="num">樣本外 R²</th>
+            <th scope="col" class="num">平均絕對誤差</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            study.models.map((model) => (
+              <tr>
+                <td class="nowrap">{model.name}</td>
+                <td class="num">{formatNumber(model.outOfSampleR2)}</td>
+                <td class="num">{formatPercent(model.meanAbsoluteError)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>偏誤會不會收斂<DemoTag /></h2>
+    <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
+    <div class="panel scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">期間</th>
+            <th scope="col">樣本</th>
+            <th scope="col" class="num">β</th>
+            <th scope="col" class="num">95% 信賴區間</th>
+            <th scope="col" class="num">觀察值</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            study.convergence.map((row) => (
+              <tr>
+                <td class="nowrap">{row.horizon} 個交易日</td>
+                <td class="nowrap">{GROUP_LABELS[row.group]}</td>
+                <td class="num">{formatNumber(row.beta)}</td>
+                <td class="num">
+                  {formatNumber(row.beta - 1.96 * row.standardError)} 至 {formatNumber(row.beta + 1.96 * row.standardError)}
+                </td>
+                <td class="num">{formatNumber(row.observations, 0)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>賣回日前後的偏誤<DemoTag /></h2>
+    <p>
+      投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。
+    </p>
+    {
+      putWindow.length < 2 ? (
+        <p class="panel">還沒有足夠的賣回日案例。</p>
+      ) : (
+        <div class="panel">
+          <LineChart
+            label="賣回日前後的定價偏誤（%）"
+            labels={offsets.map(offsetLabel)}
+            ticks={offsetTicks}
+            emptyText="無成交"
+            series={[
+              { name: '平均偏誤（%）', color: 1, values: putSeries((point) => point.averageDeviation) },
+              {
+                name: '平均幅度（%）',
+                color: 2,
+                values: putSeries((point) => point.averageAbsoluteDeviation),
+              },
+            ]}
+          />
+          <details>
+            <summary>查看每日數字</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="賣回日前後的數字">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">時間</th>
+                    <th scope="col" class="num">平均偏誤</th>
+                    <th scope="col" class="num">平均幅度</th>
+                    <th scope="col" class="num">有成交檔數</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {putWindow.map((point) => (
+                    <tr>
+                      <td class="nowrap">{offsetLabel(point.offset)}</td>
+                      <td class="num">{formatPercent(point.averageDeviation, { signed: true })}</td>
+                      <td class="num">{formatPercent(point.averageAbsoluteDeviation)}</td>
+                      <td class="num">{point.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <p class="small muted note">只納入已經過了賣回日的債券。每天有成交的檔數不同，檔數少時容易大幅跳動。</p>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="section">
+    <h2>依偏誤分組的後續報酬<DemoTag /></h2>
+    <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
+    <div class="panel scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">組別</th>
+            {
+              horizons.map((horizon) => (
+                <>
+                  <th scope="col" class="num">{horizon} 日報酬</th>
+                  <th scope="col" class="num">{horizon} 日扣除成本後</th>
+                </>
+              ))
+            }
+          </tr>
+        </thead>
+        <tbody>
+          {
+            [1, 2, 3, 4, 5].map((quintile) => (
+              <tr>
+                <td class="nowrap">
+                  第 {quintile} 組{quintile === 1 && '（偏誤最低）'}
+                  {quintile === 5 && '（偏誤最高）'}
+                </td>
+                {horizons.map((horizon) => {
+                  const row = study.portfolios.find((item) => item.horizon === horizon && item.quintile === quintile);
+                  return (
+                    <>
+                      <td class="num">{formatPercent(row?.grossReturn ?? null, { signed: true })}</td>
+                      <td class="num">{formatPercent(row?.netReturn ?? null, { signed: true })}</td>
+                    </>
+                  );
+                })}
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
+  </section>
+</Layout>

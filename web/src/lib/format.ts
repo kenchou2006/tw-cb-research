@@ -1,0 +1,69 @@
+import type { ConvergenceGroup, ConversionPriceChange, EventType, ModelVersion } from './types';
+
+export const EMPTY = '—';
+
+export function formatNumber(value: number | null, digits = 2): string {
+  if (value === null) return EMPTY;
+  return value.toLocaleString('zh-TW', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: 'negative', // 不顯示 -0.00
+  });
+}
+
+export function formatPercent(value: number | null, { digits = 1, signed = false } = {}): string {
+  if (value === null) return EMPTY;
+  return value.toLocaleString('zh-TW', {
+    style: 'percent',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: signed ? 'exceptZero' : 'negative',
+  });
+}
+
+/** 偏誤本身是百分比，所以貢獻與增減以百分點表示 */
+export function formatPoints(value: number): string {
+  const text = (value * 100).toLocaleString('zh-TW', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    signDisplay: 'exceptZero',
+  });
+  return `${text} 個百分點`;
+}
+
+/** 以億元表示 */
+export function formatHundredMillion(amount: number): string {
+  return `${formatNumber(amount / 1e8, 1)} 億元`;
+}
+
+export const EVENT_LABELS: Record<EventType, string> = {
+  listing: '上櫃',
+  put: '賣回',
+  maturity: '到期',
+  conversion_price_change: '轉換價調整',
+  conversion_suspension: '停止轉換',
+  call: '贖回',
+  delisting: '下櫃',
+};
+
+export const REASON_LABELS: Record<ConversionPriceChange['reason'], string> = {
+  issue: '發行',
+  dividend: '除權息',
+  capital_change: '股本變動',
+  reset: '重設',
+  other: '其他',
+};
+
+export const GROUP_LABELS: Record<ConvergenceGroup, string> = {
+  all: '全部',
+  liquid: '流動性較高',
+  illiquid: '流動性較低',
+  low_spread: '信用利差較低',
+  high_spread: '信用利差較高',
+};
+
+export const MODEL_LABELS: Record<ModelVersion['kind'], string> = {
+  valuation: '評價模型',
+  deviation: '偏誤模型',
+  study: '研究估計',
+};
