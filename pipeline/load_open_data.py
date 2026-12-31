@@ -33,6 +33,14 @@ SOURCES = {
                         "資料集 94829 至 94834、91995、91996、91998 至 92001"),
     "tpex_financials": ("上櫃公司資產負債表與綜合損益表", "證券櫃檯買賣中心", 91967,
                         "資料集 91965 至 91970、94850、94852 至 94856"),
+    # 以下由 load_events.py 使用
+    "twse_exright": ("上市股票除權除息預告表", "臺灣證券交易所", 89748, "資料集 89748"),
+    "tpex_exright": ("上櫃股票除權除息預告表與計算結果表", "證券櫃檯買賣中心", 11633, "資料集 11633、11634"),
+    "twse_alerts": ("集中市場處置有價證券", "臺灣證券交易所", 29082, "資料集 29082"),
+    "tpex_alerts": ("上櫃處置有價證券資訊", "證券櫃檯買賣中心", 11396, "資料集 11396"),
+    "twse_news": ("上市公司每日重大訊息", "臺灣證券交易所", 18415, "資料集 18415"),
+    "tpex_news": ("上櫃公司每日重大訊息", "證券櫃檯買賣中心", 18418, "資料集 18418"),
+    "cbc_rates": ("資本市場利率", "中央銀行", 10840, "資料集 10840"),
 }
 
 # 壞列超過這個比例時視為來源格式改變，整類不匯入
@@ -54,11 +62,11 @@ class BadRow(Exception):
 
 
 def number(row, *keys, optional=False):
-    """第一個存在的欄位；空白與「----」回傳 None。欄位都不存在表示來源格式改變，會讓整類匯入失敗。"""
+    """第一個存在的欄位；空白、「----」與「尚未公告」回傳 None。欄位都不存在表示來源格式改變，會讓整類匯入失敗。"""
     for key in keys:
         if key in row:
             text = (row[key] or "").replace(",", "").strip()
-            if not text or not text.strip("-"):
+            if not text.strip("-") or text == "尚未公告":
                 return None
             try:
                 return Decimal(text)
@@ -288,7 +296,7 @@ def check(snapshot, report):
         raise BadData(f"{snapshot['dataset']} {snapshot['data_date']} 退回過多：{report.message()}")
 
 
-def finish(conn, snapshot, report):
+def finish(conn, snapshot, report, source_of):
     check(snapshot, report)
     conn.execute(
         """insert into core.ingest_run
@@ -298,7 +306,7 @@ def finish(conn, snapshot, report):
     print(f"{snapshot['dataset']} {snapshot['data_date']}：讀取 {report.read} 列，退回 {len(report.rejected)} 列", flush=True)
 
 
-def fail(conn, snapshot, error):
+def fail(conn, snapshot, error, source_of):
     message = str(error) if isinstance(error, BadData) else f"{type(error).__name__} {error}"
     if isinstance(error, psycopg.Error):
         message = f"資料庫錯誤 {type(error).__name__}"
@@ -309,7 +317,7 @@ def fail(conn, snapshot, error):
         (source_of(snapshot), snapshot["snapshot_id"], snapshot["data_date"], message))
 
 
-def each_snapshot(conn, pending, load):
+def each_snapshot(conn, pending, load, source_of):
     """逐份處理，各自成為一個交易。回傳是否全部成功。"""
     succeeded = True
     for snapshot in pending:
@@ -317,9 +325,9 @@ def each_snapshot(conn, pending, load):
         try:
             with conn.transaction():
                 load(snapshot, report)
-                finish(conn, snapshot, report)
+                finish(conn, snapshot, report, source_of)
         except BAD_CONTENT as error:
-            fail(conn, snapshot, error)
+            fail(conn, snapshot, error, source_of)
             succeeded = False
     return succeeded
 
@@ -370,7 +378,7 @@ def load_bonds(conn, everything):
         mark_delisted(conn, [row["BondCode"].strip() for row in rows], snapshot["data_date"])
         rebuild_events(conn)
 
-    return each_snapshot(conn, pending, load)
+    return each_snapshot(conn, pending, load, source_of)
 
 
 def save_bonds(conn, bonds, markets, data_date):
@@ -467,7 +475,7 @@ def load_quotes(conn, everything):
     stocks = [row["stock_id"] for row in conn.execute("select stock_id from core.stock")]
     new = stocks_without(conn, "stock_daily_price")
     pending = snapshots(conn, ["quotes_"], everything=everything)
-    succeeded = each_snapshot(conn, pending, lambda snapshot, report: save_quotes(conn, snapshot, stocks, report))
+    succeeded = each_snapshot(conn, pending, lambda snapshot, report: save_quotes(conn, snapshot, stocks, report), source_of)
     if new:
         done = {snapshot["snapshot_id"] for snapshot in pending}
         for snapshot in snapshots(conn, ["quotes_"], everything=True):
@@ -550,10 +558,10 @@ def load_financials(conn, everything):
                where core.company_financial.source_id = excluded.source_id""", records)
         for snapshot, report in reports:
             if snapshot["snapshot_id"] in pending:
-                finish(conn, snapshot, report)
+                finish(conn, snapshot, report, source_of)
         failures = [item for item in failures if item[0]["snapshot_id"] in pending]
         for snapshot, error in failures:
-            fail(conn, snapshot, error)
+            fail(conn, snapshot, error, source_of)
     return not failures
 
 
