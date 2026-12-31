@@ -27,6 +27,7 @@ LIMITS = {
     "straight_bond": 0.005,
     "literature": 0.05,
     "quantlib": 0.05,
+    "pde": 0.05,
     "convergence": 0.05,
     "path_dependent_call": 0.15,
     "violations": 0,
@@ -89,7 +90,7 @@ def literature_case():
     return bond, Market(100.0, 0.2, 0.05, 0.02), 123.97
 
 
-def quantlib_bond(c: dict) -> tuple[Bond, Market]:
+def reference_bond(c: dict) -> tuple[Bond, Market]:
     bond = Bond(
         c["years"], 50.0,
         puts=(Put(c["put_time"], c["put_price"]),) if c["put_time"] else (),
@@ -147,7 +148,8 @@ def evaluate(seed: int = 116, holdout: bool = False) -> dict:
     result["straight_bond"] = max(abs(price_bond(b, m).price - v) for b, m, v in straight_bond_cases())
     bond, m, expected = literature_case()
     result["literature"] = abs(price_bond(bond, m).price - expected)
-    result["quantlib"] = max(abs(price_bond(*quantlib_bond(c)).price - c["price"]) for c in REFERENCES["quantlib"])
+    for group in ("quantlib", "pde"):
+        result[group] = max(abs(price_bond(*reference_bond(c)).price - c["price"]) for c in REFERENCES[group])
     contracts = list(synthetic_contracts(seed, 25))
     result["convergence"] = max(
         abs(price_bond(b, m).price - price_bond(b, m, refine=4).price) for b, m in contracts
