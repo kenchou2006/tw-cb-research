@@ -72,4 +72,34 @@ TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipe
 2. 在 Neon 主控台按 Connect，Role 選 `open_data_loader`，複製連線字串。
 3. 在 GitHub 存放庫的 Settings → Secrets and variables → Actions 新增 `OPEN_DATA_LOADER_URL`，貼上連線字串。
 
+## 計算理論價
+
+`value_bonds.py` 讀取 `core` 的條款、股價、利率與信用利差，把理論價寫入 `core.valuation`，情境結果寫入 `core.valuation_scenario`。評價方法見 [cb_pricing/README.md](cb_pricing/README.md)。
+
+```sh
+pip install -r pipeline/requirements.txt -r pipeline/requirements-pricing.txt
+DATABASE_URL=... python pipeline/value_bonds.py                                        # 最新的交易日
+DATABASE_URL=... python pipeline/value_bonds.py --start 2026-01-01 --end 2026-06-30     # 回補；中斷後重新執行會接續
+DATABASE_URL=... python pipeline/value_bonds.py --recompute                             # 輸入資料更正後重算
+```
+
+目前只用編造的資料測試過。**真實債券還不能評價**，因為下列輸入都還沒有來源，也還沒有設定排程：
+
+| 需要的輸入 | 資料表 |
+| --- | --- |
+| 評價日前 121 個交易日的股價與除權息還原係數 | `core.stock_daily_price` |
+| 轉換價調整紀錄，且 `conversion_price_known_through` 涵蓋評價日 | `core.conversion_price`、`core.bond` |
+| 到期贖回價 | `core.bond` |
+| 贖回條款，核對完整後把 `call_terms_known` 設為 true | `core.call_term`、`core.bond` |
+| 14 天內的公債殖利率 | `core.risk_free_rate` |
+| 信用利差 | `core.credit_spread` |
+
+- 缺少任何一項就不評價，不用預設值代替，原因記在 `core.valuation_skip`。
+- 只使用評價日當時已知的資料，之後的轉換價、利差與利率不影響較早的結果。
+- 尚不支援有票息的債券與多段贖回條款；流通餘額低於一成的贖回條款與停止轉換期間不列入計算。
+- 交易日取自所有股票的資料。某一天若所有股票都漏抓，程式無法察覺，會影響波動度。
+- 新的模型版本預設不公開。確認輸入的授權後，再由管理者把 `core.model_run.is_published` 設為 true。
+- 評價方法改變時，要更新程式裡的 `MODEL_VERSION`。
+- 執行帳號是 `valuation_writer`，由 `0004_valuation_inputs.sql` 建立，不能修改輸入或發布版本。
+
 資料由臺灣證券交易所與證券櫃檯買賣中心產製，依[政府資料開放授權條款](https://data.gov.tw/license)第 1 版利用。公開顯示時要標示來源；各資料集的 data.gov.tw 編號列在 `archive_open_data.py`。

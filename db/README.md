@@ -14,6 +14,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | `0001_init.sql` | `core` 與 `web` |
 | `0002_open_data_archive.sql` | `archive`：開放資料原文，與每日存檔用的帳號 |
 | `0003_open_data_in_core.sql` | 讓缺少的欄位可以留空，新增整理資料與網站用的帳號 |
+| `0004_valuation_inputs.sql` | 信用利差、無法評價的原因，與評價程式用的帳號 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 
@@ -28,6 +29,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | --- | --- | --- |
 | `open_data_writer` | 每日存檔 | 讀取與新增 `archive` |
 | `open_data_loader` | 整理進 `core` | 讀取 `archive`，寫入 `core` 的部分資料表 |
+| `valuation_writer` | 計算理論價 | 讀取 `core`，只能寫評價結果，不能發布版本 |
 | `web_reader` | 網站 | 只能讀 `web` |
 
 ## 缺少的資料
