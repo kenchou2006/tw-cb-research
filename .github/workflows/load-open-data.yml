@@ -55,3 +55,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
         run: python pipeline/load_events.py ${{ inputs.all && '--all' || '' }}
+      - name: 確認每個 migration 都執行過
+        if: ${{ !cancelled() && steps.secret.outputs.ready == 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+        run: python pipeline/check_schema.py

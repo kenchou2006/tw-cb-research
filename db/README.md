@@ -7,7 +7,7 @@ for file in db/migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試後會回復，不留資料
 ```
 
-每個 migration 只能執行一次，要依編號順序。
+每個 migration 只能執行一次，要依編號順序。新增檔案時，也要在 `pipeline/check_schema.py` 的 `MARKERS` 加一行，每日工作才能發現資料庫漏了它。
 
 | 檔案 | 內容 |
 | --- | --- |
