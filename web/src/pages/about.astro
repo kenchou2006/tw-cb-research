@@ -58,7 +58,7 @@ const meta = await repository.getMeta();
       <ul>
         {meta.sources.map((source) => <li><strong>{source.url ? <a href={source.url}>{source.name}</a> : source.name}</strong>：{source.attribution}{source.dataDate && `（資料至 ${source.dataDate}）`}</li>)}
       </ul>
-      {!meta.isDemo && <p>只收公開發行的可轉債，不含私募債。</p>}
+      {!meta.isDemo && <p>只收公開發行的可轉債，不含私募債與交換公司債。</p>}
     </section>
 
     <section class="section" id="missing">
