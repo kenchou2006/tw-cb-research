@@ -1,4 +1,8 @@
-"""納入信用風險的 CRR 二元樹，採 Tsiveriotis–Fernandes（1998）的債券／股權拆分。"""
+"""納入信用風險的三元樹，採 Tsiveriotis–Fernandes（1998）的債券／股權拆分。
+
+和二元樹解的是同一個模型。改用三元樹是因為股價間距可以自由選，能讓贖回門檻剛好落在
+節點上，也能讓賣回日、付息日剛好落在時間點上。
+"""
 
 from __future__ import annotations
 
@@ -6,9 +10,11 @@ import math
 
 import numpy as np
 
-from .contracts import Bond, Market, Valuation, validate
+from .contracts import TRADING_DAYS_PER_YEAR, Bond, Market, Valuation, validate
 
-STEPS = 500
+MIN_STEPS = 600
+# 股價範圍：到期分布的標準差倍數
+WIDTH = 6.0
 
 
 def accrued(bond: Bond, t: float) -> float:
@@ -20,53 +26,118 @@ def accrued(bond: Bond, t: float) -> float:
     return bond.coupon * max(0.0, 1 - (min(upcoming) - t) / bond.coupon_period)
 
 
+def time_grid(bond: Bond, step: float) -> np.ndarray:
+    """等距時間點，加上所有契約日期。"""
+    dates = [0.0, bond.maturity, *(p.time for p in bond.puts), *bond.coupon_times, bond.conversion_start]
+    if bond.conversion_end is not None:
+        dates.append(bond.conversion_end)
+    if bond.call:
+        dates += [bond.call.start, bond.call.end]
+    regular = np.arange(0.0, bond.maturity, step)
+    times = np.unique([*regular, *(d for d in dates if 0 <= d <= bond.maturity)])
+    keep = np.concatenate([[True], np.diff(times) > 1e-9])
+    return times[keep]
+
+
+def smooth_payoff(x: np.ndarray, h: float, strike: float) -> tuple[np.ndarray, np.ndarray]:
+    """max(strike, e^x) 的債券與股權部分，各取每個節點所屬區間的平均，避免跳動點造成誤差。"""
+    low, high = x - h / 2, x + h / 2
+    edge = np.clip(math.log(strike), low, high)
+    return strike * (edge - low) / h, (np.exp(high) - np.exp(edge)) / h
+
+
 def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
     validate(bond, market)
-    n = STEPS * refine
-    dt = bond.maturity / n
-    r, vol = market.risk_free_rate, market.volatility
-    up = math.exp(vol * math.sqrt(dt))
-    p = (math.exp((r - market.dividend_yield) * dt) - 1 / up) / (up - 1 / up)
-    if not 0 < p < 1:
-        raise ValueError("步數不足，無法建立無套利的二元樹")
-    risk_free, risky = math.exp(-r * dt), math.exp(-(r + market.credit_spread) * dt)
+    r, vol, call = market.risk_free_rate, market.volatility, bond.call
+    drift = r - market.dividend_yield - vol * vol / 2
     cv0 = bond.conversion_ratio * market.stock_price
-    puts = {round(x.time / dt): x.price for x in bond.puts}
-    coupons = {round(t / dt) for t in bond.coupon_times} if bond.coupon else set()
-    # 到期時轉換就領不到最後一期票息
-    final_coupon = bond.coupon if n in coupons else 0.0
+    days = bond.maturity * TRADING_DAYS_PER_YEAR
+    step = 1 / TRADING_DAYS_PER_YEAR / math.ceil(MIN_STEPS / days) / refine
+    times = time_grid(bond, step)
+    n = len(times) - 1
+
+    # 節點是 ln(轉換價值)；有贖回門檻時對齊門檻，否則對齊目前股價
+    h = vol * math.sqrt(3 * step)
+    barrier = call.trigger_ratio * bond.face if call and call.trigger_ratio is not None else None
+    x0 = math.log(cv0)
+    anchor = math.log(barrier) if barrier else x0
+    reach = WIDTH * vol * math.sqrt(bond.maturity) + abs(drift) * bond.maturity + 3 * h
+    x = anchor + h * np.arange(math.floor((x0 - reach - anchor) / h), math.ceil((x0 + reach - anchor) / h) + 1)
+    cv = np.exp(x)
+    above = cv >= barrier * (1 - 1e-12) if barrier else np.ones(len(x), bool)
+
+    put_prices = {p.time: p.price for p in bond.puts}
+    coupon_dates = [t for t in bond.coupon_times] if bond.coupon else []
     conversion_end = bond.maturity if bond.conversion_end is None else bond.conversion_end
 
-    debt = equity = np.zeros(0)
-    layers = {}
-    for i in range(n, -1, -1):
-        t = i * dt
-        cv = cv0 * up ** (2.0 * np.arange(i + 1) - i)
+    def on(dates, t):
+        return next((d for d in dates if abs(d - t) < 1e-9), None)
+
+    def exercise(t, cv, above, debt, equity):
+        """依序處理贖回、賣回、轉換。"""
         convertible = bond.conversion_start - 1e-9 <= t <= conversion_end + 1e-9
-        if i == n:
-            debt, equity = np.full(i + 1, bond.redemption + final_coupon), np.zeros(i + 1)
-        else:
-            debt = risky * (p * debt[1:] + (1 - p) * debt[:-1])
-            equity = risk_free * (p * equity[1:] + (1 - p) * equity[:-1])
         interest = accrued(bond, t)
-        call = bond.call
-        if call and call.start <= t <= call.end:
+        if call and call.start - 1e-9 <= t <= call.end + 1e-9:
             limit = np.maximum(call.price + interest, cv if convertible else 0.0)
-            called = debt + equity > limit
-            if call.trigger_ratio is not None:
-                called &= cv >= call.trigger_ratio * bond.face
+            called = above & (debt + equity > limit)
             debt, equity = np.where(called, 0.0, debt), np.where(called, limit, equity)
-        if i in puts:
-            exercised = debt + equity < puts[i] + interest
-            debt = np.where(exercised, puts[i] + interest, debt)
-            equity = np.where(exercised, 0.0, equity)
+        put = on(put_prices, t)
+        if put is not None:
+            floor = put_prices[put] + interest
+            exercised = debt + equity < floor
+            debt, equity = np.where(exercised, floor, debt), np.where(exercised, 0.0, equity)
         if convertible:
             converted = debt + equity < cv
             debt, equity = np.where(converted, 0.0, debt), np.where(converted, cv, equity)
-        if i in coupons and i < n:
-            debt = debt + bond.coupon
-        if i <= 1:
-            layers[i] = (cv, debt + equity)
-    cv, value = layers[1]
-    delta = (value[1] - value[0]) / (cv[1] - cv[0])
-    return Valuation(float(debt[0] + equity[0]), float(debt[0]), float(equity[0]), float(delta))
+        return debt, equity
+
+    # 到期時轉換就領不到最後一期票息
+    final = bond.redemption + (bond.coupon if on(coupon_dates, bond.maturity) is not None else 0.0)
+    if conversion_end >= bond.maturity - 1e-9:
+        debt, equity = smooth_payoff(x, h, final)
+    else:
+        debt, equity = np.full(len(x), final), np.zeros(len(x))
+
+    for i in range(n - 1, -1, -1):
+        dt = times[i + 1] - times[i]
+        second, first = (vol * vol * dt + (drift * dt) ** 2) / h**2, drift * dt / h
+        up, down = (second + first) / 2, (second - first) / 2
+
+        def hold(v, edge_growth, discount, up=up, down=down):
+            out = np.empty_like(v)
+            out[1:-1] = up * v[2:] + (1 - up - down) * v[1:-1] + down * v[:-2]
+            out[0], out[-1] = v[0], v[-1] * edge_growth
+            return out * discount
+
+        risk_free = math.exp(-r * dt)
+        debt = hold(debt, 1.0, risk_free * math.exp(-market.credit_spread * dt))
+        equity = hold(equity, math.exp((r - market.dividend_yield) * dt), risk_free)
+        if i:
+            debt, equity = exercise(times[i], cv, above, debt, equity)
+            if on(coupon_dates, times[i]) is not None:
+                debt = debt + bond.coupon
+
+    # 評價日：先在節點間內插出目前股價的續抱價值，再檢查能否立即贖回、賣回、轉換
+    k = min(max(int((x0 - x[0]) / h + 1e-9) - 1, 0), len(x) - 4)
+    u = (x0 - x[k]) / h
+    weights, slopes = lagrange(u)
+    held = np.array([weights @ debt[k : k + 4]]), np.array([weights @ equity[k : k + 4]])
+    slope = float(slopes @ (debt + equity)[k : k + 4]) / h / cv0
+    triggered = np.array([barrier is None or cv0 >= barrier])
+    now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *held))
+    if now_debt == held[0][0] and now_equity == held[1][0]:
+        delta = slope
+    else:
+        delta = 1.0 if now_equity == cv0 else 0.0
+    return Valuation(now_debt + now_equity, now_debt, now_equity, delta)
+
+
+def lagrange(u: float) -> tuple[np.ndarray, np.ndarray]:
+    """節點 0、1、2、3 的三次內插權重與一階導數權重。"""
+    weights, slopes = np.empty(4), np.empty(4)
+    for j in range(4):
+        others = [m for m in range(4) if m != j]
+        scale = math.prod(j - m for m in others)
+        weights[j] = math.prod(u - m for m in others) / scale
+        slopes[j] = sum(math.prod(u - m for m in others if m != skip) for skip in others) / scale
+    return weights, slopes
