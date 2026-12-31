@@ -17,6 +17,7 @@ import import_saved as importer  # noqa: E402
 NOW = datetime(2026, 12, 31, 0, 17, tzinfo=timezone.utc)
 QUOTES = a.Dataset("quotes", "行情", 1, "https://example.test/q", daily=True, min_rows=1)
 REPORT = a.Dataset("report", "財報", 2, "https://example.test/r")
+CUSTODY = a.Dataset("custody", "集保", 3, "https://example.test/c", csv=True, month_key="資料年月")
 
 
 def body(day, *values, key="Date"):
@@ -144,6 +145,51 @@ def test_event_list_may_be_empty_or_have_no_date():
     assert a.check(events, b"[]", NOW) is None
     late = datetime(2026, 12, 31, 16, 30, tzinfo=timezone.utc)
     assert a.check(events, '[{"股票代號": "1"}]'.encode(), late).data_date == date(2027, 1, 1)
+
+
+def month(*rows):
+    lines = ["資料年月,可轉換公司債代號,本月底保管張數,集保股東戶數", *(",".join(row) for row in rows)]
+    return b"\xef\xbb\xbf" + "\r\n".join(lines).encode()
+
+
+NOVEMBER = month(("11511", "99589", "15000", "87"), ("11511", "99588", "150", "11"))
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("11511", date(2026, 11, 30)), ("11512", date(2026, 12, 31)), ("11702", date(2028, 2, 29)), ("202611", date(2026, 11, 30))])
+def test_month_is_dated_by_its_last_day(text, expected):
+    assert a.parse_month(text) == expected
+
+
+@pytest.mark.parametrize("text", ["", "11513", "1151130", "115/11"])
+def test_rejects_unknown_month_formats(text):
+    with pytest.raises(a.BadData):
+        a.parse_month(text)
+
+
+def test_each_month_is_saved_once_and_corrections_are_kept(connect, save):
+    assert save(CUSTODY, NOVEMBER) == "saved"
+    assert save(CUSTODY, NOVEMBER) == "unchanged", "來源延後更新時仍是上個月的內容"
+    assert save(CUSTODY, month(("11511", "99589", "15000", "88"))) == "saved"
+    assert save(CUSTODY, month(("11512", "99589", "15000", "88"))) == "saved", "數字相同也是新的月份"
+    assert rows(connect, "data_date, revision") == [
+        (date(2026, 11, 30), 1), (date(2026, 11, 30), 2), (date(2026, 12, 31), 1)]
+
+
+def test_monthly_source_may_be_late_but_not_stopped():
+    late = datetime(2027, 1, 15, tzinfo=timezone.utc)
+    assert a.check(CUSTODY, NOVEMBER, late).row_count == 2
+    with pytest.raises(a.BadData, match="2026-11-30"):
+        a.check(CUSTODY, NOVEMBER, datetime(2027, 2, 1, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("raw", [
+    month(("11511", "99589", "1", "1"), ("11512", "99588", "1", "1")),
+    NOVEMBER.replace("資料年月".encode(), "年月".encode()),
+])
+def test_unusable_month_is_rejected(raw):
+    with pytest.raises(a.BadData):
+        a.check(CUSTODY, raw, NOW)
 
 
 def test_blank_placeholder_row_counts_as_empty():
@@ -276,6 +322,22 @@ def test_old_report_does_not_replace_a_newer_one_but_missing_quotes_are_added(fo
     save(REPORT, body("1160104", "乙"))
     with connect() as conn:
         assert importer.run(conn, importer.read(folder)) == {"quotes": "saved", "report": "已有，略過"}
+
+
+def test_saved_month_is_added_even_after_the_next_month_arrived(tmp_path, connect, save, monkeypatch):
+    """資料庫比較晚才設定好時，先前保存的月份仍要補得進去。"""
+    monkeypatch.setattr(importer, "BY_NAME", {"custody": CUSTODY})
+    raw = a.csv_to_json(NOVEMBER)
+    found = a.check(CUSTODY, NOVEMBER, NOW)
+    (tmp_path / "custody_2026-11-30.csv.gz").write_bytes(gzip.compress(NOVEMBER))
+    (tmp_path / "manifest.jsonl").write_text(json.dumps({
+        "dataset": "custody", "data_date": "2026-11-30", "fetched_at": "2026-12-31T08:30:00Z",
+        "row_count": found.row_count, "content_sha256": found.content_sha256}), encoding="utf-8")
+    save(CUSTODY, month(("11512", "99589", "15000", "88")))
+    for expected in ("saved", "已有，略過"):
+        with connect() as conn:
+            assert importer.run(conn, importer.read(tmp_path)) == {"custody": expected}
+    assert rows(connect, "body::text")[-1] == (raw.decode(),)
 
 
 def test_changed_file_is_refused(folder):
