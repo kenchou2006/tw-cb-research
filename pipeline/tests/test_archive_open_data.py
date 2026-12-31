@@ -127,6 +127,23 @@ def test_writer_cannot_change_or_delete_history(connect, save):
             conn.execute(statement)
 
 
+def test_event_lists_are_dated_by_the_day_they_were_seen(connect, save):
+    """除權息預告的日期是未來的除息日，不是資料日期。NOW 是臺灣時間 12 月 31 日早上。"""
+    events = a.Dataset("events", "預告", 3, "https://example.test/e", dated=False)
+    first, second = body("1160107", "0.5"), body("1160108", "0.5")
+    assert save(events, first) == "saved"
+    assert save(events, first) == "unchanged"
+    assert save(events, second) == "saved", "只有事件日期改變也是新內容"
+    assert rows(connect, "data_date, revision") == [(date(2026, 12, 31), 1), (date(2026, 12, 31), 2)]
+
+
+def test_event_list_may_be_empty_or_have_no_date():
+    events = a.Dataset("events", "預告", 3, "https://example.test/e", dated=False)
+    assert a.check(events, b"[]", NOW) is None
+    late = datetime(2026, 12, 31, 16, 30, tzinfo=timezone.utc)
+    assert a.check(events, '[{"股票代號": "1"}]'.encode(), late).data_date == date(2027, 1, 1)
+
+
 def test_blank_placeholder_row_counts_as_empty():
     raw = json.dumps([{"Date": "1100616", "公司代號": ""}]).encode()
     assert a.check(REPORT, raw, NOW) is None
@@ -204,7 +221,7 @@ def test_fetch_retries_then_succeeds(error):
     assert len(waits) == 1
 
 
-def test_fetch_gives_up_after_three_attempts():
+def test_fetch_gives_up_after_five_attempts():
     calls = []
 
     def open_url(url):
@@ -212,7 +229,7 @@ def test_fetch_gives_up_after_three_attempts():
         raise OSError("down")
     with pytest.raises(OSError):
         a.fetch("u", open_url, lambda s: None)
-    assert len(calls) == 3
+    assert len(calls) == 5
 
 
 def test_dataset_names_and_urls_are_unique():

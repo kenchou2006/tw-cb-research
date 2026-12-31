@@ -81,9 +81,9 @@ DATASETS = [
     Dataset("news_tpex", "上櫃公司每日重大訊息", 18418, f"{TPEX}/mopsfin_t187ap04_O", dated=False),
     Dataset("punish_twse", "集中市場處置有價證券", 29082, f"{TWSE}/announcement/punish", dated=False),
     Dataset("punish_tpex", "上櫃處置有價證券資訊", 11396, f"{TPEX}/tpex_disposal_information", dated=False),
-    Dataset("notice_twse", "集中市場注意股票", 0, f"{TWSE}/announcement/notice", dated=False),
-    Dataset("notice_tpex", "上櫃注意股票", 43470, f"{TPEX}/tpex_trading_warning_information", dated=False),
-    Dataset("halt_twse", "上市停止與恢復交易", 0, f"{TWSE}/exchangeReport/TWTAWU", dated=False),
+    Dataset("notice_twse", "集中市場公布注意累計次數異常", 33999, f"{TWSE}/announcement/notetrans", dated=False),
+    Dataset("notice_tpex", "上櫃公布注意股票資訊", 11395, f"{TPEX}/tpex_trading_warning_information", dated=False),
+    Dataset("halt_twse", "上市暫停交易證券", 11677, f"{TWSE}/exchangeReport/TWTAWU", dated=False),
     Dataset("index_twse", "發行量加權股價報酬指數", 11871, f"{TWSE}/indicesReport/MFI94U", dated=False),
     Dataset("index_tpex", "櫃買指數與報酬指數", 20219, f"{TPEX}/tpex_reward_index", dated=False),
     Dataset("margin_twse", "上市融資融券餘額", 11680, f"{TWSE}/exchangeReport/MI_MARGN", dated=False),
@@ -167,7 +167,8 @@ def _open_url(url):
 
 
 def fetch(url, open_url=_open_url, sleep=time.sleep):
-    for wait in (10, 30, None):
+    # 櫃買中心偶爾會連續幾分鐘回應 525；漏掉的交易日補不回來，所以多等幾次
+    for wait in (10, 30, 60, 120, None):
         try:
             return open_url(url)
         except (OSError, http.client.HTTPException):
