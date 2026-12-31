@@ -5,8 +5,9 @@
   DATABASE_URL=... python pipeline/import_saved.py 資料夾      檢查後匯入
 
 資料夾裡要有 manifest.jsonl（每行一個 dataset、data_date、fetched_at、row_count、content_sha256、url），
-以及「dataset_data_date.json.gz」的來源原文。列數、日期或雜湊不符時，全部不匯入。
-資料庫已經有同一天或更新的版本時略過，重複執行也不會多存。
+以及「dataset_data_date.json.gz」的來源原文（來源是 CSV 時是 .csv.gz）。列數、日期或雜湊不符時，全部不匯入。
+資料庫已經有同一天或更新的版本時略過，重複執行也不會多存。補的日期比資料庫裡的舊時，匯入後要用
+load_open_data.py --all 與 load_events.py --all 依日期重新整理。
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def read(folder: Path) -> list[tuple]:
         dataset, fetched_at = BY_NAME.get(name), datetime.fromisoformat(entry["fetched_at"])
         if dataset is None:
             raise BadData(f"不認得的資料：{name}")
-        snapshot = check(dataset, gzip.decompress((folder / f"{name}_{day}.json.gz").read_bytes()), fetched_at)
+        snapshot = check(dataset, gzip.decompress((folder / f"{name}_{day}.{'csv' if dataset.csv else 'json'}.gz").read_bytes()), fetched_at)
         found = snapshot and (snapshot.data_date, snapshot.row_count, snapshot.content_sha256)
         if found != (day, entry["row_count"], entry["content_sha256"]):
             raise BadData(f"{name} {day} 的內容與 manifest.jsonl 不符")
@@ -48,10 +49,11 @@ def run(conn, items) -> dict[str, str]:
     results = {}
     with conn.transaction():
         for dataset, snapshot, fetched_at in items:
-            # 行情每天各自獨立；其他資料是目前狀態，舊的不能蓋過新的
+            # 財報與發行資料是目前狀態，舊的不能蓋過新的；行情與事件（除權息、重大訊息等）每天各自獨立，中間缺的要補
+            independent = dataset.daily or not dataset.dated
             newer = conn.execute(
                 "select exists (select from archive.open_data_snapshot where dataset = %s and (data_date = %s or (not %s and data_date > %s)))",
-                (dataset.name, snapshot.data_date, dataset.daily, snapshot.data_date),
+                (dataset.name, snapshot.data_date, independent, snapshot.data_date),
             ).fetchone()[0]
             results[dataset.name] = "已有，略過" if newer else save(conn, dataset, snapshot, fetched_at)
     return results

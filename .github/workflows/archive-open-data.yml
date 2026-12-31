@@ -108,7 +108,17 @@ jobs:
       - name: 保存到 Neon
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_DATABASE_URL }}
+          FALLBACK_DIR: ${{ runner.temp }}/open-data
         run: python pipeline/archive_open_data.py
+      - name: 沒有存進資料庫的原文，存成附件
+        # 公開存放庫的附件，登入 GitHub 的人都能下載；內容只有政府開放資料。保留 90 天，之後用 import_saved.py 匯入
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: open-data-${{ github.run_id }}
+          path: ${{ runner.temp }}/open-data
+          if-no-files-found: ignore
+          retention-days: 90
       - name: 確認排程不會被停用
         # 公開存放庫連續 60 天沒有提交時，GitHub 會停用排程。提早以失敗通知，提交任何更新後就會恢復正常
         if: ${{ !cancelled() }}

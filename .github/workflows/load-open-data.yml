@@ -35,9 +35,12 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
           ARCHIVE: ${{ github.event.workflow_run.conclusion }}
+          HAS_ARCHIVE: ${{ secrets.OPEN_DATA_DATABASE_URL != '' }}
         run: |
           if [ -n "$DATABASE_URL" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_ARCHIVE" != true ]; then
+            echo "::notice::還沒有設定資料庫，原文存在每日存檔的附件裡，這次沒有東西要整理"
           elif [ "$ARCHIVE" = failure ]; then
             echo "::notice::還沒有設定 OPEN_DATA_LOADER_URL；存檔已經回報失敗，這裡不重複通知"
           else

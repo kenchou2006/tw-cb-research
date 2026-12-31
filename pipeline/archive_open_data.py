@@ -3,12 +3,14 @@
 用法：
   DATABASE_URL=... python pipeline/archive_open_data.py
   python pipeline/archive_open_data.py --dry-run    只檢查來源，不寫入
+  FALLBACK_DIR=資料夾 python pipeline/archive_open_data.py    沒有資料庫或寫入失敗時，把原文存進資料夾，之後用 import_saved.py 匯入
 
 原文存進 archive.open_data_snapshot（db/migrations/0002_open_data_archive.sql）。
 任何一個來源失敗時，其他來源照常保存，最後以結束代碼 1 回報。
 """
 
 import csv
+import gzip
 import hashlib
 import http.client
 import io
@@ -19,6 +21,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import psycopg
 
@@ -206,25 +209,46 @@ def fetch(url, open_url=_open_url, sleep=time.sleep, *, patient=True):
             sleep(wait)
 
 
-def _process(dataset, connect, fetch_url, now):
-    snapshot = check(dataset, fetch_url(dataset.url), now)
+def save_file(folder, dataset, snapshot, raw, now):
+    """存成 import_saved.py 讀得懂的格式：來源原文與一行 manifest。"""
+    folder.mkdir(parents=True, exist_ok=True)
+    kind = "csv" if dataset.csv else "json"
+    (folder / f"{dataset.name}_{snapshot.data_date}.{kind}.gz").write_bytes(gzip.compress(raw, mtime=0))
+    entry = {"dataset": dataset.name, "data_date": str(snapshot.data_date), "fetched_at": now.isoformat(),
+             "row_count": snapshot.row_count, "content_sha256": snapshot.content_sha256, "url": dataset.url}
+    with open(folder / "manifest.jsonl", "a", encoding="utf-8") as file:
+        file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def _process(dataset, connect, fetch_url, now, fallback=None):
+    raw = fetch_url(dataset.url)
+    snapshot = check(dataset, raw, now)
     if snapshot is None:
         return "empty"
     if connect is None:
+        if fallback:
+            save_file(fallback, dataset, snapshot, raw, now)
+            return "saved to file"
         return f"ok ({snapshot.row_count} rows)"
     # 每個來源各自連線並提交，來源回應慢時不佔用連線，中途失敗也不影響已存的資料
-    with connect() as conn:
-        return save(conn, dataset, snapshot, now)
+    try:
+        with connect() as conn:
+            return save(conn, dataset, snapshot, now)
+    except psycopg.Error:
+        # 行情錯過就補不回來，資料庫有問題時先留下原文
+        if fallback:
+            save_file(fallback, dataset, snapshot, raw, now)
+        raise
 
 
-def run(datasets, connect, fetch_url, now):
+def run(datasets, connect, fetch_url, now, fallback=None):
     """connect 為 None 時只檢查來源，不寫入。連不上的來源，等其他來源都跑完後再試一次。"""
     results = {}
 
     def attempt(dataset):
         unreachable = False
         try:
-            result = _process(dataset, connect, fetch_url, now)
+            result = _process(dataset, connect, fetch_url, now, fallback)
         except BadData as error:
             result = f"failed：{error}"
         except psycopg.Error as error:
@@ -297,7 +321,11 @@ def report_missing(connect, today):
 
 
 def main():
+    fallback = Path(os.environ["FALLBACK_DIR"]) if os.environ.get("FALLBACK_DIR") else None
     if sys.argv[1:] == ["--dry-run"]:
+        connect = fallback = None
+    elif not sys.argv[1:] and fallback and not os.environ.get("DATABASE_URL"):
+        print("::warning::還沒有設定 OPEN_DATA_DATABASE_URL，這次先把原文存成檔案", flush=True)
         connect = None
     elif not sys.argv[1:] and os.environ.get("DATABASE_URL"):
         def connect():
@@ -310,7 +338,7 @@ def main():
     def polite_fetch(url):
         time.sleep(2)  # 不要連續密集請求
         return fetch(url, patient=time.monotonic() - started < PATIENCE_SECONDS)
-    results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
+    results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc), fallback)
     complete = True
     if connect:
         report_size(connect)
