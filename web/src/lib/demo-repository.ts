@@ -41,6 +41,12 @@ interface Spec {
   bias: number;
   reset?: { effectiveDate: string; price: number; reason: ConversionPriceChange['reason'] };
   suspension?: { startDate: string; endDate: string };
+  /** 同一家公司先前發行的債券編號，股價沿用那一檔 */
+  sameCompanyAs?: string;
+  /** 示範財報的流動比中心值，省略時由信用利差推得 */
+  currentRatio?: number;
+  /** 已公告、尚未完成的贖回 */
+  call?: { announced: string; redemption: string; lastTradingDate: string; lastConversionDate: string };
   /** 提前贖回後的下櫃日 */
   calledOn?: string;
 }
@@ -50,14 +56,15 @@ const SPECS: Spec[] = [
   { id: '01', company: '甲電子', issueDate: '2025-01-15', putYear: 2, issueAmount: 1.5e9, remaining: 0.82, guarantor: null, stockPrice: 62, conversionPrice: 58, volatility: 0.38, creditSpread: 0.021, liquidity: 0.95, bias: -0.02, reset: { effectiveDate: '2026-08-05', price: 55.4, reason: 'dividend' } },
   { id: '02', company: '乙材料', issueDate: '2024-01-22', putYear: 2, issueAmount: 8e8, remaining: 0.35, guarantor: '示範銀行', stockPrice: 41, conversionPrice: 36, volatility: 0.31, creditSpread: 0.012, liquidity: 0.7, bias: 0.01 },
   { id: '03', company: '丙生技', issueDate: '2026-10-19', putYear: 2, issueAmount: 6e8, remaining: 1, guarantor: null, stockPrice: 118, conversionPrice: 126, volatility: 0.46, creditSpread: 0.034, liquidity: 0.9, bias: 0.035 },
-  { id: '04', company: '丁航運', issueDate: '2025-06-11', putYear: 2, issueAmount: 2e9, remaining: 0.97, guarantor: null, stockPrice: 27, conversionPrice: 33.5, volatility: 0.35, creditSpread: 0.028, liquidity: 0.55, bias: -0.045, reset: { effectiveDate: '2027-01-12', price: 31.8, reason: 'capital_change' }, suspension: { startDate: '2027-01-08', endDate: '2027-01-14' } },
-  { id: '05', company: '戊光電', issueDate: '2025-03-03', putYear: 2, issueAmount: 1e9, remaining: 0.64, guarantor: null, stockPrice: 88, conversionPrice: 61, volatility: 0.42, creditSpread: 0.025, liquidity: 0.98, bias: -0.008 },
+  { id: '04', company: '丁航運', issueDate: '2025-06-11', putYear: 2, issueAmount: 2e9, remaining: 0.97, guarantor: null, stockPrice: 27, conversionPrice: 33.5, volatility: 0.35, creditSpread: 0.028, liquidity: 0.55, bias: -0.045, reset: { effectiveDate: '2027-01-12', price: 31.8, reason: 'capital_change' }, suspension: { startDate: '2027-01-08', endDate: '2027-01-14' }, currentRatio: 0.9 },
+  { id: '05', company: '戊光電', issueDate: '2025-03-03', putYear: 2, issueAmount: 1e9, remaining: 0.64, guarantor: null, stockPrice: 88, conversionPrice: 61, volatility: 0.42, creditSpread: 0.025, liquidity: 0.98, bias: -0.008, call: { announced: '2026-12-29', redemption: '2027-01-29', lastTradingDate: '2027-01-20', lastConversionDate: '2027-01-28' } },
   { id: '06', company: '己營建', issueDate: '2024-09-09', putYear: null, issueAmount: 5e8, remaining: 0.99, guarantor: '示範銀行', stockPrice: 19, conversionPrice: 27.2, volatility: 0.22, creditSpread: 0.015, liquidity: 0.2, bias: -0.03 },
   { id: '07', company: '庚機械', issueDate: '2026-11-25', putYear: 2, issueAmount: 7e8, remaining: 1, guarantor: null, stockPrice: 74, conversionPrice: 79, volatility: 0.33, creditSpread: 0.023, liquidity: 0.92, bias: 0.05 },
   { id: '08', company: '辛食品', issueDate: '2025-08-18', putYear: 2, issueAmount: 4e8, remaining: 0.9, guarantor: null, stockPrice: 53, conversionPrice: 55, volatility: 0.2, creditSpread: 0.018, liquidity: 0.4, bias: -0.015, suspension: { startDate: '2027-01-20', endDate: '2027-02-02' } },
   { id: '09', company: '壬網通', issueDate: '2025-11-05', putYear: 2, issueAmount: 1.2e9, remaining: 0.93, guarantor: null, stockPrice: 146, conversionPrice: 138, volatility: 0.44, creditSpread: 0.022, liquidity: 0.97, bias: 0.012 },
   { id: '10', company: '癸紡織', issueDate: '2024-04-02', putYear: 2, issueAmount: 3e8, remaining: 0.58, guarantor: '示範證券', stockPrice: 22, conversionPrice: 24.6, volatility: 0.24, creditSpread: 0.016, liquidity: 0.3, bias: -0.025 },
   { id: '11', company: '子鋼鐵', issueDate: '2023-10-16', putYear: 2, issueAmount: 9e8, remaining: 0, guarantor: null, stockPrice: 48, conversionPrice: 30, volatility: 0.3, creditSpread: 0.02, liquidity: 0.85, bias: -0.005, calledOn: '2026-07-15' },
+  { id: '12', company: '甲電子', sameCompanyAs: '01', issueDate: '2025-07-10', putYear: 2, issueAmount: 6e8, remaining: 0.95, guarantor: null, stockPrice: 62, conversionPrice: 71, volatility: 0.38, creditSpread: 0.021, liquidity: 0.6, bias: -0.035 },
 ];
 
 function random(seed: number): () => number {
@@ -104,12 +111,17 @@ const QUARTERS = [
 function demoFinancials(spec: Spec, index: number): FinancialReport[] {
   const next = random(5000 + index);
   const vary = (center: number, spread: number) => round(center + (next() - 0.5) * spread, 4);
+  const currentLiabilities = spec.issueAmount * 1.5;
   return QUARTERS.map((quarter) => {
     const operatingMargin = vary(0.2 - 4 * spec.creditSpread, 0.03);
+    const debtRatio = vary(0.25 + 10 * spec.creditSpread, 0.04);
+    const currentRatio = vary(spec.currentRatio ?? 2.4 - 30 * spec.creditSpread, 0.2);
     return {
       ...quarter,
-      debtRatio: vary(0.25 + 10 * spec.creditSpread, 0.04),
-      currentRatio: vary(2.4 - 30 * spec.creditSpread, 0.2),
+      debtRatio,
+      currentRatio,
+      currentAssets: Math.round(currentLiabilities * currentRatio),
+      currentLiabilities,
       operatingMargin,
       netMargin: round(operatingMargin * 0.8, 4),
     };
@@ -130,15 +142,19 @@ interface DemoBond {
 
 function build(spec: Spec, index: number): DemoBond {
   const next = random(1000 + index);
-  const normal = () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
+  const normalFrom = (uniform: () => number) => () =>
+    Math.sqrt(-2 * Math.log(1 - uniform())) * Math.cos(2 * Math.PI * uniform());
+  const normal = normalFrom(next);
+  const stockId = spec.sameCompanyAs ?? spec.id;
+  const stockNormal = spec.sameCompanyAs ? normalFrom(random(1000 + SPECS.findIndex(({ id }) => id === stockId))) : normal;
 
   const maturityDate = addMonths(spec.issueDate, 36);
   const putDate = spec.putYear === null ? null : addMonths(spec.issueDate, 12 * spec.putYear);
   const hasFuturePut = putDate !== null && putDate >= DATA_DATE;
   const bond: Bond = {
     code: `DEMO${spec.id}`,
-    name: `示範${spec.company}一`,
-    stockId: `D${spec.id}`,
+    name: `示範${spec.company}${spec.sameCompanyAs ? '二' : '一'}`,
+    stockId: `D${stockId}`,
     stockName: `示範${spec.company}`,
     issueDate: spec.issueDate,
     maturityDate,
@@ -165,7 +181,7 @@ function build(spec: Spec, index: number): DemoBond {
   const dates = weekdaysUntil(DATA_DATE, HISTORY_DAYS);
   const stock: number[] = [spec.stockPrice];
   while (stock.length < dates.length) {
-    stock.unshift(stock[0]! / Math.exp((spec.volatility / Math.sqrt(252)) * normal()));
+    stock.unshift(stock[0]! / Math.exp((spec.volatility / Math.sqrt(252)) * stockNormal()));
   }
 
   const yearsToHorizon = (date: string) => Math.max(yearsBetween(date, putDate !== null && putDate > date ? putDate : maturityDate), 0.02);
@@ -207,13 +223,14 @@ function build(spec: Spec, index: number): DemoBond {
   const latest = history.at(-1)!;
   const currentConversionPrice = conversionPrices.findLast((change) => change.effectiveDate <= latest.date)!.price;
   const callWindow = { startDate: addMonths(spec.issueDate, 3), endDate: addDays(maturityDate, -40) };
-  const event = (type: BondEvent['type'], startDate: string, endDate: string | null, note: string | null): BondEvent => ({
+  const event = (type: BondEvent['type'], startDate: string, endDate: string | null, note: string | null, call: BondEvent['call'] = null): BondEvent => ({
     code: bond.code,
     bondName: bond.name,
     type,
     startDate,
     endDate,
     note,
+    call,
   });
 
   return {
@@ -255,8 +272,17 @@ function build(spec: Spec, index: number): DemoBond {
     events: [
       event('listing', spec.issueDate, null, null),
       ...(spec.calledOn
-        ? [event('call', addDays(spec.calledOn, -30), spec.calledOn, '贖回價 100 元'), event('delisting', spec.calledOn, null, '提前贖回')]
+        ? [event('call', addDays(spec.calledOn, -30), spec.calledOn, '贖回價 100 元', { lastTradingDate: null, lastConversionDate: null, redemptionPrice: 100 }), event('delisting', spec.calledOn, null, '提前贖回')]
         : [event('maturity', maturityDate, null, '到期贖回價 100 元')]),
+      ...(spec.call
+        ? [
+            event('call', spec.call.announced, spec.call.redemption, `贖回價 100 元，最後轉換日 ${spec.call.lastConversionDate}`, {
+              lastTradingDate: spec.call.lastTradingDate,
+              lastConversionDate: spec.call.lastConversionDate,
+              redemptionPrice: 100,
+            }),
+          ]
+        : []),
       ...(putDate ? [event('put', putDate, null, '賣回價 101 元')] : []),
       ...(spec.reset
         ? [event('conversion_price_change', spec.reset.effectiveDate, null, `${spec.conversionPrice} 元調整為 ${spec.reset.price} 元`)]

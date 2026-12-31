@@ -1,9 +1,13 @@
 ---
 import ContributionChart from '../../../components/ContributionChart.astro';
+import Credibility from '../../../components/Credibility.astro';
 import DemoTag from '../../../components/DemoTag.astro';
 import EventTable from '../../../components/EventTable.astro';
+import InactionCost from '../../../components/InactionCost.astro';
 import LineChart from '../../../components/LineChart.astro';
+import PutPressure from '../../../components/PutPressure.astro';
 import Layout from '../../../layouts/Layout.astro';
+import { credibility, inactionCost, putPressure } from '../../../lib/checks';
 import { daysBetween, yearsBetween } from '../../../lib/dates';
 import { EMPTY, formatBondPrice, formatHundredMillion, formatNumber, formatPercent, MODEL_LABELS, REASON_LABELS } from '../../../lib/format';
 import { putReturn } from '../../../lib/list-query';
@@ -26,7 +30,7 @@ const summary = await repository.getBond(code);
 if (!summary) return Astro.rewrite('/404');
 
 const { bond, latest, lastTrade, priceChange } = summary;
-const [meta, history, conversionPrices, callTerms, explanation, financials, all, upcoming] = await Promise.all([
+const [meta, history, conversionPrices, callTerms, explanation, financials, all, scenarios, upcoming] = await Promise.all([
   repository.getMeta(),
   repository.getHistory(code),
   repository.getConversionPrices(code),
@@ -34,9 +38,11 @@ const [meta, history, conversionPrices, callTerms, explanation, financials, all,
   repository.getExplanation(code),
   repository.getFinancials(bond.stockId),
   repository.listBonds(),
+  repository.getScenarios(code),
   repository.getMeta().then(({ dataDate }) => repository.listEvents({ code, from: dataDate })),
 ]);
 const nextEvents = upcoming.slice(0, 3);
+const inaction = inactionCost(summary, history, callTerms, upcoming, meta.dataDate);
 const narrative = describeBond(summary, explanation);
 const changes = [20, 60].map((days) => ({ days, change: deviationChange(history, days) }));
 
@@ -172,6 +178,8 @@ const facts: [string, string][] = [
     </div>
   </dl>}
 
+  {hasTheory && !bond.delistedDate && <Credibility result={credibility(history, scenarios)} />}
+
   <section class="section">
     <h2>白話說明<DemoTag /></h2>
     <div class="panel">
@@ -192,6 +200,8 @@ const facts: [string, string][] = [
       )
     }
   </section>
+
+  {inaction && <InactionCost result={inaction} priceDate={latest.date} today={meta.dataDate} hasCallTerms={callTerms.length > 0} />}
 
   {(hasQuotes || hasTheory) && <section class="section">
     <h2>市價與理論價<DemoTag /></h2>
@@ -388,6 +398,8 @@ const facts: [string, string][] = [
       )
     }
   </section>
+
+  {!bond.delistedDate && <PutPressure result={putPressure(summary, all, financials, meta.dataDate)!} redemptionDate={inaction?.notice?.redemptionDate ?? null} code={bond.code} nextPutDate={bond.nextPutDate} />}
 
   <section class="section">
     <h2>贖回條件</h2>

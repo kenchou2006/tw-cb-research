@@ -15,6 +15,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | `0002_open_data_archive.sql` | `archive`：開放資料原文，與每日存檔用的帳號 |
 | `0003_open_data_in_core.sql` | 讓缺少的欄位可以留空，新增整理資料與網站用的帳號 |
 | `0004_valuation_inputs.sql` | 信用利差、無法評價的原因，與評價程式用的帳號 |
+| `0005_investor_checks.sql` | 贖回公告的期限與贖回價，網站可讀流動資產與流動負債 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 
@@ -54,7 +55,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | | `put_schedule` | 一個賣回日 |
 | | `call_term` | 一項贖回條款 |
 | | `bond_balance` | 某日的餘額 |
-| | `bond_event` | 一個事件 |
+| | `bond_event` | 一個事件；贖回公告另有最後交易日、最後轉換日與贖回價 |
 | 每日 | `bond_daily_price` | 一檔可轉債的一個交易日 |
 | | `stock_daily_price` | 一檔股票的一個交易日 |
 | 每季 | `company_financial` | 一家公司一季的財報 |
