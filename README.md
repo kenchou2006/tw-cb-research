@@ -13,7 +13,7 @@
 | `pipeline/cb_pricing/` | 理論價、波動度、定價偏誤與情境計算（Python），說明見 [pipeline/cb_pricing/README.md](pipeline/cb_pricing/README.md) |
 | `.github/workflows/` | 自動檢查 |
 
-抓資料的 Python 程式之後也會放在 `pipeline/`。
+抓資料與計算的 Python 程式放在 `pipeline/`，每日保存開放資料的說明見 [pipeline/README.md](pipeline/README.md)。
 
 ## 在本機執行
 
@@ -62,7 +62,7 @@ npm run dev
 
 尚未完成：
 
-- 匯入政府開放資料（股票行情、可轉債發行資料、財報），並每日保存快照。
+- 把每日保存的政府開放資料（股票行情、可轉債發行資料、財報）轉進網站資料表。
 - 可轉債每日行情與歷史轉換價，需先取得授權。
 - 把評價程式接上資料庫，用真實資料計算理論價、偏誤與情境結果。
 - 偏誤模型、收斂檢定與分組回測的實際計算。

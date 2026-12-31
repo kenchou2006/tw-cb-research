@@ -1,0 +1,202 @@
+"""保存只提供最新一期的政府開放資料，累積成歷史。
+
+用法：
+  DATABASE_URL=... python pipeline/archive_open_data.py
+  python pipeline/archive_open_data.py --dry-run    只檢查來源，不寫入
+
+原文存進 archive.open_data_snapshot（db/migrations/0002_open_data_archive.sql）。
+任何一個來源失敗時，其他來源照常保存，最後以結束代碼 1 回報。
+"""
+
+import hashlib
+import http.client
+import json
+import os
+import sys
+import time
+import urllib.request
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+
+import psycopg
+
+TWSE = "https://openapi.twse.com.tw/v1"
+TPEX = "https://www.tpex.org.tw/openapi/v1"
+DATE_KEYS = ("Date", "出表日期")
+# 最長的連假（農曆春節）約 11 天，超過這個天數沒有新行情就視為來源停止更新
+MAX_QUOTE_AGE = timedelta(days=14)
+
+
+class BadData(Exception):
+    """來源有回應，但內容不能用。"""
+
+
+@dataclass(frozen=True)
+class Dataset:
+    name: str
+    title: str
+    gov_id: int  # data.gov.tw 的資料集編號
+    url: str
+    daily: bool = False  # True：每個交易日一份；False：內容有變才存
+    min_rows: int = 0
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    data_date: date
+    row_count: int
+    content_sha256: str
+    text: str
+
+
+def _reports():
+    industries = {"ci": "一般業", "basi": "金融業", "bd": "證券期貨業", "fh": "金控業", "ins": "保險業", "mim": "異業"}
+    groups = [
+        ("income_twse", "上市公司綜合損益表", f"{TWSE}/opendata/t187ap06_L_", (91998, 91995, 91996, 91999, 92000, 92001)),
+        ("balance_twse", "上市公司資產負債表", f"{TWSE}/opendata/t187ap07_L_", (94831, 94829, 94830, 94832, 94833, 94834)),
+        ("income_tpex", "上櫃公司綜合損益表", f"{TPEX}/mopsfin_t187ap06_O_", (94853, 94850, 94852, 94854, 94855, 94856)),
+        ("balance_tpex", "上櫃公司資產負債表", f"{TPEX}/mopsfin_t187ap07_O_", (91967, 91965, 91966, 91968, 91969, 91970)),
+    ]
+    for name, title, url, ids in groups:
+        for (code, industry), gov_id in zip(industries.items(), ids, strict=True):
+            yield Dataset(f"{name}_{code}", f"{title}（{industry}）", gov_id, url + code,
+                          min_rows=500 if code == "ci" else 0)
+
+
+DATASETS = [
+    Dataset("quotes_twse", "上市個股日成交資訊", 11549, f"{TWSE}/exchangeReport/STOCK_DAY_ALL", daily=True, min_rows=1000),
+    Dataset("quotes_tpex", "上櫃股票收盤行情", 11371, f"{TPEX}/tpex_mainboard_quotes", daily=True, min_rows=700),
+    Dataset("cb_issuance", "轉（交）換債發行資料", 11406, f"{TPEX}/bond_ISSBD5_data", min_rows=200),
+    *_reports(),
+]
+
+
+def parse_date(text):
+    """民國 1151230 或西元 20261230。"""
+    try:
+        if not text.isdigit() or len(text) not in (7, 8):
+            raise ValueError
+        year = int(text[:-4]) + (1911 if len(text) == 7 else 0)
+        return date(year, int(text[-4:-2]), int(text[-2:]))
+    except ValueError:
+        raise BadData(f"看不懂的日期：{text!r}") from None
+
+
+def _read_rows(raw):
+    """回傳（原文, 資料日期, 去掉日期欄後仍有內容的列）。"""
+    try:
+        text = raw.decode("utf-8-sig")
+        rows = json.loads(text)
+    except ValueError:
+        raise BadData(f"回應不是 JSON：{raw[:80]!r}") from None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise BadData("回應不是資料列清單")
+    if not rows:
+        return text, None, []
+    date_key = next((k for k in DATE_KEYS if k in rows[0]), None)
+    if date_key is None:
+        raise BadData(f"找不到日期欄位：{list(rows[0])[:5]}")
+    day = max(parse_date(str(r.get(date_key, ""))) for r in rows)
+    values = [{k: v for k, v in r.items() if k != date_key} for r in rows]
+    return text, day, [r for r in values if any(str(v).strip() for v in r.values())]
+
+
+def _content_hash(rows):
+    """不受列順序與出表日期影響，用來判斷內容有沒有變。"""
+    lines = sorted(json.dumps(r, ensure_ascii=False, sort_keys=True) for r in rows)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def check(dataset, raw, now):
+    """確認內容可用並回傳 Snapshot；來源沒有資料時回傳 None，不能用時丟出 BadData。"""
+    text, day, rows = _read_rows(raw)
+    if len(rows) < dataset.min_rows:
+        raise BadData(f"只有 {len(rows)} 列，預期至少 {dataset.min_rows} 列")
+    if not rows:
+        return None
+    if dataset.daily and now.date() - day > MAX_QUOTE_AGE:
+        raise BadData(f"最新資料停在 {day}")
+    return Snapshot(day, len(rows), _content_hash(rows), text)
+
+
+def save(conn, dataset, snapshot, now):
+    """與上一份相同時回傳 unchanged，否則新增一列並回傳 saved。"""
+    previous = conn.execute(
+        """select content_sha256 from archive.open_data_snapshot
+           where dataset = %s and (data_date = %s or not %s)
+           order by snapshot_id desc limit 1""",
+        (dataset.name, snapshot.data_date, dataset.daily)).fetchone()
+    if previous and previous[0] == snapshot.content_sha256:
+        return "unchanged"
+    conn.execute(
+        """insert into archive.open_data_snapshot
+             (dataset, data_date, revision, fetched_at, row_count, content_sha256, url, body)
+           select %(dataset)s, %(day)s, coalesce(max(revision), 0) + 1, %(now)s, %(rows)s, %(hash)s, %(url)s, %(body)s
+           from archive.open_data_snapshot where dataset = %(dataset)s and data_date = %(day)s""",
+        {"dataset": dataset.name, "day": snapshot.data_date, "now": now, "rows": snapshot.row_count,
+         "hash": snapshot.content_sha256, "url": dataset.url, "body": snapshot.text})
+    return "saved"
+
+
+def _open_url(url):
+    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "open-data-archive"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def fetch(url, open_url=_open_url, sleep=time.sleep):
+    for wait in (10, 30, None):
+        try:
+            return open_url(url)
+        except (OSError, http.client.HTTPException):
+            if wait is None:
+                raise
+            sleep(wait)
+
+
+def _process(dataset, connect, fetch_url, now):
+    snapshot = check(dataset, fetch_url(dataset.url), now)
+    if snapshot is None:
+        return "empty"
+    if connect is None:
+        return f"ok ({snapshot.row_count} rows)"
+    # 每個來源各自連線並提交，來源回應慢時不佔用連線，中途失敗也不影響已存的資料
+    with connect() as conn:
+        return save(conn, dataset, snapshot, now)
+
+
+def run(datasets, connect, fetch_url, now):
+    """connect 為 None 時只檢查來源，不寫入。"""
+    results = {}
+    for dataset in datasets:
+        try:
+            result = _process(dataset, connect, fetch_url, now)
+        except (OSError, http.client.HTTPException, BadData) as error:
+            result = f"failed：{error}"
+        except psycopg.Error as error:
+            # 訊息可能含主機與帳號，而 Actions 的紀錄是公開的
+            result = f"failed：資料庫錯誤 {type(error).__name__}"
+        results[dataset.name] = result
+        print(f"{dataset.name}: {result}", flush=True)
+    return results
+
+
+def main():
+    if sys.argv[1:] == ["--dry-run"]:
+        connect = None
+    elif not sys.argv[1:] and os.environ.get("DATABASE_URL"):
+        def connect():
+            return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=30)
+    else:
+        sys.exit("缺少 DATABASE_URL。在 GitHub Actions 請設定 secret OPEN_DATA_DATABASE_URL（見 pipeline/README.md）；只檢查來源請加 --dry-run")
+
+    def polite_fetch(url):
+        time.sleep(2)  # 不要連續密集請求
+        return fetch(url)
+    results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
+    if any(r.startswith("failed") for r in results.values()):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
