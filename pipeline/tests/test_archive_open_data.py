@@ -201,3 +201,11 @@ def test_fetch_gives_up_after_three_attempts():
 
 def test_dataset_names_and_urls_are_unique():
     assert len({d.name for d in a.DATASETS}) == len({d.url for d in a.DATASETS}) == len(a.DATASETS)
+
+
+def test_missing_database_url_stops_before_fetching(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(sys, "argv", ["archive_open_data.py"])
+    monkeypatch.setattr(a, "fetch", lambda url: pytest.fail("不應該抓取"))
+    with pytest.raises(SystemExit, match="OPEN_DATA_DATABASE_URL"):
+        a.main()

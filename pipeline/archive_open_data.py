@@ -188,7 +188,7 @@ def main():
         def connect():
             return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=30)
     else:
-        sys.exit("請設定 DATABASE_URL，或加上 --dry-run 只檢查來源")
+        sys.exit("缺少 DATABASE_URL。在 GitHub Actions 請設定 secret OPEN_DATA_DATABASE_URL（見 pipeline/README.md）；只檢查來源請加 --dry-run")
 
     def polite_fetch(url):
         time.sleep(2)  # 不要連續密集請求
