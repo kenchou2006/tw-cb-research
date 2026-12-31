@@ -17,6 +17,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | `0004_valuation_inputs.sql` | 信用利差、無法評價的原因，與評價程式用的帳號 |
 | `0005_investor_checks.sql` | 贖回公告的期限與贖回價，網站可讀流動資產與流動負債 |
 | `0006_valuation_sources.sql` | 除權息、處置期間與可轉債相關重大訊息，並標示已達贖回條件的理論價 |
+| `0007_study_results.sql` | 收斂係數的信賴區間與分組、其他迴歸結果，並讓評價用的帳號寫入研究結果 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 
@@ -31,7 +32,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | --- | --- | --- |
 | `open_data_writer` | 每日存檔 | 讀取與新增 `archive` |
 | `open_data_loader` | 整理進 `core` | 讀取 `archive`，寫入 `core` 的部分資料表 |
-| `valuation_writer` | 計算理論價 | 讀取 `core`，只能寫評價結果，不能發布版本 |
+| `valuation_writer` | 計算理論價與研究結果 | 讀取 `core`，只能寫評價與研究結果，不能發布版本 |
 | `web_reader` | 網站 | 只能讀 `web` |
 
 ## 缺少的資料
@@ -70,6 +71,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | | `deviation_prediction` | 某版本對某日偏誤的預測 |
 | | `deviation_contribution` | 一個特徵的 SHAP 貢獻 |
 | 研究 | `convergence_estimate` | 某期間、某樣本的收斂係數 |
+| | `regression_estimate` | 某項檢定中一個變數的係數與信賴區間 |
 | | `portfolio_return` | 某偏誤分組的後續報酬 |
 | | `model_comparison` | 一個模型的樣本外表現 |
 

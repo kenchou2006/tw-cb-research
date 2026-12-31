@@ -45,7 +45,7 @@ def prepare(panel: pd.DataFrame, horizon: int) -> pd.DataFrame:
 
 def estimate(data: pd.DataFrame, horizon: int, controls: Sequence[str] = (), *, regressor: str = "deviation") -> Fit:
     """change = a + b × 偏誤 + 控制變數。b < 0 表示收斂。data 來自 prepare。"""
-    return fit(data, "change", [regressor, *controls], overlap=horizon)
+    return fit(data, "change", [regressor, *controls], overlap=horizon, clock="day")
 
 
 def without_overlap(data: pd.DataFrame, horizon: int, controls: Sequence[str] = ()) -> Fit:
@@ -60,19 +60,20 @@ def interaction(data: pd.DataFrame, horizon: int, moderator: str, controls: Sequ
     """
     used = data.dropna(subset=["change", "deviation", moderator]).copy()
     used["moderator"] = used[moderator].astype(float)
-    used["moderator"] -= used["moderator"].mean()
+    # 標準化後，deviation 是平均情況下的收斂速度，deviation_x 是 moderator 高一個標準差時的差異
+    used["moderator"] = (used["moderator"] - used["moderator"].mean()) / used["moderator"].std()
     used["deviation_x"] = used["deviation"] * used["moderator"]
     used["size"] = used["deviation"].abs()
     used["deviation_size"] = used["deviation"] * used["size"]
     names = ["deviation", "deviation_x", "moderator", "size", "deviation_size", *controls]
-    return fit(used, "change", names, overlap=horizon)
+    return fit(used, "change", names, overlap=horizon, clock="day")
 
 
 def who_corrects(data: pd.DataFrame, horizon: int) -> pd.DataFrame:
     """把收斂拆成市價修正與理論價變動。兩個係數相減等於合計。"""
     rows = {}
     for name in ("log_change", "market_change", "model_change"):
-        rows[name] = fit(data, name, ["log_deviation"], overlap=horizon).table().iloc[0]
+        rows[name] = fit(data, name, ["log_deviation"], overlap=horizon, clock="day").table().iloc[0]
     return pd.DataFrame(rows).T
 
 

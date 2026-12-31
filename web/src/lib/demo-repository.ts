@@ -317,14 +317,25 @@ function explain(spec: Spec, day: DailyMetric, normal: () => number, hasFuturePu
 // 刻意使用整齊的數字，讓人一眼看出不是估計結果
 const STUDY: StudyResults = {
   convergence: [20, 60].flatMap((horizon) =>
-    (['all', 'liquid', 'illiquid', 'low_spread', 'high_spread'] as const).map((group, i) => ({
-      horizon,
-      group,
-      beta: -(horizon / 100) - [0, 0.1, -0.1, 0.05, -0.05][i]!,
-      standardError: 0.05,
-      observations: i === 0 ? 1000 : 500,
-    })),
+    (['all', 'liquid', 'illiquid', 'low_spread', 'high_spread', 'stable', 'unstable'] as const).map((group, i) => {
+      const beta = round(-(horizon / 100) - [0, 0.1, -0.1, 0.05, -0.05, 0.1, -0.1][i]!, 4);
+      return {
+        horizon,
+        group,
+        beta,
+        standardError: 0.05,
+        low: round(beta - 0.1, 4),
+        high: round(beta + 0.1, 4),
+        observations: i === 0 ? 1000 : 500,
+      };
+    }),
   ),
+  regressions: [
+    { study: '影響因素：全部變數', variable: '信用利差', coefficient: -0.01, low: -0.02, high: 0, observations: 1000 },
+    { study: '影響因素：全部變數', variable: '無成交日比例', coefficient: -0.02, low: -0.03, high: -0.01, observations: 1000 },
+    { study: '股債參與程度：日報酬', variable: '上漲', coefficient: 0.6, low: 0.5, high: 0.7, observations: 1000 },
+    { study: '股債參與程度：日報酬', variable: '下跌', coefficient: 0.4, low: 0.3, high: 0.5, observations: 1000 },
+  ],
   portfolios: [20, 60].flatMap((horizon) =>
     [1, 2, 3, 4, 5].map((quintile) => {
       const grossReturn = ((6 - quintile) * horizon) / 10000;

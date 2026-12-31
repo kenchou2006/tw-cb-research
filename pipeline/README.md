@@ -143,4 +143,21 @@ DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60            
 - 評價方法改變時，要更新程式裡的 `MODEL_VERSION`。
 - 執行帳號是 `valuation_writer`，由 `0004_valuation_inputs.sql` 建立，不能修改輸入或發布版本。
 
+## 估計研究結果
+
+`run_study.py` 讀取可轉債行情與 `value_bonds.py` 的理論價，計算影響因素、收斂、分組報酬、股債參與程度與偏誤模型，寫回 `core`，由網站的研究頁顯示。方法見 [cb_analysis/README.md](cb_analysis/README.md)。
+
+```sh
+pip install -r pipeline/requirements.txt -r pipeline/requirements-analysis.txt
+DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31
+DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31 --volatility-days 60   # 換一組理論價重做
+```
+
+- **測試期只能用一次。** 模型定案前不要加 `--final`；不加時不會計算測試期的模型比較。
+- 沒有可轉債行情的日子不列入，因為不知道有沒有成交；所以取得行情授權前不能執行。
+- 主分析排除沒有成交、沒有理論價與已達贖回條件的日子，規則在 `cb_analysis/panel.py`。
+- 樣本不足或變數沒有變動時略過那一項，並在畫面印出原因，不用其他數字代替。
+- 每次執行都是新的版本，預設不公開；全部成功才寫入。
+- 執行帳號是 `valuation_writer`。
+
 資料由臺灣證券交易所與證券櫃檯買賣中心產製，依[政府資料開放授權條款](https://data.gov.tw/license)第 1 版利用。公開顯示時要標示來源；各資料集的 data.gov.tw 編號列在 `archive_open_data.py`。

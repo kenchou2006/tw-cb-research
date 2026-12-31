@@ -127,7 +127,7 @@ export interface MarketDeviation {
   count: number;
 }
 
-export type ConvergenceGroup = 'all' | 'liquid' | 'illiquid' | 'low_spread' | 'high_spread';
+export type ConvergenceGroup = 'all' | 'liquid' | 'illiquid' | 'low_spread' | 'high_spread' | 'stable' | 'unstable';
 
 /** 由 pipeline 估計後寫入，網站只負責顯示 */
 export interface StudyResults {
@@ -136,6 +136,18 @@ export interface StudyResults {
     group: ConvergenceGroup;
     beta: number;
     standardError: number;
+    /** 95% 信賴區間；舊版本沒有儲存時為 null */
+    low: number | null;
+    high: number | null;
+    observations: number;
+  }[];
+  /** 影響因素、穩健性檢驗與股債參與程度的係數；同一項研究的列相鄰 */
+  regressions: {
+    study: string;
+    variable: string;
+    coefficient: number;
+    low: number;
+    high: number;
     observations: number;
   }[];
   /** 第 1 組的偏誤最低（市價相對理論價最低） */
