@@ -113,7 +113,10 @@ def synthetic_contracts(seed: int, count: int):
 
 
 def violations(seed: int, count: int = 25) -> list[str]:
-    """一定要成立的大小關係。只列 TF 模型下可證明的，例如波動度單調性只在利差為 0 時檢查。"""
+    """一定要成立的大小關係。只列 TF 模型下成立的。
+
+    利差大於 0 時，TF 模型可能讓可贖回的債券略貴、波動度上升卻變便宜，所以這幾項只在利差為 0 時檢查。
+    """
     found, tolerance = [], 0.01
     for i, (bond, m) in enumerate(synthetic_contracts(seed, count)):
         plain = replace(bond, call=None)
@@ -122,7 +125,7 @@ def violations(seed: int, count: int = 25) -> list[str]:
         checks = {
             "低於轉換價值": callable_.price >= bond.conversion_ratio * m.stock_price - 1e-9,
             "拆分加總不等於價格": abs(callable_.debt + callable_.equity - callable_.price) < 1e-9,
-            "可贖回反而較貴": callable_.price <= base + tolerance,
+            "可贖回反而較貴": price_bond(bond, no_spread).price <= price_bond(plain, no_spread).price + tolerance,
             "股價上漲反而較便宜": price_bond(plain, replace(m, stock_price=m.stock_price * 1.02)).price >= base - tolerance,
             "利差擴大反而較貴": price_bond(plain, replace(m, credit_spread=m.credit_spread + 0.01)).price <= base + tolerance,
             "波動度上升反而較便宜": price_bond(plain, replace(no_spread, volatility=m.volatility + 0.02)).price
