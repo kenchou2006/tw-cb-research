@@ -1,0 +1,134 @@
+---
+import DemoTag from '../../../components/DemoTag.astro';
+import LineChart from '../../../components/LineChart.astro';
+import Layout from '../../../layouts/Layout.astro';
+import { compareSeries, parseRange, RANGES, sliceRange, type Range } from '../../../lib/compare';
+import { formatNumber, formatPercent } from '../../../lib/format';
+import { repository } from '../../../lib/repository';
+
+const code = Astro.params.code!;
+const summary = await repository.getBond(code);
+if (!summary) return Astro.rewrite('/404');
+
+const { bond } = summary;
+const range = parseRange(Astro.url.searchParams.get('range')) ?? '1y';
+const { points, stats } = compareSeries(sliceRange(await repository.getHistory(code), range));
+
+const rows = stats && [
+  { label: '區間報酬', pick: (side: typeof stats.bond) => formatPercent(side.totalReturn, { signed: true }) },
+  { label: '年化波動度', pick: (side: typeof stats.bond) => formatPercent(side.annualizedVolatility) },
+  { label: '下檔標準差（年化）', pick: (side: typeof stats.bond) => formatPercent(side.downsideDeviation) },
+  { label: '最大回落', pick: (side: typeof stats.bond) => formatPercent(side.maxDrawdown) },
+];
+---
+
+<Layout title={`${bond.name}與${bond.stockName}比較`}>
+  <div class="page-head">
+    <p><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
+    <h1>{bond.name}與{bond.stockName}</h1>
+    {points.length > 0 && <p class="muted">{points[0]!.date} 至 {points.at(-1)!.date}</p>}
+  </div>
+
+  <ul class="links" aria-label="期間">
+    {
+      (Object.keys(RANGES) as Range[]).map((key) => (
+        <li>
+          <a href={`?range=${key}`} aria-current={key === range ? 'true' : undefined}>
+            {RANGES[key]}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+
+  {
+    !stats || !rows ? (
+      <p class="panel">這段期間可轉債的成交日不足兩天，無法比較。可以改選較長的期間。</p>
+    ) : (
+      <>
+        <section class="panel">
+          <h2>同期走勢（起始日為 100）</h2>
+          <LineChart
+            label={`${bond.name}與${bond.stockName}的同期走勢`}
+            labels={points.map((point) => point.date)}
+            emptyText="無成交"
+            series={[
+              { name: '可轉債', color: 1, values: points.map((point) => point.bond) },
+              { name: '股票（還原股價）', color: 3, values: points.map((point) => point.stock) },
+            ]}
+          />
+          <details>
+            <summary>查看每日數字</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="每日數字">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">日期</th>
+                    <th scope="col" class="num">可轉債</th>
+                    <th scope="col" class="num">股票</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.toReversed().map((point) => (
+                    <tr>
+                      <td class="nowrap">{point.date}</td>
+                      <td class="num">{point.bond === null ? '無成交' : formatNumber(point.bond)}</td>
+                      <td class="num">{formatNumber(point.stock)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section class="section">
+          <h2>報酬與風險</h2>
+          <div class="panel scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">指標</th>
+                  <th scope="col" class="num">可轉債</th>
+                  <th scope="col" class="num">股票</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ label, pick }) => (
+                  <tr>
+                    <td>{label}</td>
+                    <td class="num">{pick(stats.bond)}</td>
+                    <td class="num">{pick(stats.stock)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>漲跌參與程度</h2>
+          <dl class="stats panel">
+            <div>
+              <dt>股票上漲時（β⁺）</dt>
+              <dd>{formatPercent(stats.participation?.up ?? null, { digits: 0 })}</dd>
+            </div>
+            <div>
+              <dt>股票下跌時（β⁻）</dt>
+              <dd>{formatPercent(stats.participation?.down ?? null, { digits: 0 })}</dd>
+            </div>
+            <div>
+              <dt>模型隱含的跟隨程度<DemoTag /></dt>
+              <dd>{formatPercent(stats.modelParticipation, { digits: 0 })}</dd>
+            </div>
+          </dl>
+          {!stats.participation && <p class="small muted note">成交日太少，無法估計漲跌參與程度。可以改選較長的期間。</p>}
+          <p class="small muted note">
+            股票漲跌 1% 時，可轉債平均跟著變動幾成，由迴歸估計。β⁺ 大於 β⁻ 代表跟漲多於跟跌。所有報酬與風險指標只用可轉債有成交的{' '}
+            {stats.tradedDays} 天計算（期間共 {stats.totalDays} 個交易日），股票取相同日期。
+          </p>
+        </section>
+      </>
+    )
+  }
+</Layout>

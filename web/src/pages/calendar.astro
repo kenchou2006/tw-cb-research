@@ -1,0 +1,53 @@
+---
+import EventTable from '../components/EventTable.astro';
+import Layout from '../layouts/Layout.astro';
+import { addDays } from '../lib/dates';
+import { EVENT_LABELS } from '../lib/format';
+import { repository } from '../lib/repository';
+import type { EventType } from '../lib/types';
+
+const PERIODS = [30, 90, 365];
+const { dataDate } = await repository.getMeta();
+
+const requestedDays = Number(Astro.url.searchParams.get('days'));
+const days = PERIODS.includes(requestedDays) ? requestedDays : 30;
+const requestedType = Astro.url.searchParams.get('type') ?? '';
+const type = Object.hasOwn(EVENT_LABELS, requestedType) ? (requestedType as EventType) : null;
+
+const to = addDays(dataDate, days);
+const events = (await repository.listEvents({ from: dataDate, to })).filter((event) => !type || event.type === type);
+---
+
+<Layout title="事件行事曆">
+  <div class="page-head">
+    <h1>事件行事曆</h1>
+    <p class="muted">{dataDate} 至 {to}，共 {events.length} 件</p>
+  </div>
+
+  <form class="filters" method="get">
+    <label>
+      期間
+      <select name="days">
+        {PERIODS.map((period) => <option value={period} selected={period === days}>未來 {period} 天</option>)}
+      </select>
+    </label>
+    <label>
+      事件
+      <select name="type">
+        <option value="">全部</option>
+        {Object.entries(EVENT_LABELS).map(([key, label]) => <option value={key} selected={key === type}>{label}</option>)}
+      </select>
+    </label>
+    <button type="submit">套用</button>
+  </form>
+
+  {
+    events.length === 0 ? (
+      <p class="panel">這段期間沒有符合的事件。可以改選較長的期間。</p>
+    ) : (
+      <div class="panel">
+        <EventTable events={events} showBond />
+      </div>
+    )
+  }
+</Layout>
