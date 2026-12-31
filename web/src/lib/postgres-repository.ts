@@ -210,7 +210,7 @@ export function createPostgresRepository(connectionString: string): Repository {
                   'lastTradingDate', e.last_trading_date, 'lastConversionDate', e.last_conversion_date,
                   'redemptionPrice', e.redemption_price) end as "call"
          from web.bond_event e join web.bond b using (bond_code)
-         where ($1::date is null or coalesce(e.end_date, e.start_date) >= $1)
+         where ($1::date is null or coalesce(e.end_date, case when e.event_type = 'call' then coalesce(b.delisted_date, 'infinity') end, e.start_date) >= $1)
            and ($2::date is null or e.start_date <= $2)
            and ($3::text is null or e.bond_code = $3)
          order by e.start_date, e.bond_code, e.event_type`,

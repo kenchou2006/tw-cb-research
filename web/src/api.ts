@@ -83,7 +83,7 @@ api.get('/bonds/:code/checks', async (c) => {
   return c.json({
     meta,
     data: {
-      putPressure: putPressure(summary, all, financials),
+      putPressure: putPressure(summary, all, financials, meta.dataDate),
       credibility: credibility(history, scenarios),
       inactionCost: inactionCost(summary, history, callTerms, events, meta.dataDate),
     },

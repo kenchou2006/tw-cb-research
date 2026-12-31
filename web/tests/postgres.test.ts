@@ -313,6 +313,18 @@ describe.skipIf(!adminUrl)('PostgreSQL 與示範資料一致', () => {
     expectClose(await database.getStudyResults(), await demo.getStudyResults());
   });
 
+  it('贖回日未知的公告持續列出，到下櫃為止', async () => {
+    await withClient(name, async (client) => {
+      await client.query(`insert into core.bond_event (bond_code, event_type, start_date, last_conversion_date, source_id)
+                          values ('DEMO01', 'call', '2026-12-20', '2027-01-10', 'open'), ('DEMO11', 'call', '2026-01-05', null, 'open')`);
+    });
+    const calls = (await database.listEvents({ from: '2026-12-30' })).filter((event) => event.type === 'call');
+    expect(calls).toMatchObject([
+      { code: 'DEMO01', endDate: null, call: { lastConversionDate: '2027-01-10', redemptionPrice: null } },
+      { code: 'DEMO05' },
+    ]);
+  });
+
   it('同時發出的查詢都能完成，其中一個失敗不影響其他', async () => {
     const repository = createPostgresRepository(urlFor(name, 'web_reader'));
     const [bad, good] = await Promise.allSettled([repository.listEvents({ from: '不是日期' }), repository.listBonds()]);

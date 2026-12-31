@@ -1,3 +1,4 @@
+import { addMonths } from './dates';
 import { callTriggerStreak } from './metrics';
 import type { BondEvent, BondSummary, CallTerm, DailyMetric, FinancialReport, ScenarioGrid } from './types';
 
@@ -5,8 +6,9 @@ import type { BondEvent, BondSummary, CallTerm, DailyMetric, FinancialReport, Sc
 export const UNITS_PER_BOND = 1000;
 
 export interface PutPressure {
-  /** 合計範圍：同公司、賣回日在同一個日曆年的債券 */
-  year: number;
+  /** 合計範圍：同公司、賣回日在 [from, to) 的債券，也就是未來 12 個月 */
+  from: string;
+  to: string;
   bonds: {
     code: string;
     name: string;
@@ -20,6 +22,7 @@ export interface PutPressure {
   /** 任何一檔缺少資料時為 null，避免低估 */
   total: number | null;
   report: { year: number; quarter: number; publishedDate: string } | null;
+  /** 有財報但為 null，表示這類公司（例如金融業）不分列流動資產 */
   currentAssets: number | null;
   /** 流動資產 − 流動負債 */
   workingCapital: number | null;
@@ -28,13 +31,18 @@ export interface PutPressure {
   shareOfWorkingCapital: number | null;
 }
 
-/** 沒有未來的賣回日或已下櫃時為 null */
-export function putPressure({ bond }: BondSummary, all: BondSummary[], financials: FinancialReport[]): PutPressure | null {
-  if (bond.nextPutDate === null || bond.delistedDate !== null) return null;
-  const year = bond.nextPutDate.slice(0, 4);
+/** 整家公司的數字，同公司各檔債券相同；已下櫃時為 null */
+export function putPressure(
+  { bond }: BondSummary,
+  all: BondSummary[],
+  financials: FinancialReport[],
+  today: string,
+): PutPressure | null {
+  if (bond.delistedDate !== null) return null;
+  const to = addMonths(today, 12);
   const bonds = all
     .flatMap(({ bond: { code, name, stockId, delistedDate, nextPutDate, nextPutPrice, outstandingAmount, isSecured } }) =>
-      stockId === bond.stockId && delistedDate === null && nextPutDate?.startsWith(year)
+      stockId === bond.stockId && delistedDate === null && nextPutDate !== null && nextPutDate >= today && nextPutDate < to
         ? [
             {
               code,
@@ -55,7 +63,8 @@ export function putPressure({ bond }: BondSummary, all: BondSummary[], financial
   const currentLiabilities = report?.currentLiabilities ?? null;
   const workingCapital = currentAssets === null || currentLiabilities === null ? null : currentAssets - currentLiabilities;
   return {
-    year: Number(year),
+    from: today,
+    to,
     bonds,
     total,
     report: report && { year: report.year, quarter: report.quarter, publishedDate: report.publishedDate },
@@ -114,6 +123,8 @@ export interface CallNotice {
   redemptionPrice: number | null;
 }
 
+export type ConversionStatus = 'open' | 'not_started' | 'ended';
+
 export interface InactionCost {
   /** 已公告、還沒到贖回日的贖回 */
   notice: CallNotice | null;
@@ -123,12 +134,30 @@ export interface InactionCost {
   lastConversionDate: string | null;
   conversionValue: number | null;
   redemptionPrice: number | null;
-  /** 不轉換而被贖回時，每張少拿的金額；負值表示贖回價較高 */
+  /** 現在能不能申請轉換；不考慮暫時的停止轉換 */
+  conversion: ConversionStatus;
+  /** 不轉換而被贖回時，每張少拿的金額；負值表示贖回價較高，不能轉換時為 null */
   lossPerBond: number | null;
 }
 
-export const lossPerBond = (conversionValue: number | null, redemptionPrice: number | null) =>
-  conversionValue === null || redemptionPrice === null ? null : (conversionValue - redemptionPrice) * UNITS_PER_BOND;
+/** 不轉換而以 redemptionPrice 被贖回的結果 */
+export function idleOutcome(
+  { bond, latest }: BondSummary,
+  notice: CallNotice | null,
+  redemptionPrice: number | null,
+  today: string,
+): Pick<InactionCost, 'conversion' | 'lossPerBond'> {
+  const last = notice?.lastConversionDate ?? bond.conversionEndDate;
+  const conversion =
+    last !== null && today > last ? 'ended' : bond.conversionStartDate !== null && today < bond.conversionStartDate ? 'not_started' : 'open';
+  return {
+    conversion,
+    lossPerBond:
+      conversion !== 'open' || latest.conversionValue === null || redemptionPrice === null
+        ? null
+        : (latest.conversionValue - redemptionPrice) * UNITS_PER_BOND,
+  };
+}
 
 /** 還沒到贖回日的贖回公告 */
 export function activeNotice(events: BondEvent[], today: string): CallNotice | null {
@@ -145,12 +174,13 @@ export function activeNotice(events: BondEvent[], today: string): CallNotice | n
 }
 
 export function inactionCost(
-  { bond, latest }: BondSummary,
+  summary: BondSummary,
   history: DailyMetric[],
   callTerms: CallTerm[],
   events: BondEvent[],
   today: string,
 ): InactionCost | null {
+  const { bond, latest } = summary;
   if (bond.delistedDate !== null) return null;
   const notice = activeNotice(events, today);
   const term = callTerms.find(
@@ -164,6 +194,6 @@ export function inactionCost(
     lastConversionDate: notice ? notice.lastConversionDate : bond.conversionEndDate,
     conversionValue: latest.conversionValue,
     redemptionPrice,
-    lossPerBond: lossPerBond(latest.conversionValue, redemptionPrice),
+    ...idleOutcome(summary, notice, redemptionPrice, today),
   };
 }

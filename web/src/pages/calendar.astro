@@ -3,7 +3,7 @@ import DemoTag from '../components/DemoTag.astro';
 import EventTable from '../components/EventTable.astro';
 import LossText from '../components/LossText.astro';
 import Layout from '../layouts/Layout.astro';
-import { activeNotice, lossPerBond } from '../lib/checks';
+import { activeNotice, idleOutcome } from '../lib/checks';
 import { addDays } from '../lib/dates';
 import { EVENT_LABELS, formatNumber } from '../lib/format';
 import { repositoryFor } from '../lib/repository';
@@ -29,9 +29,9 @@ const calls = all.flatMap((event) => {
 });
 const summaries = calls.length > 0 ? await repository.listBonds() : [];
 const redemptions = calls.map(({ event, notice }) => {
-  const latest = summaries.find(({ bond }) => bond.code === event.code)?.latest;
-  const conversionValue = latest?.conversionValue ?? null;
-  return { event, notice, conversionValue, loss: lossPerBond(conversionValue, notice.redemptionPrice) };
+  const summary = summaries.find(({ bond }) => bond.code === event.code)!;
+  const outcome = idleOutcome(summary, notice, notice.redemptionPrice, dataDate);
+  return { event, notice, conversionValue: summary.latest.conversionValue, outcome };
 });
 const MISSING = '無資料';
 ---
@@ -59,13 +59,13 @@ const MISSING = '無資料';
               </tr>
             </thead>
             <tbody>
-              {redemptions.map(({ event, notice, conversionValue, loss }) => (
+              {redemptions.map(({ event, notice, conversionValue, outcome }) => (
                 <tr>
                   <td class="nowrap">
                     <a href={`/cb/${event.code}`}>{event.bondName}</a>
                   </td>
                   <td class="text">
-                    <LossText loss={loss} lastConversionDate={notice.lastConversionDate} today={dataDate} />
+                    <LossText {...outcome} />
                   </td>
                   <td class="nowrap">{notice.lastTradingDate ?? MISSING}</td>
                   <td class="nowrap">{notice.lastConversionDate ?? MISSING}</td>

@@ -37,7 +37,7 @@ export interface Repository {
   getScenarios(code: string): Promise<ScenarioGrid | null>;
   /** 標的公司的財報比率，由舊到新 */
   getFinancials(stockId: string): Promise<FinancialReport[]>;
-  /** 與 [from, to] 有重疊的事件，依開始日排序 */
+  /** 與 [from, to] 有重疊的事件，依開始日排序。贖回日未知的贖回視為持續到下櫃 */
   listEvents(filter: EventFilter): Promise<BondEvent[]>;
   /** 全市場每日平均偏誤，由舊到新 */
   getMarketDeviation(): Promise<MarketDeviation[]>;

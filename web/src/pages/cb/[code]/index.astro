@@ -399,7 +399,7 @@ const facts: [string, string][] = [
     }
   </section>
 
-  {!bond.delistedDate && <PutPressure result={putPressure(summary, all, financials)} redemptionDate={inaction?.notice?.redemptionDate ?? null} code={bond.code} />}
+  {!bond.delistedDate && <PutPressure result={putPressure(summary, all, financials, meta.dataDate)!} redemptionDate={inaction?.notice?.redemptionDate ?? null} code={bond.code} nextPutDate={bond.nextPutDate} />}
 
   <section class="section">
     <h2>贖回條件</h2>

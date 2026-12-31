@@ -4,23 +4,28 @@ import { formatHundredMillion, formatNumber, formatPercent } from '../lib/format
 import DemoTag from './DemoTag.astro';
 
 interface Props {
-  result: PutPressure | null;
+  result: PutPressure;
   /** 這檔債券已公告的贖回日 */
   redemptionDate: string | null;
   code: string;
+  nextPutDate: string | null;
 }
 
-const { result, redemptionDate, code } = Astro.props;
-const putDate = result?.bonds.find((bond) => bond.code === code)?.putDate;
+const { result, redemptionDate, code, nextPutDate } = Astro.props;
+const putDate = result.bonds.find((bond) => bond.code === code)?.putDate;
 const MISSING = '無資料';
+// 有財報但沒有流動資產與流動負債
+const NOT_CLASSIFIED = result.report !== null && result.currentAssets === null;
 const amount = (value: number | null) => (value === null ? MISSING : formatHundredMillion(value));
 ---
 
 <section class="section">
   <h2>賣回兌現壓力<DemoTag /></h2>
   {
-    result === null ? (
-      <p class="muted">這檔債券沒有未來的賣回日。</p>
+    result.bonds.length === 0 ? (
+      <p class="muted">
+        未來 12 個月內，這家公司沒有可賣回的可轉債。{nextPutDate ? `這檔債券的下一個賣回日是 ${nextPutDate}。` : '這檔債券沒有未來的賣回日。'}
+      </p>
     ) : (
       <div class="panel">
         {redemptionDate && putDate && redemptionDate < putDate && (
@@ -28,13 +33,17 @@ const amount = (value: number | null) => (value === null ? MISSING : formatHundr
         )}
         <dl class="stats">
           <div>
-            <dt>{result.year} 年最多需付</dt>
-            <dd>{amount(result.total)}</dd>
+            <dt>未來 12 個月賣回最多需付</dt>
+            <dd>
+              {amount(result.total)}
+              {result.total === null && <small>部分債券缺少餘額或賣回價</small>}
+            </dd>
           </div>
           <div>
             <dt>占流動資產</dt>
             <dd>
-              {result.shareOfCurrentAssets === null ? MISSING : formatPercent(result.shareOfCurrentAssets)}
+              {result.shareOfCurrentAssets === null ? (NOT_CLASSIFIED ? '不適用' : MISSING) : formatPercent(result.shareOfCurrentAssets)}
+              {NOT_CLASSIFIED && <small>財報不分列流動資產</small>}
               {result.currentAssets !== null && <small>流動資產 {amount(result.currentAssets)}</small>}
             </dd>
           </div>
@@ -43,7 +52,7 @@ const amount = (value: number | null) => (value === null ? MISSING : formatHundr
             <dd>
               {result.shareOfWorkingCapital !== null
                 ? formatPercent(result.shareOfWorkingCapital)
-                : result.workingCapital !== null && result.workingCapital <= 0
+                : NOT_CLASSIFIED || (result.workingCapital !== null && result.workingCapital <= 0)
                   ? '不適用'
                   : MISSING}
               {result.workingCapital !== null && (
@@ -70,7 +79,7 @@ const amount = (value: number | null) => (value === null ? MISSING : formatHundr
                 <th scope="col">賣回日</th>
                 <th scope="col" class="num">餘額</th>
                 <th scope="col" class="num">賣回價</th>
-                <th scope="col" class="num">最多需付</th>
+                <th scope="col" class="num">賣回最多需付</th>
                 <th scope="col">擔保</th>
               </tr>
             </thead>
@@ -91,7 +100,7 @@ const amount = (value: number | null) => (value === null ? MISSING : formatHundr
           </table>
         </div>
         <p class="small muted note">
-          最多需付 = 餘額 × 賣回價 ÷ 100，假設餘額全部賣回，並合計同一家公司在 {result.year} 年內可賣回的公開發行可轉債。股價高於轉換價時，持有人多半會轉換而不賣回，所以實際金額通常較低。
+          賣回最多需付 = 餘額 × 賣回價 ÷ 100，不含同期間到期要償還的債券。假設餘額全部賣回，並合計同一家公司在 {result.from} 起 12 個月內可賣回的公開發行可轉債。股價高於轉換價時，持有人多半會轉換而不賣回，所以實際金額通常較低。
         </p>
         <p class="small muted">營運資金 = 流動資產 − 流動負債。這些數字不能用來判斷公司會不會違約。</p>
       </div>

@@ -49,7 +49,7 @@ const facts: [string, string][] = [
           '目前沒有贖回公告的資料。以下是假設公司贖回、持有人沒有轉換的情形。'
         )
       }
-      <LossText loss={result.lossPerBond} lastConversionDate={notice?.lastConversionDate ?? null} today={today} />
+      <LossText conversion={result.conversion} lossPerBond={result.lossPerBond} />
     </p>
     <dl class="facts">
       {

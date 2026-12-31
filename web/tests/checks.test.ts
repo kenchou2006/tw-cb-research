@@ -13,13 +13,14 @@ describe('賣回兌現壓力', () => {
   const first = withBond({ code: 'A', nextPutDate: '2027-01-15', nextPutPrice: 101, outstandingAmount: 1000 });
   const second = withBond({ code: 'B', nextPutDate: '2027-07-10', nextPutPrice: 102, outstandingAmount: 500 });
   const others = [
-    withBond({ code: 'C', nextPutDate: '2028-01-01' }),
+    withBond({ code: 'C', nextPutDate: '2027-12-30' }),
+    withBond({ code: 'F', nextPutDate: '2026-12-29' }),
     withBond({ code: 'D', nextPutDate: '2027-02-01', stockId: '別家' }),
     withBond({ code: 'E', nextPutDate: '2027-02-01', delistedDate: '2026-01-01' }),
   ];
 
-  it('只合計同公司、同一年、未下櫃的債券', () => {
-    const result = putPressure(second, [second, first, ...others], report(4000, 1000))!;
+  it('只合計同公司、未來 12 個月內、未下櫃的債券', () => {
+    const result = putPressure(second, [second, first, ...others], report(4000, 1000), TODAY)!;
     expect(result.bonds.map(({ code }) => code)).toEqual(['A', 'B']);
     expect(result.total).toBe(1520);
     expect(result.workingCapital).toBe(3000);
@@ -28,20 +29,27 @@ describe('賣回兌現壓力', () => {
   });
 
   it('缺少任何一檔的賣回價時不給合計', () => {
-    const result = putPressure(first, [first, { ...second, bond: { ...second.bond, nextPutPrice: null } }], report(4000, 1000))!;
+    const result = putPressure(first, [first, { ...second, bond: { ...second.bond, nextPutPrice: null } }], report(4000, 1000), TODAY)!;
     expect(result).toMatchObject({ total: null, shareOfCurrentAssets: null, shareOfWorkingCapital: null });
     expect(result.bonds[0]!.amount).toBe(1010);
   });
 
   it('營運資金不是正值或沒有財報時不算比例', () => {
-    expect(putPressure(first, [first], report(900, 1000))).toMatchObject({ workingCapital: -100, shareOfWorkingCapital: null });
-    expect(putPressure(first, [first], report(null, null))).toMatchObject({ total: 1010, shareOfCurrentAssets: null, workingCapital: null });
-    expect(putPressure(first, [first], [])).toMatchObject({ total: 1010, report: null, currentAssets: null });
+    expect(putPressure(first, [first], report(900, 1000), TODAY)).toMatchObject({ workingCapital: -100, shareOfWorkingCapital: null });
+    expect(putPressure(first, [first], report(null, null), TODAY)).toMatchObject({ total: 1010, shareOfCurrentAssets: null, workingCapital: null });
+    expect(putPressure(first, [first], [], TODAY)).toMatchObject({ total: 1010, report: null, currentAssets: null });
   });
 
-  it('沒有未來賣回日或已下櫃時不適用', () => {
-    expect(putPressure(withBond({ nextPutDate: null }), [], [])).toBeNull();
-    expect(putPressure(withBond({ delistedDate: '2026-01-01' }), [], [])).toBeNull();
+  it('範圍含評價日當天到滿 12 個月的前一天，不受這檔債券自己的賣回日影響', () => {
+    const edge = (code: string, nextPutDate: string) => withBond({ code, nextPutDate, nextPutPrice: 100, outstandingAmount: 1 });
+    const far = edge('X', '2028-06-01');
+    const result = putPressure(far, [far, edge('Y', '2026-12-30'), edge('Z', '2027-12-29')], [], TODAY)!;
+    expect(result).toMatchObject({ from: '2026-12-30', to: '2027-12-30', total: 2 });
+    expect(putPressure(far, [far], [], TODAY)).toMatchObject({ bonds: [], total: 0 });
+  });
+
+  it('已下櫃時不適用', () => {
+    expect(putPressure(withBond({ delistedDate: '2026-01-01' }), [], [], TODAY)).toBeNull();
   });
 });
 
@@ -113,6 +121,16 @@ describe('不行動的代價', async () => {
     const result = inactionCost({ ...summary, latest }, [latest], called.terms, [], TODAY)!;
     expect(result).toMatchObject({ trigger: { days: null, required: 30 }, conversionValue: null, lossPerBond: null });
     expect(inactionCost(summary, called.history, [], [], TODAY)).toMatchObject({ trigger: null, redemptionPrice: null, lossPerBond: null });
+  });
+
+  it('不能轉換時不給金額', () => {
+    const { summary, history, terms, events } = called;
+    const at = (today: string, bond: Partial<Bond> = {}, list = events) =>
+      inactionCost({ ...summary, bond: { ...summary.bond, ...bond } }, history, terms, list, today)!;
+    expect(at('2027-01-28')).toMatchObject({ conversion: 'open', lossPerBond: expect.any(Number) });
+    expect(at('2027-01-29')).toMatchObject({ conversion: 'ended', lossPerBond: null });
+    expect(at(TODAY, { conversionEndDate: '2026-12-29' }, [])).toMatchObject({ conversion: 'ended', lossPerBond: null });
+    expect(at(TODAY, { conversionStartDate: '2026-12-31' }, [])).toMatchObject({ conversion: 'not_started', lossPerBond: null });
   });
 
   it('已下櫃時不適用', async () => {
