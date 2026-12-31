@@ -51,6 +51,8 @@ LABELS = {
 # 每檔債券每個交易日一列。沒有可轉債行情的日子不列入：不知道有沒有成交，不能當成無成交
 DAILY = """
 select b.bond_code, b.stock_id, p.trade_date, p.close::float8, p.high::float8, p.low::float8, p.volume,
+       exists (select from core.stock_alert a where a.stock_id = b.stock_id
+               and p.trade_date between a.start_date and a.end_date) as on_alert,
        v.theoretical_price::float8, v.call_condition_met, v.volatility::float8, v.credit_spread::float8,
        s.close::float8 as stock_price, (s.close * s.adjustment_factor)::float8 as stock_adjusted_close,
        c.price::float8 as conversion_price, b.maturity_date, b.is_secured,
@@ -110,15 +112,33 @@ def add_put_pressure(daily: pd.DataFrame, puts: pd.DataFrame) -> pd.DataFrame:
     return data.assign(put_pressure=data["put_amount"] / data["current_assets"])
 
 
-def valuation_run(conn, volatility_days: int) -> int:
+def find_run(conn, volatility_days: int, lag: int = 0) -> int | None:
     row = conn.execute(
         """select model_run_id from core.model_run where kind = 'valuation' and (parameters->>'volatility_days')::int = %s
-           order by model_run_id desc limit 1""",
-        (volatility_days,),
+             and coalesce((parameters->>'volatility_lag')::int, 0) = %s order by model_run_id desc limit 1""",
+        (volatility_days, lag),
     ).fetchone()
-    if row is None:
+    return row and row[0]
+
+
+def valuation_run(conn, volatility_days: int) -> int:
+    found = find_run(conn, volatility_days)
+    if found is None:
         sys.exit(f"沒有以 {volatility_days} 日波動度計算的理論價，請先執行 value_bonds.py")
-    return row[0]
+    return found
+
+
+def fixed_prices(conn, volatility_days: int, horizon: int) -> pd.DataFrame | None:
+    """用 horizon 個交易日之前的波動度算出的理論價；還沒計算時回傳 None。"""
+    found = find_run(conn, volatility_days, horizon)
+    if found is None:
+        print(f"{horizon} 日 固定波動度：略過，請先執行 value_bonds.py --volatility-lag {horizon}", flush=True)
+        return None
+    return query(
+        conn,
+        "select bond_code, trade_date, theoretical_price::float8 as fixed_price from core.valuation where model_run_id = %s",
+        (found,),
+    )
 
 
 def load(conn, run_id: int) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -166,10 +186,14 @@ def factor_regressions(sample: pd.DataFrame) -> list[tuple]:
         "影響因素：全部變數": (names, ["trade_date"]),
         "影響因素：同一檔債券隨時間的變化": (names, ["bond_code", "trade_date"]),
     }
+    samples = {study: data for study in specifications}
+    # 處置期間的交易方式不同，排除後結果應該相近
+    specifications["影響因素：排除處置期間"] = (names, ["trade_date"])
+    samples["影響因素：排除處置期間"] = data[~data["on_alert"].astype(bool)]
     for study, (wanted, absorb) in specifications.items():
-        used = identified(data, wanted, absorb)
+        used = identified(samples[study], wanted, absorb)
         if used:
-            result += rows_of(study, fit(data, "deviation", used, absorb=absorb))
+            result += rows_of(study, fit(samples[study], "deviation", used, absorb=absorb))
     return result
 
 
@@ -188,8 +212,11 @@ def average(data: pd.DataFrame) -> tuple[float, float, float, float]:
     return float(y.mean()), error, float(y.mean() - width), float(y.mean() + width)
 
 
-def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable: pd.DataFrame, horizon: int):
+def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable: pd.DataFrame, horizon: int, fixed: pd.DataFrame | None = None):
     """回傳（網站用的分組係數, 其他檢驗的係數）。樣本不足時略過該項並印出原因。"""
+    if fixed is not None:
+        # 左合併不改變列的順序，索引仍和 sample 對得上
+        sample_panel = sample_panel.merge(fixed, on=["bond_code", "trade_date"], how="left").set_axis(sample_panel.index)
     prepared = convergence.prepare(sample_panel, horizon)
     prepared = prepared[prepared.index.isin(sample.index)]
     prepared = prepared.merge(stable, on=["bond_code", "trade_date"], how="left")
@@ -223,7 +250,10 @@ def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable
     others = {
         "不重疊樣本": lambda: convergence.without_overlap(prepared, horizon),
         "以前一日偏誤為解釋變數": lambda: convergence.estimate(prepared, horizon, regressor="previous_deviation"),
+        "排除處置期間": lambda: convergence.estimate(prepared[~prepared["on_alert"].astype(bool)], horizon),
     }
+    if fixed is not None:
+        others["波動度固定在期初"] = lambda: convergence.estimate(prepared, horizon, outcome="fixed_change")
     for name, run in others.items():
         found = attempt(name, run)
         if found:
@@ -234,6 +264,10 @@ def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable
         if found:
             names = {"moderator": label, "deviation_x": f"偏誤 × {label}"}
             checks += [(study, names.get(v, v), *rest) for study, v, *rest in rows_of(f"{horizon} 日收斂：速度與{label}", found)]
+    for size, found in convergence.similar_size(prepared, horizon, "stable").items():
+        names = {"moderator": LABELS["stable"], "deviation_x": f"偏誤 × {LABELS['stable']}"}
+        study = f"{horizon} 日收斂：偏誤幅度{size}的債券"
+        checks += [(study, names.get(v, v), *rest) for _, v, *rest in rows_of(study, found)]
     parts = attempt("拆解", lambda: convergence.who_corrects(prepared, horizon))
     if parts is not None:
         count = int(prepared[["log_change", "log_deviation"]].notna().all(axis=1).sum())
@@ -287,7 +321,7 @@ def run(conn, *, train_end: date, validation_end: date, volatility_days: int, co
     regressions = factor_regressions(sample)
     estimates, portfolios = [], []
     for horizon in HORIZONS:
-        found, checks = convergence_results(data, sample, stable, horizon)
+        found, checks = convergence_results(data, sample, stable, horizon, fixed_prices(conn, volatility_days, horizon))
         estimates += found
         regressions += checks
         try:

@@ -50,7 +50,8 @@ def fill(conn, data):
     conn.execute("insert into core.data_source values ('sim', '模擬', '測試', null, '測試', '測試', true)")
     conn.execute(
         """insert into core.model_run (kind, model_version, git_commit, parameters) values
-             ('valuation', 'v', 'x', '{"volatility_days": 120}'), ('valuation', 'v', 'x', '{"volatility_days": 60}')"""
+             ('valuation', 'v', 'x', '{"volatility_days": 120}'), ('valuation', 'v', 'x', '{"volatility_days": 60}'),
+             ('valuation', 'v', 'x', '{"volatility_days": 60, "volatility_lag": 20}')"""
     )
     first = data.drop_duplicates("bond_code")
     codes = [(row.bond_code, row.stock_id, i) for i, row in enumerate(first.itertuples())]
@@ -71,6 +72,7 @@ def fill(conn, data):
                values (%s, 2026, 3, '2026-11-14', 1e10, %s, 4e9, %s, 5e9, %s, 1e8, 'sim')""",
             [(s, 3e9 + 1e8 * i, 2e9 + 3e7 * i, 1e8 + 1e7 * (i % 7)) for _, s, i in codes],
         )
+        cursor.executemany("insert into core.stock_alert values (%s, '2027-03-01', '2027-03-12', '測試', 'sim')", [(s,) for _, s, i in codes if i < 5])
         rows = list(data.itertuples())
         empty = lambda x: None if np.isnan(x) else float(x)  # noqa: E731
         cursor.executemany(
@@ -83,8 +85,8 @@ def fill(conn, data):
         )
         cursor.executemany(
             """insert into core.valuation (model_run_id, bond_code, trade_date, theoretical_price, stock_price, conversion_price,
-                 volatility, credit_spread, risk_free_rate, call_condition_met) values (2, %s, %s, %s, %s, 50, %s, %s, 0.015, false)""",
-            [(r.bond_code, r.trade_date, r.theoretical_price, r.stock_price, r.volatility, r.credit_spread) for r in rows],
+                 volatility, credit_spread, risk_free_rate, call_condition_met) values (%s, %s, %s, %s, %s, 50, %s, %s, 0.015, false)""",
+            [(run, r.bond_code, r.trade_date, r.theoretical_price, r.stock_price, r.volatility, r.credit_spread) for run in (2, 3) for r in rows],
         )
         days = pd.Series(sorted(set(data["trade_date"])))
         ends = set(days.groupby(pd.to_datetime(days).dt.to_period("M")).max())
@@ -120,7 +122,14 @@ def test_results_are_stored_but_hidden_until_published(conn):
     assert conn.execute("select count(*), count(distinct horizon_days) from core.portfolio_return").fetchone() == (10, 2)
     assert [r[0] for r in conn.execute("select model_name from core.model_comparison order by 1")] == sorted(["LightGBM", "前一日平均", "線性模型"])
     studies = {r[0] for r in conn.execute("select distinct study from core.regression_estimate")}
-    assert {"平均偏誤", "影響因素：全部變數", "20 日收斂：不重疊樣本", "20 日收斂：由誰修正", "股債參與程度：週報酬"} <= studies
+    assert {"平均偏誤", "影響因素：全部變數", "20 日收斂：不重疊樣本", "20 日收斂：由誰修正", "股債參與程度：週報酬",
+            "影響因素：排除處置期間", "60 日收斂：排除處置期間"} <= studies
+
+    # 用同樣的理論價模擬固定波動度，結果要和主要檢定相同；60 日的還沒計算，所以略過
+    query = "select coefficient from core.regression_estimate where variable = '偏誤' and study = %s"
+    fixed = conn.execute(query, ("20 日收斂：波動度固定在期初",)).fetchone()[0]
+    assert float(fixed) == pytest.approx(float(beta["all"]))
+    assert "60 日收斂：波動度固定在期初" not in studies
 
     # 基準值加上各項貢獻等於預測值
     worst = conn.execute(

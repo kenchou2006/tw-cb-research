@@ -218,6 +218,31 @@ def test_correction_by_the_market_price_is_separated_from_the_model():
     assert parts["market_change"] < -0.3 and abs(parts["model_change"]) < 0.25
 
 
+def test_estimation_error_that_fades_is_not_mistaken_for_convergence():
+    """市價一直等於真正的價值，偏誤全部來自波動度的估計誤差。誤差消失時看似收斂，固定波動度後就看不到。"""
+    data = panel.build(market(60, 200, untraded=0.0))
+    true = data["close"]
+    noise = pd.Series(np.random.default_rng(3).normal(0, 0.03, len(data)), index=data.index)
+    earlier = noise.groupby(data["bond_code"]).shift(20)
+    data = data.assign(theoretical_price=true * (1 + noise), fixed_price=true * (1 + earlier))
+    data["deviation"] = data["close"] / data["theoretical_price"] - 1
+    prepared = convergence.prepare(data, 20)
+    assert convergence.estimate(prepared, 20).coefficients[0] < -0.9
+    assert abs(convergence.estimate(prepared, 20, outcome="fixed_change").coefficients[0]) < 1e-9
+
+
+def test_stable_bonds_are_compared_with_bonds_of_similar_deviation():
+    data = convergence.prepare(panel.build(market(90, 260, speed=0.05, noise=0.01)), 20)
+    # 收斂速度都一樣，只是幅度大的較常被判為穩定
+    odds = np.random.default_rng(5).random(len(data))
+    data["stable"] = (odds < (data["deviation"].abs() * 8).clip(0.1, 0.9)).astype(float)
+    found = convergence.similar_size(data, 20, "stable")
+    assert set(found) == {"小", "中", "大"}
+    for part in found.values():
+        row = part.table().loc["deviation_x"]
+        assert row["low"] < 0 < row["high"]
+
+
 def test_stable_direction_needs_all_nine_scenarios():
     day = date(2027, 1, 29)
     rows = [(code, day, price) for code in "ABCD" for price in range(100, 109)]

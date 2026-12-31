@@ -31,7 +31,11 @@ def add_future(panel: pd.DataFrame, horizon: int, columns: Sequence[str] = ("clo
 
 
 def prepare(panel: pd.DataFrame, horizon: int) -> pd.DataFrame:
-    data = add_future(panel, horizon)
+    """panel 有 fixed_price（用 horizon 個交易日之前的波動度算出的理論價）時，另外算出 fixed_change。"""
+    fixed = "fixed_price" in panel
+    data = add_future(panel, horizon, ("close", "theoretical_price", *(["fixed_price"] if fixed else [])))
+    if fixed:
+        data["fixed_change"] = data["future_close"] / data["future_fixed_price"] - 1 - data["deviation"]
     data["future_deviation"] = data["future_close"] / data["future_theoretical_price"] - 1
     data["change"] = data["future_deviation"] - data["deviation"]
     # ln(1 + M) 的變動剛好等於市價變動減理論價變動，可以拆開看是誰在修正
@@ -43,9 +47,9 @@ def prepare(panel: pd.DataFrame, horizon: int) -> pd.DataFrame:
     return data
 
 
-def estimate(data: pd.DataFrame, horizon: int, controls: Sequence[str] = (), *, regressor: str = "deviation") -> Fit:
+def estimate(data: pd.DataFrame, horizon: int, controls: Sequence[str] = (), *, regressor: str = "deviation", outcome: str = "change") -> Fit:
     """change = a + b × 偏誤 + 控制變數。b < 0 表示收斂。data 來自 prepare。"""
-    return fit(data, "change", [regressor, *controls], overlap=horizon, clock="day")
+    return fit(data, outcome, [regressor, *controls], overlap=horizon, clock="day")
 
 
 def without_overlap(data: pd.DataFrame, horizon: int, controls: Sequence[str] = ()) -> Fit:
@@ -67,6 +71,25 @@ def interaction(data: pd.DataFrame, horizon: int, moderator: str, controls: Sequ
     used["deviation_size"] = used["deviation"] * used["size"]
     names = ["deviation", "deviation_x", "moderator", "size", "deviation_size", *controls]
     return fit(used, "change", names, overlap=horizon, clock="day")
+
+
+def similar_size(data: pd.DataFrame, horizon: int, moderator: str, groups: int = 3) -> dict[str, Fit]:
+    """每天依偏誤幅度分組，只在幅度相近的債券之間比較 moderator 的影響。樣本不足的組略過。"""
+    used = data.dropna(subset=["change", "deviation", moderator]).copy()
+    rank = used["deviation"].abs().groupby(used["trade_date"]).rank(method="first", pct=True)
+    used["size_group"] = np.ceil(rank * groups).astype(int)
+    result = {}
+    for number, label in enumerate(("小", "中", "大") if groups == 3 else map(str, range(1, groups + 1)), start=1):
+        part = used[used["size_group"] == number].copy()
+        if part[moderator].nunique() < 2:
+            continue
+        part["moderator"] = (part[moderator] - part[moderator].mean()) / part[moderator].std()
+        part["deviation_x"] = part["deviation"] * part["moderator"]
+        try:
+            result[label] = fit(part, "change", ["deviation", "deviation_x", "moderator"], overlap=horizon, clock="day")
+        except ValueError:
+            continue
+    return result
 
 
 def who_corrects(data: pd.DataFrame, horizon: int) -> pd.DataFrame:
