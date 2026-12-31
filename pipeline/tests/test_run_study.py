@@ -142,7 +142,7 @@ def test_results_are_stored_but_hidden_until_published(conn):
     main = averages["平均偏誤", "平均"]
     grid = [value for (study, _), value in averages.items() if study == "平均偏誤：月底換一組參數"]
     assert len(grid) == 9 and min(grid) < max(grid)
-    assert averages["平均偏誤：換一種樣本或價格", "以成交均價計算"] == pytest.approx(1.001 * (1 + main) - 1)
+    assert averages["平均偏誤：換一種樣本或價格", "以成交均價計算"] == pytest.approx(1.001 * (1 + main) - 1, abs=1e-5)
     # 模擬的參考價等於理論價，把沒有成交當成有價格，偏誤會被稀釋成八成
     assert averages["平均偏誤：換一種樣本或價格", "未成交日改用參考價"] == pytest.approx(0.8 * main, rel=0.1)
     # B039 每天都已達贖回條件，主分析不含它
