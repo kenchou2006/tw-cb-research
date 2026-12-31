@@ -3,9 +3,10 @@ import EventTable from '../components/EventTable.astro';
 import Layout from '../layouts/Layout.astro';
 import { addDays } from '../lib/dates';
 import { EVENT_LABELS } from '../lib/format';
-import { repository } from '../lib/repository';
+import { repositoryFor } from '../lib/repository';
 import type { EventType } from '../lib/types';
 
+const repository = repositoryFor(Astro.request);
 const PERIODS = [30, 90, 365];
 const { dataDate } = await repository.getMeta();
 

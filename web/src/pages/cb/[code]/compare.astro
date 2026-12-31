@@ -4,13 +4,15 @@ import LineChart from '../../../components/LineChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { compareSeries, parseRange, RANGES, sliceRange, type Range } from '../../../lib/compare';
 import { formatNumber, formatPercent } from '../../../lib/format';
-import { repository } from '../../../lib/repository';
+import { repositoryFor } from '../../../lib/repository';
 
+const repository = repositoryFor(Astro.request);
 const code = Astro.params.code!;
 const summary = await repository.getBond(code);
 if (!summary) return Astro.rewrite('/404');
 
 const { bond } = summary;
+const { hasBondQuotes } = await repository.getMeta();
 const range = parseRange(Astro.url.searchParams.get('range')) ?? '1y';
 const { points, stats } = compareSeries(sliceRange(await repository.getHistory(code), range));
 
@@ -43,7 +45,11 @@ const rows = stats && [
 
   {
     !stats || !rows ? (
-      <p class="panel">這段期間可轉債的成交日不足兩天，無法比較。可以改選較長的期間。</p>
+      <p class="panel">
+        {hasBondQuotes
+          ? '這段期間同時有可轉債成交價與還原股價的日子不足兩天，無法比較。可以改選較長的期間。'
+          : '目前沒有可轉債的市價資料，無法與股票比較。'}
+      </p>
     ) : (
       <>
         <section class="panel">

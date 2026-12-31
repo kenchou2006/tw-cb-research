@@ -145,6 +145,7 @@ function build(spec: Spec, index: number): DemoBond {
     delistedDate: spec.calledOn ?? null,
     conversionStartDate: addMonths(spec.issueDate, 3),
     conversionEndDate: maturityDate,
+    issueConversionPrice: spec.conversionPrice,
     couponRate: 0,
     maturityPrice: 100,
     issueAmount: spec.issueAmount,
@@ -204,6 +205,7 @@ function build(spec: Spec, index: number): DemoBond {
   const lastTraded = trades.at(-1);
   const previousTrade = trades.at(-2);
   const latest = history.at(-1)!;
+  const currentConversionPrice = conversionPrices.findLast((change) => change.effectiveDate <= latest.date)!.price;
   const callWindow = { startDate: addMonths(spec.issueDate, 3), endDate: addDays(maturityDate, -40) };
   const event = (type: BondEvent['type'], startDate: string, endDate: string | null, note: string | null): BondEvent => ({
     code: bond.code,
@@ -239,7 +241,7 @@ function build(spec: Spec, index: number): DemoBond {
                 volatilityChange,
                 creditSpreadChange,
                 theoreticalPrice: demoPrice(
-                  conversionValue(latest.stockClose * (1 + stockChange), latest.conversionPrice),
+                  conversionValue(spec.stockPrice * (1 + stockChange), currentConversionPrice),
                   spec.volatility + volatilityChange,
                   spec.creditSpread + creditSpreadChange,
                   yearsToHorizon(latest.date),
@@ -316,8 +318,9 @@ export const demoRepository: Repository = {
   async getMeta() {
     return {
       isDemo: true,
+      hasBondQuotes: true,
       dataDate: DATA_DATE,
-      sources: [{ name: '示範資料', attribution: '由程式產生的虛構資料，不對應任何真實公司或債券。' }],
+      sources: [{ name: '示範資料', attribution: '由程式產生的虛構資料，不對應任何真實公司或債券。', url: null, dataDate: DATA_DATE }],
       models: [
         { kind: 'valuation', version: '示範（尚無模型）', trainEndDate: null },
         { kind: 'deviation', version: '示範（尚無模型）', trainEndDate: null },

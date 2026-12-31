@@ -3,8 +3,9 @@ import DemoTag from '../../../components/DemoTag.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { formatNumber, formatPercent } from '../../../lib/format';
 import { priceDeviation } from '../../../lib/metrics';
-import { repository } from '../../../lib/repository';
+import { repositoryFor } from '../../../lib/repository';
 
+const repository = repositoryFor(Astro.request);
 const code = Astro.params.code!;
 const summary = await repository.getBond(code);
 if (!summary) return Astro.rewrite('/404');
@@ -50,7 +51,7 @@ const change = (value: number, unit: string) =>
 
   {
     !grid || base === null || selected === null ? (
-      <p class="panel">這檔債券沒有情境結果。已下櫃的債券不提供情境試算。</p>
+      <p class="panel">{bond.delistedDate ? '已下櫃的債券不提供情境試算。' : '這檔債券還沒有理論價，無法試算。'}</p>
     ) : (
       <>
         <form class="filters" method="get">

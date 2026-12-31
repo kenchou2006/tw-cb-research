@@ -27,7 +27,7 @@ export interface AssetStats {
 
 export interface Comparison {
   /** 可轉債與股票都以第一個有成交的日子為 100；無成交日的可轉債為 null */
-  points: { date: string; bond: number | null; stock: number }[];
+  points: { date: string; bond: number | null; stock: number | null }[];
   /** 可轉債成交日不足兩天時為 null */
   stats: {
     bond: AssetStats;
@@ -88,7 +88,7 @@ function participation(pairs: { bond: number; stock: number }[]): { up: number; 
 
 function modelParticipation(history: DailyMetric[]): number | null {
   const values = history.flatMap((day) =>
-    day.delta === null || day.theoreticalPrice === null
+    day.delta === null || day.theoreticalPrice === null || day.conversionValue === null
       ? []
       : [(day.delta * day.conversionValue) / day.theoreticalPrice],
   );
@@ -101,7 +101,7 @@ function modelParticipation(history: DailyMetric[]): number | null {
  */
 export function compareSeries(history: DailyMetric[]): Comparison {
   const traded = history.flatMap((day, index) =>
-    day.close === null ? [] : [{ index, bond: day.close, stock: day.stockAdjustedClose }],
+    day.close === null || day.stockAdjustedClose === null ? [] : [{ index, bond: day.close, stock: day.stockAdjustedClose }],
   );
   const first = traded[0];
   const last = traded.at(-1);
@@ -117,7 +117,7 @@ export function compareSeries(history: DailyMetric[]): Comparison {
     points: history.slice(first.index, last.index + 1).map((day) => ({
       date: day.date,
       bond: day.close === null ? null : (day.close / first.bond) * 100,
-      stock: (day.stockAdjustedClose / first.stock) * 100,
+      stock: day.stockAdjustedClose === null ? null : (day.stockAdjustedClose / first.stock) * 100,
     })),
     stats: {
       bond: assetStats(traded.map((day) => day.bond), elapsed),

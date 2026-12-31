@@ -13,7 +13,7 @@ import {
   untradedRatio,
 } from '../src/lib/metrics';
 import { describeBond } from '../src/lib/narrative';
-import { repository } from '../src/lib/repository';
+import { demoRepository as repository } from '../src/lib/demo-repository';
 import type { DailyMetric } from '../src/lib/types';
 
 const day = (date: string, close: number | null, stock: number): DailyMetric => ({
@@ -110,7 +110,7 @@ describe('股債對比', () => {
       const stockReturn = 0.01 * (((i * 7) % 11) - 5);
       const bondReturn = 0.001 + 0.8 * Math.max(stockReturn, 0) + 0.3 * Math.min(stockReturn, 0);
       const previous = history.at(-1)!;
-      history.push(day(`d${i}`, previous.close! * (1 + bondReturn), previous.stockClose * (1 + stockReturn)));
+      history.push(day(`d${i}`, previous.close! * (1 + bondReturn), previous.stockClose! * (1 + stockReturn)));
     }
     const { participation } = compareSeries(history).stats!;
     expect(participation!.up).toBeCloseTo(0.8);

@@ -1,12 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { formatPercent, MODEL_LABELS } from '../lib/format';
-import { repository } from '../lib/repository';
+import { MODEL_LABELS } from '../lib/format';
+import { repositoryFor } from '../lib/repository';
 
-const [meta, bonds] = await Promise.all([repository.getMeta(), repository.listBonds()]);
-const histories = await Promise.all(bonds.map(({ bond }) => repository.getHistory(bond.code)));
-const observations = histories.flat();
-const untraded = observations.filter((day) => day.close === null).length / observations.length;
+const repository = repositoryFor(Astro.request);
+const meta = await repository.getMeta();
 ---
 
 <Layout title="方法與資料">
@@ -36,15 +34,15 @@ const untraded = observations.filter((day) => day.close === null).length / obser
     <section class="section">
       <h2>無成交的處理</h2>
       <p>
-        可轉債不一定每天成交。沒有成交的日子會標示「無成交」，不用參考價代替，也不計算溢價率與偏誤。目前資料中有
-        {formatPercent(untraded)} 的觀察值沒有成交。
+        可轉債不一定每天成交。沒有成交的日子會標示「無成交」，不用參考價代替，也不計算溢價率與偏誤。沒有行情資料的日子標示「無資料」，與「無成交」不同。
       </p>
     </section>
 
     <section class="section">
       <h2>模型</h2>
       <p>
-        研究規劃以納入信用風險的評價模型計算理論價，再用可解釋的機器學習模型分析偏誤。<strong>兩個模型都還沒有完成</strong>，目前頁面上的理論價與偏誤原因是虛構的示範值。
+        研究規劃以納入信用風險的評價模型計算理論價，再用可解釋的機器學習模型分析偏誤。{meta.isDemo && <><strong>兩個模型都還沒有完成</strong>，目前頁面上的理論價與偏誤原因是虛構的示範值。</>}
+        {!meta.isDemo && meta.models.length === 0 && <strong>兩個模型都還沒有發布結果，所以網站上沒有理論價與偏誤。</strong>}
       </p>
       <ul>
         {meta.models.map((model) => <li>{MODEL_LABELS[model.kind]}版本：{model.version}</li>)}
@@ -58,15 +56,20 @@ const untraded = observations.filter((day) => day.close === null).length / obser
       <h2>資料來源</h2>
       <p>目前使用：</p>
       <ul>
-        {meta.sources.map((source) => <li><strong>{source.name}</strong>：{source.attribution}</li>)}
+        {meta.sources.map((source) => <li><strong>{source.url ? <a href={source.url}>{source.name}</a> : source.name}</strong>：{source.attribution}{source.dataDate && `（資料至 ${source.dataDate}）`}</li>)}
       </ul>
-      <p>規劃使用政府資料開放平臺的資料集（尚未匯入）：</p>
+      {!meta.isDemo && <p>只收公開發行的可轉債，不含私募債。</p>}
+    </section>
+
+    <section class="section" id="missing">
+      <h2>目前缺少的資料</h2>
       <ul>
-        <li><a href="https://data.gov.tw/dataset/11406">轉（交）換債發行資料</a></li>
-        <li><a href="https://data.gov.tw/dataset/11549">上市個股日成交資訊</a></li>
-        <li><a href="https://data.gov.tw/dataset/11371">上櫃股票收盤行情</a></li>
+        <li><strong>可轉債每日行情</strong>：櫃買中心的使用條款禁止未經同意以程式下載，開放資料也沒有逐檔行情，還在確認授權。</li>
+        <li><strong>轉換價調整紀錄</strong>：開放資料只有發行時的轉換價。除權息後通常會調整，所以不把發行時的轉換價當成目前的轉換價，也不計算轉換價值。</li>
+        <li><strong>除權息資料</strong>：沒有它就無法計算還原股價。</li>
+        <li><strong>贖回條件與到期贖回價</strong>：開放資料沒有這些欄位。</li>
+        <li><strong>過去的股價與財報</strong>：開放資料只提供最新一期，歷史從開始存檔那天累積。</li>
       </ul>
-      <p>可轉債每日行情與歷史轉換價的來源還在確認授權。</p>
     </section>
 
     <section class="section">

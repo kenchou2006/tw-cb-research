@@ -3,9 +3,10 @@ import DemoTag from '../components/DemoTag.astro';
 import LineChart from '../components/LineChart.astro';
 import Layout from '../layouts/Layout.astro';
 import { formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
-import { repository } from '../lib/repository';
+import { repositoryFor } from '../lib/repository';
 import type { PutWindowPoint } from '../lib/types';
 
+const repository = repositoryFor(Astro.request);
 const [meta, market, factors, putWindow, study] = await Promise.all([
   repository.getMeta(),
   repository.getMarketDeviation(),
@@ -13,7 +14,9 @@ const [meta, market, factors, putWindow, study] = await Promise.all([
   repository.getPutWindow(),
   repository.getStudyResults(),
 ]);
-const latest = market.at(-1)!;
+const latest = market.at(-1);
+const isEmpty =
+  !latest && factors.length === 0 && study.models.length === 0 && study.convergence.length === 0 && study.portfolios.length === 0;
 const horizons = [...new Set(study.convergence.map((row) => row.horizon))];
 const studyVersion = meta.models.find((model) => model.kind === 'study')?.version;
 
@@ -43,7 +46,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
     {meta.isDemo && <p>研究還沒有開始估計。這一頁用虛構數字展示之後要呈現的內容，不能引用。</p>}
   </div>
 
-  <section class="section">
+  {isEmpty && <p class="panel">研究還沒有開始估計，所以這裡沒有結果。需要的資料與進度見<a href="/about#missing">方法與資料</a>。</p>}
+
+  {latest && <section class="section">
     <h2>全市場的定價偏誤<DemoTag /></h2>
     <div class="panel">
       <p>
@@ -87,9 +92,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
         </div>
       </details>
     </div>
-  </section>
+  </section>}
 
-  <section class="section">
+  {factors.length > 0 && <section class="section">
     <h2>哪些因素與偏誤有關<DemoTag /></h2>
     <div class="panel scroll">
       <table>
@@ -112,9 +117,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
       </table>
     </div>
     <p class="small muted note">只表示模型內的關聯，不代表因果。</p>
-  </section>
+  </section>}
 
-  <section class="section">
+  {study.models.length > 0 && <section class="section">
     <h2>模型比較<DemoTag /></h2>
     <div class="panel scroll">
       <table>
@@ -138,9 +143,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
         </tbody>
       </table>
     </div>
-  </section>
+  </section>}
 
-  <section class="section">
+  {study.convergence.length > 0 && <section class="section">
     <h2>偏誤會不會收斂<DemoTag /></h2>
     <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
     <div class="panel scroll">
@@ -171,9 +176,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
         </tbody>
       </table>
     </div>
-  </section>
+  </section>}
 
-  <section class="section">
+  {!isEmpty && <section class="section">
     <h2>賣回日前後的偏誤<DemoTag /></h2>
     <p>
       投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。
@@ -226,9 +231,9 @@ const offsetTicks = offsets.flatMap((offset, index) =>
         </div>
       )
     }
-  </section>
+  </section>}
 
-  <section class="section">
+  {study.portfolios.length > 0 && <section class="section">
     <h2>依偏誤分組的後續報酬<DemoTag /></h2>
     <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
     <div class="panel scroll">
@@ -270,5 +275,5 @@ const offsetTicks = offsets.flatMap((offset, index) =>
       </table>
     </div>
     <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
-  </section>
+  </section>}
 </Layout>
