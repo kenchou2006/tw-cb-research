@@ -37,6 +37,8 @@ insert into core.convergence_estimate (model_run_id, horizon_days, sample_group,
 
 insert into core.put_schedule values ('A', '2026-07-01', 101, 'open');
 insert into core.company_financial values ('T1', 2026, 1, '2026-05-15', 200, 80, null, null, 100, 12, 9, 'open');
+insert into core.bond_event (bond_code, event_type, start_date, end_date, last_trading_date, last_conversion_date, redemption_price, source_id)
+  values ('A', 'call', '2026-07-01', '2026-08-10', '2026-08-01', '2026-08-09', 100, 'open');
 insert into core.valuation_scenario
   select model_run_id, 'A', '2026-06-30', 0, 0, 0, 120 from core.model_run where kind = 'valuation';
 
@@ -87,6 +89,8 @@ begin
   assert (select array_agg(day_offset) from web.put_window) = array[-1], '賣回日位移';
   assert (select round(debt_ratio, 6) = 0.4 and current_ratio is null and round(operating_margin, 6) = 0.12
           from web.company_financial), '財務比率';
+  assert (select current_assets is null and current_liabilities is null from web.company_financial), '沒有流動資產時應為空值';
+  assert (select last_conversion_date = '2026-08-09' and redemption_price = 100 from web.bond_event where event_type = 'call'), '贖回公告';
   assert (select count(*) from web.valuation_scenario) = 1, '未發布的情境外洩';
   assert (select array_agg(model_version order by kind) from web.model_version) = array['final', 'new'], '模型版本';
 
@@ -95,6 +99,8 @@ end $$;
 
 select pg_temp.must_fail($q$insert into core.bond_daily_price (bond_code, trade_date, close, volume, source_id)
   values ('A', '2026-07-03', 100, 0, 'open')$q$, '無成交卻有收盤價');
+select pg_temp.must_fail($q$insert into core.bond_event (bond_code, event_type, start_date, redemption_price, source_id)
+  values ('A', 'put', '2026-07-01', 100, 'open')$q$, '贖回公告的欄位用在其他事件');
 select pg_temp.must_fail($q$insert into core.model_run (kind, model_version, git_commit, is_published)
   values ('valuation', 'x', 'x', true)$q$, '同時發布兩個評價版本');
 select pg_temp.must_fail($q$insert into core.model_run (kind, model_version, git_commit)

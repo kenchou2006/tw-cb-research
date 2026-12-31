@@ -1,0 +1,100 @@
+---
+import type { PutPressure } from '../lib/checks';
+import { formatHundredMillion, formatNumber, formatPercent } from '../lib/format';
+import DemoTag from './DemoTag.astro';
+
+interface Props {
+  result: PutPressure | null;
+  /** 這檔債券已公告的贖回日 */
+  redemptionDate: string | null;
+  code: string;
+}
+
+const { result, redemptionDate, code } = Astro.props;
+const putDate = result?.bonds.find((bond) => bond.code === code)?.putDate;
+const MISSING = '無資料';
+const amount = (value: number | null) => (value === null ? MISSING : formatHundredMillion(value));
+---
+
+<section class="section">
+  <h2>賣回兌現壓力<DemoTag /></h2>
+  {
+    result === null ? (
+      <p class="muted">這檔債券沒有未來的賣回日。</p>
+    ) : (
+      <div class="panel">
+        {redemptionDate && putDate && redemptionDate < putDate && (
+          <p>公司已公告在 {redemptionDate} 贖回這檔債券，早於賣回日，所以屆時不會有賣回。以下仍列出原本的賣回金額。</p>
+        )}
+        <dl class="stats">
+          <div>
+            <dt>{result.year} 年最多需付</dt>
+            <dd>{amount(result.total)}</dd>
+          </div>
+          <div>
+            <dt>占流動資產</dt>
+            <dd>
+              {result.shareOfCurrentAssets === null ? MISSING : formatPercent(result.shareOfCurrentAssets)}
+              {result.currentAssets !== null && <small>流動資產 {amount(result.currentAssets)}</small>}
+            </dd>
+          </div>
+          <div>
+            <dt>占營運資金</dt>
+            <dd>
+              {result.shareOfWorkingCapital !== null
+                ? formatPercent(result.shareOfWorkingCapital)
+                : result.workingCapital !== null && result.workingCapital <= 0
+                  ? '不適用'
+                  : MISSING}
+              {result.workingCapital !== null && (
+                <small>
+                  營運資金 {amount(result.workingCapital)}
+                  {result.workingCapital <= 0 && '，沒有正值可比較'}
+                </small>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>財報期別</dt>
+            <dd>
+              {result.report ? `${result.report.year} 年第 ${result.report.quarter} 季` : MISSING}
+              {result.report && <small>最早可用日 {result.report.publishedDate}</small>}
+            </dd>
+          </div>
+        </dl>
+        <div class="scroll note">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">債券</th>
+                <th scope="col">賣回日</th>
+                <th scope="col" class="num">餘額</th>
+                <th scope="col" class="num">賣回價</th>
+                <th scope="col" class="num">最多需付</th>
+                <th scope="col">擔保</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.bonds.map((bond) => (
+                <tr>
+                  <td class="nowrap">
+                    <a href={`/cb/${bond.code}`}>{bond.name}</a>
+                  </td>
+                  <td class="nowrap">{bond.putDate}</td>
+                  <td class="num">{amount(bond.outstandingAmount)}</td>
+                  <td class="num">{bond.putPrice === null ? MISSING : formatNumber(bond.putPrice)}</td>
+                  <td class="num">{amount(bond.amount)}</td>
+                  <td>{bond.isSecured ? '有' : '無'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted note">
+          最多需付 = 餘額 × 賣回價 ÷ 100，假設餘額全部賣回，並合計同一家公司在 {result.year} 年內可賣回的公開發行可轉債。股價高於轉換價時，持有人多半會轉換而不賣回，所以實際金額通常較低。
+        </p>
+        <p class="small muted">營運資金 = 流動資產 − 流動負債。這些數字不能用來判斷公司會不會違約。</p>
+      </div>
+    )
+  }
+</section>

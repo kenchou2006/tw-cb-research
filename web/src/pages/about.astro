@@ -27,6 +27,9 @@ const meta = await repository.getMeta();
         <li><strong>漲跌參與程度</strong>：以 r<sub>債</sub> = α + β⁺ × max(r<sub>股</sub>, 0) + β⁻ × min(r<sub>股</sub>, 0) 估計，至少需要 20 筆配對報酬。</li>
         <li><strong>模型隱含的跟隨程度</strong> = Delta × 轉換價值 ÷ 理論價，取期間平均。</li>
         <li><strong>負債比</strong> = 負債總額 ÷ 資產總額；<strong>流動比</strong> = 流動資產 ÷ 流動負債；<strong>營業利益率</strong>與<strong>淨利率</strong>以營業收入為分母。</li>
+        <li><strong>賣回兌現壓力</strong> = 餘額 × 賣回價 ÷ 100，合計同一家公司在同一年內可賣回的公開發行可轉債，再除以流動資產與營運資金（流動資產 − 流動負債）。假設餘額全部賣回，所以是上限。</li>
+        <li><strong>錯價可信度</strong>：股價不變，改變波動度與信用利差。市價低於或高於所有組合的理論價時標為穩定，其餘為不穩定。</li>
+        <li><strong>不轉換每張少拿的金額</strong> =（轉換價值 − 贖回價）× 1,000，未扣稅費。</li>
       </ul>
       <p>轉換價依生效日套用，公告後、生效前仍使用原轉換價。</p>
     </section>
@@ -67,7 +70,7 @@ const meta = await repository.getMeta();
         <li><strong>可轉債每日行情</strong>：櫃買中心的使用條款禁止未經同意以程式下載，開放資料也沒有逐檔行情，還在確認授權。</li>
         <li><strong>轉換價調整紀錄</strong>：開放資料只有發行時的轉換價。除權息後通常會調整，所以不把發行時的轉換價當成目前的轉換價，也不計算轉換價值。</li>
         <li><strong>除權息資料</strong>：沒有它就無法計算還原股價。</li>
-        <li><strong>贖回條件與到期贖回價</strong>：開放資料沒有這些欄位。</li>
+        <li><strong>贖回條件、贖回公告與到期贖回價</strong>：開放資料沒有這些欄位。</li>
         <li><strong>過去的股價與財報</strong>：開放資料只提供最新一期，歷史從開始存檔那天累積。</li>
       </ul>
     </section>

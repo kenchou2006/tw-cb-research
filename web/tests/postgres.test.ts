@@ -47,12 +47,12 @@ const dropDatabase = (name: string) => () =>
   withClient('postgres', async (client) => void (await client.query(`drop database if exists ${name} with (force)`)));
 
 /** 欄位名稱與資料表相同的物件陣列 */
-const insert = (client: Client, table: string, rows: object[]) =>
+const insert = (client: Client, table: string, rows: object[], conflict = '') =>
   rows.length === 0
     ? undefined
     : client.query(
         `insert into core.${table} (${Object.keys(rows[0]!).join(', ')})
-         select ${Object.keys(rows[0]!).join(', ')} from json_populate_recordset(null::core.${table}, $1)`,
+         select ${Object.keys(rows[0]!).join(', ')} from json_populate_recordset(null::core.${table}, $1) ${conflict}`,
         [JSON.stringify(rows)],
       );
 
@@ -65,6 +65,8 @@ async function fillWithDemo(client: Client) {
     returning kind, model_run_id::int`);
   const run = Object.fromEntries(runs.map((row) => [row.kind, row.model_run_id]));
 
+  // 同一家公司可以有兩檔債券
+  const shared = 'on conflict do nothing';
   for (const { bond } of summaries) {
     const [history, prices, terms, explanation, scenarios, events] = await Promise.all([
       demo.getHistory(bond.code),
@@ -75,7 +77,7 @@ async function fillWithDemo(client: Client) {
       demo.listEvents({ code: bond.code }),
     ]);
     const bond_code = bond.code;
-    await insert(client, 'stock', [{ stock_id: bond.stockId, name: bond.stockName, market: 'TWSE', source_id }]);
+    await insert(client, 'stock', [{ stock_id: bond.stockId, name: bond.stockName, market: 'TWSE', source_id }], shared);
     await insert(client, 'bond', [
       {
         bond_code,
@@ -127,6 +129,7 @@ async function fillWithDemo(client: Client) {
       client,
       'stock_daily_price',
       history.map((day) => ({ stock_id: bond.stockId, trade_date: day.date, close: day.stockClose, volume: 1, adjustment_factor: 1, source_id })),
+      shared,
     );
     await insert(
       client,
@@ -176,8 +179,9 @@ async function fillWithDemo(client: Client) {
     }
     for (const event of events) {
       await client.query(
-        `insert into core.bond_event (bond_code, event_type, start_date, end_date, note, source_id) values ($1, $2, $3, $4, $5, 'open')`,
-        [bond_code, event.type, event.startDate, event.endDate, event.note],
+        `insert into core.bond_event (bond_code, event_type, start_date, end_date, note, last_trading_date, last_conversion_date, redemption_price, source_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 'open')`,
+        [bond_code, event.type, event.startDate, event.endDate, event.note, event.call?.lastTradingDate, event.call?.lastConversionDate, event.call?.redemptionPrice],
       );
     }
     await insert(
@@ -190,13 +194,14 @@ async function fillWithDemo(client: Client) {
         published_date: report.publishedDate,
         total_assets: 1e8,
         total_liabilities: report.debtRatio * 1e8,
-        current_assets: report.currentRatio! * 1e8,
-        current_liabilities: 1e8,
+        current_assets: report.currentAssets,
+        current_liabilities: report.currentLiabilities,
         revenue: 1e8,
         operating_income: report.operatingMargin! * 1e8,
         net_income: report.netMargin! * 1e8,
         source_id,
       })),
+      shared,
     );
   }
 
@@ -358,7 +363,7 @@ describe.skipIf(!adminUrl)('只有發行資料與股價', () => {
     expect(body.data.latest).toMatchObject({ date: '2026-12-30', stockClose: null });
   });
 
-  it.each(['/bonds?sort=issueParity', '/bonds/90011/history', '/bonds/90011/compare', '/bonds/90011/scenarios', '/research', '/events'])(
+  it.each(['/bonds?sort=issueParity', '/bonds/90011/history', '/bonds/90011/compare', '/bonds/90011/scenarios', '/bonds/90011/checks', '/research', '/events'])(
     '%s 沒有資料時仍正常回應',
     async (path) => {
       expect((await get(path)).status).toBe(200);

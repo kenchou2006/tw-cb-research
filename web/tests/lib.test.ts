@@ -186,7 +186,10 @@ describe('示範資料', async () => {
 
   it('跨期事件與查詢區間重疊時會列出', async () => {
     const events = await repository.listEvents({ from: '2027-01-25', to: '2027-01-26' });
-    expect(events).toMatchObject([{ code: 'DEMO08', type: 'conversion_suspension' }]);
+    expect(events).toMatchObject([
+      { code: 'DEMO05', type: 'call' },
+      { code: 'DEMO08', type: 'conversion_suspension' },
+    ]);
   });
 });
 

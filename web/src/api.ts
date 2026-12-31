@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { compareSeries, parseRange, sliceRange } from './lib/compare';
+import { credibility, inactionCost, putPressure } from './lib/checks';
 import { isIsoDate } from './lib/dates';
 import { applyListQuery, parseListQuery } from './lib/list-query';
 import { untradedRatio } from './lib/metrics';
@@ -63,6 +64,30 @@ api.get('/bonds/:code/financials', async (c) => {
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
   const [meta, data] = await Promise.all([repository.getMeta(), repository.getFinancials(summary.bond.stockId)]);
   return c.json({ meta, data });
+});
+
+api.get('/bonds/:code/checks', async (c) => {
+  const repository = repositoryFor(c.req.raw);
+  const code = c.req.param('code');
+  const summary = await repository.getBond(code);
+  if (!summary) return c.json({ error: 'bond_not_found' }, 404);
+  const meta = await repository.getMeta();
+  const [all, history, callTerms, scenarios, financials, events] = await Promise.all([
+    repository.listBonds(),
+    repository.getHistory(code),
+    repository.getCallTerms(code),
+    repository.getScenarios(code),
+    repository.getFinancials(summary.bond.stockId),
+    repository.listEvents({ code, from: meta.dataDate }),
+  ]);
+  return c.json({
+    meta,
+    data: {
+      putPressure: putPressure(summary, all, financials),
+      credibility: credibility(history, scenarios),
+      inactionCost: inactionCost(summary, history, callTerms, events, meta.dataDate),
+    },
+  });
 });
 
 api.get('/bonds/:code/compare', async (c) => {

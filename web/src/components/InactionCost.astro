@@ -1,0 +1,72 @@
+---
+import type { InactionCost } from '../lib/checks';
+import { daysBetween } from '../lib/dates';
+import { formatNumber, formatPercent } from '../lib/format';
+import DemoTag from './DemoTag.astro';
+import LossText from './LossText.astro';
+
+interface Props {
+  result: InactionCost;
+  /** 股價與轉換價值的日期 */
+  priceDate: string;
+  today: string;
+  hasCallTerms: boolean;
+}
+
+const { result, priceDate, today, hasCallTerms } = Astro.props;
+const { notice, trigger } = result;
+const MISSING = '無資料';
+const withDays = (date: string | null) =>
+  date === null ? MISSING : `${date}（${date < today ? '已過' : date === today ? '今天' : `${daysBetween(today, date)} 天後`}）`;
+
+const facts: [string, string][] = [
+  [
+    '贖回條件連續達標',
+    trigger
+      ? trigger.days === null
+        ? MISSING
+        : `${trigger.days} 天／需 ${trigger.required} 天（股價達轉換價的 ${formatPercent(trigger.ratio, { digits: 0 })}）`
+      : hasCallTerms
+        ? '目前不在適用期間'
+        : MISSING,
+  ],
+  ['最後交易日', notice ? withDays(notice.lastTradingDate) : '尚無贖回公告'],
+  [notice ? '最後轉換日' : '最後轉換日（轉換期間結束）', withDays(result.lastConversionDate)],
+  ...(notice ? [['贖回日', withDays(notice.redemptionDate)] as [string, string]] : []),
+  ['轉換價值', result.conversionValue === null ? MISSING : formatNumber(result.conversionValue)],
+  ['贖回價', result.redemptionPrice === null ? MISSING : formatNumber(result.redemptionPrice)],
+];
+---
+
+<section class="section">
+  <h2>不行動的代價<DemoTag /></h2>
+  <div class="panel">
+    <p>
+      {
+        notice ? (
+          <strong>公司已在 {notice.announcedDate} 公告贖回。</strong>
+        ) : (
+          '目前沒有贖回公告的資料。以下是假設公司贖回、持有人沒有轉換的情形。'
+        )
+      }
+      <LossText loss={result.lossPerBond} lastConversionDate={notice?.lastConversionDate ?? null} today={today} />
+    </p>
+    <dl class="facts">
+      {
+        facts.map(([name, value]) => (
+          <div>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="small muted note">
+      每張少拿的金額 =（轉換價值 − 贖回價）× 1,000，以每張面額 10 萬元計，未扣稅費。
+      {result.conversionValue === null
+        ? '不確定目前的轉換價時不計算，也不用發行時的轉換價代替。'
+        : `轉換價值用 ${priceDate} 的收盤股價計算，之後會隨股價變動。`}
+    </p>
+    <p class="small muted">買進後第二個營業日才完成交割，在最後交易日買進，可能已經來不及轉換。實際期限以公司公告與券商作業時間為準。</p>
+  </div>
+</section>

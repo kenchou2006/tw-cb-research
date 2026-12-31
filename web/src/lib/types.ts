@@ -90,6 +90,8 @@ export interface BondEvent {
   startDate: string;
   endDate: string | null;
   note: string | null;
+  /** 贖回公告的內容，不知道的為 null；其他事件為 null。startDate 是公告日，endDate 是贖回日 */
+  call: { lastTradingDate: string | null; lastConversionDate: string | null; redemptionPrice: number | null } | null;
 }
 
 export interface ConversionPriceChange {
@@ -162,6 +164,8 @@ export interface FinancialReport {
   publishedDate: string;
   debtRatio: number;
   currentRatio: number | null;
+  currentAssets: number | null;
+  currentLiabilities: number | null;
   operatingMargin: number | null;
   netMargin: number | null;
 }

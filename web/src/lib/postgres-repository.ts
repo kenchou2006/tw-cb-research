@@ -197,14 +197,18 @@ export function createPostgresRepository(connectionString: string): Repository {
       query<FinancialReport>(
         `select fiscal_year as "year", fiscal_quarter as "quarter", published_date as "publishedDate",
                 debt_ratio as "debtRatio", current_ratio as "currentRatio",
-                operating_margin as "operatingMargin", net_margin as "netMargin"
+                operating_margin as "operatingMargin", net_margin as "netMargin",
+                current_assets as "currentAssets", current_liabilities as "currentLiabilities"
          from web.company_financial where stock_id = $1 order by fiscal_year, fiscal_quarter`,
         [stockId],
       ),
     listEvents: ({ from, to, code }) =>
       query<BondEvent>(
         `select e.bond_code as "code", b.name as "bondName", e.event_type as "type",
-                e.start_date as "startDate", e.end_date as "endDate", e.note
+                e.start_date as "startDate", e.end_date as "endDate", e.note,
+                case when e.event_type = 'call' then json_build_object(
+                  'lastTradingDate', e.last_trading_date, 'lastConversionDate', e.last_conversion_date,
+                  'redemptionPrice', e.redemption_price) end as "call"
          from web.bond_event e join web.bond b using (bond_code)
          where ($1::date is null or coalesce(e.end_date, e.start_date) >= $1)
            and ($2::date is null or e.start_date <= $2)

@@ -1,0 +1,22 @@
+---
+import { formatNumber } from '../lib/format';
+
+interface Props {
+  loss: number | null;
+  /** 公告的最後轉換日 */
+  lastConversionDate: string | null;
+  today: string;
+}
+
+const { loss, lastConversionDate, today } = Astro.props;
+---
+
+{
+  lastConversionDate !== null && lastConversionDate < today
+    ? '已過最後轉換日，不能再轉換。'
+    : loss === null
+      ? '每張少拿的金額：無資料。'
+      : loss > 0
+        ? `不轉換，每張約少拿 ${formatNumber(loss, 0)} 元。`
+        : '目前轉換價值沒有高於贖回價，不轉換不會少拿。'
+}

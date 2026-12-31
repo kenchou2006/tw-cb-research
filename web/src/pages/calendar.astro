@@ -1,8 +1,11 @@
 ---
+import DemoTag from '../components/DemoTag.astro';
 import EventTable from '../components/EventTable.astro';
+import LossText from '../components/LossText.astro';
 import Layout from '../layouts/Layout.astro';
+import { activeNotice, lossPerBond } from '../lib/checks';
 import { addDays } from '../lib/dates';
-import { EVENT_LABELS } from '../lib/format';
+import { EVENT_LABELS, formatNumber } from '../lib/format';
 import { repositoryFor } from '../lib/repository';
 import type { EventType } from '../lib/types';
 
@@ -16,7 +19,21 @@ const requestedType = Astro.url.searchParams.get('type') ?? '';
 const type = Object.hasOwn(EVENT_LABELS, requestedType) ? (requestedType as EventType) : null;
 
 const to = addDays(dataDate, days);
-const events = (await repository.listEvents({ from: dataDate, to })).filter((event) => !type || event.type === type);
+const all = await repository.listEvents({ from: dataDate, to });
+const events = all.filter((event) => !type || event.type === type);
+
+// 贖回中的債券不受上方篩選影響，避免漏看期限
+const calls = all.flatMap((event) => {
+  const notice = event.type === 'call' && activeNotice([event], dataDate);
+  return notice ? [{ event, notice }] : [];
+});
+const summaries = calls.length > 0 ? await repository.listBonds() : [];
+const redemptions = calls.map(({ event, notice }) => {
+  const latest = summaries.find(({ bond }) => bond.code === event.code)?.latest;
+  const conversionValue = latest?.conversionValue ?? null;
+  return { event, notice, conversionValue, loss: lossPerBond(conversionValue, notice.redemptionPrice) };
+});
+const MISSING = '無資料';
 ---
 
 <Layout title="事件行事曆">
@@ -25,6 +42,48 @@ const events = (await repository.listEvents({ from: dataDate, to })).filter((eve
     <p class="muted">{dataDate} 至 {to}，共 {events.length} 件</p>
   </div>
 
+  {
+    redemptions.length > 0 && (
+      <section class="section">
+        <h2>不行動的代價：贖回中的債券<DemoTag /></h2>
+        <div class="panel scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">債券</th>
+                <th scope="col">如果不轉換</th>
+                <th scope="col">最後交易日</th>
+                <th scope="col">最後轉換日</th>
+                <th scope="col" class="num">轉換價值</th>
+                <th scope="col" class="num">贖回價</th>
+              </tr>
+            </thead>
+            <tbody>
+              {redemptions.map(({ event, notice, conversionValue, loss }) => (
+                <tr>
+                  <td class="nowrap">
+                    <a href={`/cb/${event.code}`}>{event.bondName}</a>
+                  </td>
+                  <td class="text">
+                    <LossText loss={loss} lastConversionDate={notice.lastConversionDate} today={dataDate} />
+                  </td>
+                  <td class="nowrap">{notice.lastTradingDate ?? MISSING}</td>
+                  <td class="nowrap">{notice.lastConversionDate ?? MISSING}</td>
+                  <td class="num">{conversionValue === null ? MISSING : formatNumber(conversionValue)}</td>
+                  <td class="num">{notice.redemptionPrice === null ? MISSING : formatNumber(notice.redemptionPrice)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted note">
+          轉換價值會隨股價變動。買進後第二個營業日才完成交割，在最後交易日買進，可能已經來不及轉換。
+        </p>
+      </section>
+    )
+  }
+
+  <h2 class="section">所有事件</h2>
   <form class="filters" method="get">
     <label>
       期間
