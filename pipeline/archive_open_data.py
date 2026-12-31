@@ -22,6 +22,7 @@ import psycopg
 
 TWSE = "https://openapi.twse.com.tw/v1"
 TPEX = "https://www.tpex.org.tw/openapi/v1"
+TAIPEI = timezone(timedelta(hours=8))
 DATE_KEYS = ("Date", "出表日期")
 # 最長的連假（農曆春節）約 11 天，超過這個天數沒有新行情就視為來源停止更新
 MAX_QUOTE_AGE = timedelta(days=14)
@@ -41,6 +42,8 @@ class Dataset:
     url: str
     daily: bool = False  # True：每個交易日一份；False：內容有變才存
     min_rows: int = 0
+    # False：來源的日期是事件日（例如未來的除息日）或沒有資料日期，改用抓取當天的臺灣日期
+    dated: bool = True
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,21 @@ DATASETS = [
     Dataset("quotes_tpex", "上櫃股票收盤行情", 11371, f"{TPEX}/tpex_mainboard_quotes", daily=True, min_rows=700),
     Dataset("cb_issuance", "轉（交）換債發行資料", 11406, f"{TPEX}/bond_ISSBD5_data", min_rows=200),
     *_reports(),
+    # 以下用來還原股價、追蹤轉換價與贖回公告、標記異常期間，都只提供最新一期
+    Dataset("exright_twse", "上市股票除權除息預告表", 89748, f"{TWSE}/exchangeReport/TWT48U_ALL", dated=False),
+    Dataset("exright_tpex", "上櫃股票除權除息計算結果表", 11633, f"{TPEX}/tpex_exright_daily", dated=False),
+    Dataset("exnotice_tpex", "上櫃股票除權除息預告表", 11634, f"{TPEX}/tpex_exright_prepost", dated=False),
+    Dataset("news_twse", "上市公司每日重大訊息", 18415, f"{TWSE}/opendata/t187ap04_L", dated=False),
+    Dataset("news_tpex", "上櫃公司每日重大訊息", 18418, f"{TPEX}/mopsfin_t187ap04_O", dated=False),
+    Dataset("punish_twse", "集中市場處置有價證券", 29082, f"{TWSE}/announcement/punish", dated=False),
+    Dataset("punish_tpex", "上櫃處置有價證券資訊", 11396, f"{TPEX}/tpex_disposal_information", dated=False),
+    Dataset("notice_twse", "集中市場注意股票", 0, f"{TWSE}/announcement/notice", dated=False),
+    Dataset("notice_tpex", "上櫃注意股票", 43470, f"{TPEX}/tpex_trading_warning_information", dated=False),
+    Dataset("halt_twse", "上市停止與恢復交易", 0, f"{TWSE}/exchangeReport/TWTAWU", dated=False),
+    Dataset("index_twse", "發行量加權股價報酬指數", 11871, f"{TWSE}/indicesReport/MFI94U", dated=False),
+    Dataset("index_tpex", "櫃買指數與報酬指數", 20219, f"{TPEX}/tpex_reward_index", dated=False),
+    Dataset("margin_twse", "上市融資融券餘額", 11680, f"{TWSE}/exchangeReport/MI_MARGN", dated=False),
+    Dataset("margin_tpex", "上櫃融券借券賣出餘額", 11632, f"{TPEX}/tpex_margin_sbl", dated=False),
 ]
 
 
@@ -84,8 +102,8 @@ def parse_date(text):
         raise BadData(f"看不懂的日期：{text!r}") from None
 
 
-def _read_rows(raw):
-    """回傳（原文, 資料日期, 去掉日期欄後仍有內容的列）。"""
+def _read_rows(raw, *, dated=True):
+    """回傳（原文, 資料日期, 有內容的列）。dated 為 False 時不看日期欄，資料日期是 None。"""
     try:
         text = raw.decode("utf-8-sig")
         rows = json.loads(text)
@@ -95,6 +113,8 @@ def _read_rows(raw):
         raise BadData("回應不是資料列清單")
     if not rows:
         return text, None, []
+    if not dated:
+        return text, None, [r for r in rows if any(str(v).strip() for v in r.values())]
     date_key = next((k for k in DATE_KEYS if k in rows[0]), None)
     if date_key is None:
         raise BadData(f"找不到日期欄位：{list(rows[0])[:5]}")
@@ -111,14 +131,14 @@ def _content_hash(rows):
 
 def check(dataset, raw, now):
     """確認內容可用並回傳 Snapshot；來源沒有資料時回傳 None，不能用時丟出 BadData。"""
-    text, day, rows = _read_rows(raw)
+    text, day, rows = _read_rows(raw, dated=dataset.dated)
     if len(rows) < dataset.min_rows:
         raise BadData(f"只有 {len(rows)} 列，預期至少 {dataset.min_rows} 列")
     if not rows:
         return None
     if dataset.daily and now.date() - day > MAX_QUOTE_AGE:
         raise BadData(f"最新資料停在 {day}")
-    return Snapshot(day, len(rows), _content_hash(rows), text)
+    return Snapshot(day or now.astimezone(TAIPEI).date(), len(rows), _content_hash(rows), text)
 
 
 def save(conn, dataset, snapshot, now):

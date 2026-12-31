@@ -73,7 +73,13 @@ jobs:
         run: |
           psql "$DATABASE_URL" -c "select dataset, data_date, row_count, octet_length(body::text) / 1024 as source_kb,
             pg_column_size(body) / 1024 as stored_kb from archive.open_data_snapshot order by snapshot_id"
+      - name: 每份存檔的欄位與第一列
+        if: ${{ !cancelled() }}
+        run: |
+          psql "$DATABASE_URL" -At -c "select dataset || ' ' || left((body -> 0)::text, 900) from archive.open_data_snapshot
+            where dataset !~ '^(income|balance)' order by snapshot_id"
       - name: 整理進資料表
+        if: ${{ !cancelled() }}
         run: python pipeline/load_open_data.py
       - name: 整理結果
         if: ${{ !cancelled() }}
