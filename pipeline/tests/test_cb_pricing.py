@@ -3,8 +3,12 @@
 from dataclasses import replace
 
 import pytest
-from benchmarks.standards import LIMITS, evaluate
-from cb_pricing import Bond, Call, Market, Put, price_bond
+
+# 只安裝其他資料處理套件的環境會略過這個檔案
+pytest.importorskip("numpy")
+
+from benchmarks.standards import LIMITS, evaluate  # noqa: E402
+from cb_pricing import Bond, Call, Market, Put, price_bond  # noqa: E402
 
 BOND = Bond(3.0, 50.0)
 MARKET = Market(50.0, 0.3, 0.015, 0.02)
@@ -58,7 +62,9 @@ def test_put_on_the_valuation_date_sets_the_floor():
 
 def test_more_days_already_met_means_an_earlier_call_and_a_lower_price():
     prices = [
-        price_bond(replace(BOND, call=Call(0, 2.9, consecutive_days=30, days_met=d)), replace(MARKET, stock_price=66.0)).price
+        price_bond(
+            replace(BOND, call=Call(0, 2.9, consecutive_days=30, days_met=d)), replace(MARKET, stock_price=66.0)
+        ).price
         for d in (0, 10, 20, 29)
     ]
     assert prices == sorted(prices, reverse=True)

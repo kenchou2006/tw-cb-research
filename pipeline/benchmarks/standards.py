@@ -54,7 +54,13 @@ def closed_form_cases(seed: int | None = None):
     else:
         rng = random.Random(seed)
         grid = [
-            (rng.uniform(0.5, 1.8), rng.uniform(0.3, 5), rng.uniform(0.15, 0.6), rng.uniform(0, 0.06), rng.uniform(0, 0.05))
+            (
+                rng.uniform(0.5, 1.8),
+                rng.uniform(0.3, 5),
+                rng.uniform(0.15, 0.6),
+                rng.uniform(0, 0.06),
+                rng.uniform(0, 0.05),
+            )
             for _ in range(60)
         ]
     for moneyness, t, vol, spread, q in grid:
@@ -107,8 +113,11 @@ def synthetic_contracts(seed: int, count: int):
         puts = (Put(rng.uniform(0.1, 0.9) * t, rng.uniform(100, 103)),) if rng.random() < 0.6 else ()
         call = Call(rng.choice([0.0, 0.2]), t - 40 / 365, 100.0, 1.3, rng.choice([1, 30]))
         bond = Bond(t, 50.0, puts=puts, call=call, redemption=rng.choice([100.0, 101.5]))
-        yield bond, Market(
-            50.0 * rng.uniform(0.5, 1.25), rng.uniform(0.15, 0.6), rng.uniform(0.01, 0.02), rng.uniform(0.0, 0.05)
+        yield (
+            bond,
+            Market(
+                50.0 * rng.uniform(0.5, 1.25), rng.uniform(0.15, 0.6), rng.uniform(0.01, 0.02), rng.uniform(0.0, 0.05)
+            ),
         )
 
 
@@ -126,13 +135,17 @@ def violations(seed: int, count: int = 25) -> list[str]:
             "低於轉換價值": callable_.price >= bond.conversion_ratio * m.stock_price - 1e-9,
             "拆分加總不等於價格": abs(callable_.debt + callable_.equity - callable_.price) < 1e-9,
             "可贖回反而較貴": price_bond(bond, no_spread).price <= price_bond(plain, no_spread).price + tolerance,
-            "股價上漲反而較便宜": price_bond(plain, replace(m, stock_price=m.stock_price * 1.02)).price >= base - tolerance,
-            "利差擴大反而較貴": price_bond(plain, replace(m, credit_spread=m.credit_spread + 0.01)).price <= base + tolerance,
+            "股價上漲反而較便宜": price_bond(plain, replace(m, stock_price=m.stock_price * 1.02)).price
+            >= base - tolerance,
+            "利差擴大反而較貴": price_bond(plain, replace(m, credit_spread=m.credit_spread + 0.01)).price
+            <= base + tolerance,
             "波動度上升反而較便宜": price_bond(plain, replace(no_spread, volatility=m.volatility + 0.02)).price
             >= price_bond(plain, no_spread).price - tolerance,
             "可賣回反而較便宜": price_bond(plain, no_spread).price
             >= price_bond(replace(plain, puts=()), no_spread).price - tolerance,
-            "連續天數較長反而較便宜": price_bond(replace(bond, call=replace(bond.call, consecutive_days=30)), no_spread).price
+            "連續天數較長反而較便宜": price_bond(
+                replace(bond, call=replace(bond.call, consecutive_days=30)), no_spread
+            ).price
             >= price_bond(replace(bond, call=replace(bond.call, consecutive_days=1)), no_spread).price - tolerance,
         }
         found += [f"合約 {i}：{name}" for name, ok in checks.items() if not ok]
@@ -152,11 +165,10 @@ def evaluate(seed: int = 116, holdout: bool = False) -> dict:
     bond, m, expected = literature_case()
     result["literature"] = abs(price_bond(bond, m).price - expected)
     for group in ("quantlib", "pde"):
-        result[group] = max(abs(price_bond(*reference_bond(c)).price - c["price"]) for c in REFERENCES[name])
+        cases = REFERENCES["pde_holdout" if holdout and group == "pde" else group]
+        result[group] = max(abs(price_bond(*reference_bond(c)).price - c["price"]) for c in cases)
     contracts = list(synthetic_contracts(seed, 25))
-    result["convergence"] = max(
-        abs(price_bond(b, m).price - price_bond(b, m, refine=4).price) for b, m in contracts
-    )
+    result["convergence"] = max(abs(price_bond(b, m).price - price_bond(b, m, refine=4).price) for b, m in contracts)
     group = "path_dependent_call_holdout" if holdout else "path_dependent_call"
     result["path_dependent_call"] = max(
         abs(price_bond(Bond(c["years"], 50.0, call=Call(c["start"], c["end"], 100.0, 1.3, 30, c["days_met"])),

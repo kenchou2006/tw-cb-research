@@ -45,9 +45,7 @@ def quantlib_price(c: dict, steps: int) -> float:
     schedule = ql.Schedule(today, end, ql.Period(ql.Once), ql.NullCalendar(), ql.Unadjusted, ql.Unadjusted,
                            ql.DateGeneration.Backward, False)  # fmt: skip
     bond = ql.ConvertibleZeroCouponBond(ql.AmericanExercise(today, end), 2.0, calls, today, 0, count, schedule, 100.0)
-    bond.setPricingEngine(
-        ql.BinomialCRRConvertibleEngine(process, steps, ql.QuoteHandle(ql.SimpleQuote(c["spread"])))
-    )
+    bond.setPricingEngine(ql.BinomialCRRConvertibleEngine(process, steps, ql.QuoteHandle(ql.SimpleQuote(c["spread"]))))
     return bond.NPV()
 
 
@@ -226,7 +224,13 @@ if __name__ == "__main__":
         print(c)
     if "--no-monte-carlo" in sys.argv:
         target = Path(__file__).parent / "references.json"
-        target.write_text(json.dumps(json.loads(target.read_text()) | {"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout}, indent=1) + "\n")
+        target.write_text(
+            json.dumps(
+                json.loads(target.read_text()) | {"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout},
+                indent=1,
+            )
+            + "\n"
+        )
         sys.exit()
     groups = {
         "path_dependent_call": [
@@ -245,4 +249,6 @@ if __name__ == "__main__":
             c["price"], c["standard_error"] = round(price, 4), round(error, 4)
             print(c)
     target = Path(__file__).parent / "references.json"
-    target.write_text(json.dumps({"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout, **groups}, indent=1) + "\n")
+    target.write_text(
+        json.dumps({"quantlib": quantlib, "pde": pde, "pde_holdout": pde_holdout, **groups}, indent=1) + "\n"
+    )

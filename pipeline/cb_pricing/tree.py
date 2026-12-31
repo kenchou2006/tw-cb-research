@@ -111,7 +111,6 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
         top = min(top, max(x0, math.log(barrier)) + margin)
     x = anchor + h * np.arange(math.floor((x0 - reach - anchor) / h), math.ceil((top - anchor) / h) + 1)
     cv = np.exp(x)
-    above = cv >= barrier * (1 - 1e-12) if barrier else np.ones(len(x), bool)
 
     put_prices = {p.time: p.price for p in bond.puts}
     coupon_dates = [t for t in bond.coupon_times] if bond.coupon else []
@@ -208,7 +207,10 @@ def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> 
         if counting and i and abs(day - round(day)) < 1e-6:
             (all_nodes, never, debt, equity), (_, _, debt_runs, equity_runs) = blocks
             if call.start - 1e-9 <= times[i] <= call.end + 1e-9:
-                (debt, debt_runs), (equity, equity_runs) = observe_close(debt, debt_runs), observe_close(equity, equity_runs)
+                (debt, debt_runs), (equity, equity_runs) = (
+                    observe_close(debt, debt_runs),
+                    observe_close(equity, equity_runs),
+                )
             else:
                 debt_runs, equity_runs = np.tile(debt[near], shape), np.tile(equity[near], shape)
             blocks = [(all_nodes, never, debt, equity), (near, due, debt_runs, equity_runs)]
