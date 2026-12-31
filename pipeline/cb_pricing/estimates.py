@@ -47,8 +47,10 @@ def historical_volatility(closes: Sequence[float | None]) -> VolatilityEstimate:
     value = math.sqrt(sum(squares) / sum(spans) * TRADING_DAYS_PER_YEAR)
     if value == 0:
         raise ValueError("股價完全沒有變動，無法估計波動度")
-    # 各段報酬為常態時，變異數估計的相對標準誤是 √(2Σ天數²) ÷ Σ天數，波動度再減半
-    error = value * math.sqrt(sum(s * s for s in spans) / 2) / sum(spans)
+    # 用各段實際的離散程度算標準誤，不假設常態；股價常有極端報酬，常態公式會低估
+    daily_variance = value * value / TRADING_DAYS_PER_YEAR
+    scatter = math.sqrt(sum((sq - daily_variance * days) ** 2 for sq, days in zip(squares, spans, strict=True)))
+    error = value * scatter / sum(spans) / daily_variance / 2
     return VolatilityEstimate(value, error, len(spans))
 
 

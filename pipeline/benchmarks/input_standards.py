@@ -338,6 +338,10 @@ def recovered_deviation(seed: int, count: int = 60) -> tuple[float, float]:
     return abs(float(np.mean(errors))), float(np.std(errors))
 
 
+# 第一組保留題（種子 2718，波動度 0.27、0.48、0.7）第 4 輪用過後，改用這一組
+HOLDOUT = (1618, (0.24, 0.42, 0.75))
+
+
 def evaluate(seed: int = 116, volatilities=(0.2, 0.35, 0.6)) -> dict:
     result = volatility_checks(seed, volatilities) | merton_checks(seed) | default_checks(seed) | curve_checks(seed)
     details = daily_mistakes()
@@ -350,7 +354,7 @@ def evaluate(seed: int = 116, volatilities=(0.2, 0.35, 0.6)) -> dict:
 if __name__ == "__main__":
     import sys
 
-    outcome = evaluate(2718, (0.27, 0.48, 0.7)) if "--holdout" in sys.argv else evaluate()
+    outcome = evaluate(*HOLDOUT) if "--holdout" in sys.argv else evaluate()
     for key, limit in LIMITS.items():
         print(f"{'未過' if key in outcome['failed'] else '通過'}  {key:24} {outcome[key]:11.6f}  門檻 {limit}")
     print("\n".join(outcome["mistake_details"]))
