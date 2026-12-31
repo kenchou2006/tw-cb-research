@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import sys
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -174,6 +175,18 @@ def test_each_month_is_saved_once_and_corrections_are_kept(connect, save):
     assert save(CUSTODY, month(("11512", "99589", "15000", "88"))) == "saved", "數字相同也是新的月份"
     assert rows(connect, "data_date, revision") == [
         (date(2026, 11, 30), 1), (date(2026, 11, 30), 2), (date(2026, 12, 31), 1)]
+
+
+def test_custody_source_reads_the_published_columns():
+    """欄位與第一列照 2026 年 11 月的來源檔。"""
+    source = next(d for d in a.DATASETS if d.name == "cb_custody")
+    raw = ("資料年月,可轉換公司債代號,可轉換公司債名稱,本月底保管張數,前月底保管張數,增減數額,增減百分比,發行張數,集保股東戶數\r\n"
+           "11511,99589,世紀鋼九,15000,0,15000,100.00,15000,87\r\n").encode()
+    found = a.check(replace(source, min_rows=1), raw, NOW)
+    assert (found.data_date, found.row_count) == (date(2026, 11, 30), 1)
+    assert json.loads(found.text)[0]["集保股東戶數"] == "87"
+    with pytest.raises(a.BadData, match="預期至少"):
+        a.check(source, raw, NOW)
 
 
 def test_monthly_source_may_be_late_but_not_stopped():
