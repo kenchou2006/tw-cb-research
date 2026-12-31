@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 
 import numpy as np
+
 from cb_pricing import TRADING_DAYS_PER_YEAR, Bond, Call, DefaultModel, Market, Put, price_bond, price_curve
 from cb_pricing.daily import CallTerm, StockDay, Terms, deviation, value_day
 from cb_pricing.estimates import historical_volatility, merton
@@ -108,7 +109,9 @@ def merton_checks(seed: int) -> dict:
     # Hull 教科書範例：股權 3、股權波動度 80%、一年後到期負債 10、利率 5%
     hull = merton(equity=3.0, equity_volatility=0.8, debt=10.0, risk_free_rate=0.05, years=1.0)
     literature = max(
-        abs(hull.asset_value / 12.40 - 1), abs(hull.asset_volatility / 0.2123 - 1), abs(hull.default_probability / 0.127 - 1)
+        abs(hull.asset_value / 12.40 - 1),
+        abs(hull.asset_volatility / 0.2123 - 1),
+        abs(hull.default_probability / 0.127 - 1),
     )
     rng, worst, mistakes = random.Random(seed), 0.0, 0
     from statistics import NormalDist
@@ -143,7 +146,9 @@ def default_checks(seed: int) -> dict:
         (price_bond(bond, market, model=DefaultModel(recovery=0.0, stock_drop=drop)).price, value)
         for drop, value in ((0.0, 124.9178), (1.0, 122.7316))
     ]
-    published.append((price_bond(bond, replace(market, credit_spread=0.0), model=DefaultModel(0.0, 0.0)).price, 125.9529))
+    published.append(
+        (price_bond(bond, replace(market, credit_spread=0.0), model=DefaultModel(0.0, 0.0)).price, 125.9529)
+    )
     rng = random.Random(seed)
 
     closed = 0.0
@@ -171,7 +176,10 @@ def default_checks(seed: int) -> dict:
     contracts = list(synthetic_contracts(seed, 12))
     model = DefaultModel(recovery=0.4, stock_drop=0.3)
     zero = max(
-        abs(price_bond(b, replace(m, credit_spread=0.0), model=model).price - price_bond(b, replace(m, credit_spread=0.0)).price)
+        abs(
+            price_bond(b, replace(m, credit_spread=0.0), model=model).price
+            - price_bond(b, replace(m, credit_spread=0.0)).price
+        )
         for b, m in contracts
     )
     convergence, violations = 0.0, 0
@@ -198,21 +206,28 @@ def default_checks(seed: int) -> dict:
 def curve_checks(seed: int) -> dict:
     changes = (-0.2, -0.1, 0.0, 0.1, 0.2)
     worst, seconds = 0.0, 0.0
-    for index, (bond, market) in enumerate(synthetic_contracts(seed, 8)):
+    timed = 0
+    for bond, market in synthetic_contracts(seed, 8):
         stocks = [market.stock_price * (1 + c) for c in changes]
         curve = price_curve(bond, market, stocks)
         for stock, value in zip(stocks, curve, strict=True):
             single = price_bond(bond, replace(market, stock_price=stock))
             worst = max(worst, abs(value.price - single.price), abs(value.delta - single.delta))
-        if index < 2:
-            started = time.perf_counter()
-            for dv in (-0.05, 0.0, 0.05):
-                for ds in (-0.01, 0.0, 0.01):
-                    shifted = replace(
-                        market, volatility=market.volatility + dv, credit_spread=max(0.0, market.credit_spread + ds)
-                    )
-                    price_curve(bond, shifted, stocks)
-            seconds = max(seconds, time.perf_counter() - started)
+        # 只計時最慢的一類：要逐日追蹤連續天數的合約
+        if bond.call.consecutive_days > 1 and timed < 2:
+            timed += 1
+            elapsed = []
+            # 共用機器的速度會忽快忽慢，取三次中最快的一次
+            for _ in range(3):
+                started = time.perf_counter()
+                for dv in (-0.05, 0.0, 0.05):
+                    for ds in (-0.01, 0.0, 0.01):
+                        shifted = replace(
+                            market, volatility=market.volatility + dv, credit_spread=max(0.0, market.credit_spread + ds)
+                        )
+                        price_curve(bond, shifted, stocks)
+                elapsed.append(time.perf_counter() - started)
+            seconds = max(seconds, min(elapsed))
     return {"curve": worst, "scenario_seconds": seconds}
 
 
@@ -259,7 +274,9 @@ def daily_mistakes() -> list[str]:
 
     changed = [d if d.date <= today else replace(d, close=1.0) for d in history]
     check("用到評價日之後的股價", run(changed) == base and run(history[:161]) == base)
-    check("沒有依生效日套用轉換價", base.conversion_price == 48.0 and run(day=history[149].date).conversion_price == 50.0)
+    check(
+        "沒有依生效日套用轉換價", base.conversion_price == 48.0 and run(day=history[149].date).conversion_price == 50.0
+    )
     split = [replace(d, close=d.close * 2, adjustment_factor=0.5) if d.date < history[100].date else d for d in history]
     check("沒有還原除權息", abs(run(split).volatility - base.volatility) < 1e-9)
     check("沒有用未還原收盤價計算轉換價值", run(split).stock_price == history[160].close)

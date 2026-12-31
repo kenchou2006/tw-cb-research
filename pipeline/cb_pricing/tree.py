@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import functools
 import itertools
 import math
 from collections.abc import Sequence
@@ -32,6 +33,8 @@ def accrued(bond: Bond, t: float) -> float:
     return bond.coupon * max(0.0, 1 - (min(upcoming) - t) / bond.coupon_period)
 
 
+# 情境計算會用同一份契約重複求解
+@functools.lru_cache(maxsize=16)
 def time_grid(bond: Bond, step: float, counting: bool) -> np.ndarray:
     """契約日期（要計算連續天數時再加上每日收盤）之間各自等分，每步不超過 step。"""
     dates = {0.0, bond.maturity, bond.conversion_start, *(p.time for p in bond.puts), *bond.coupon_times}
@@ -150,12 +153,16 @@ def solve(
     h = vol * math.sqrt(3 * step)
     barrier = call.trigger_ratio * bond.face if call and call.trigger_ratio is not None else None
     # 要連續多日達標時，每天只看一次收盤價，門檻放在兩個節點中間最準
-    anchor = (math.log(barrier) + (h / 2 if counting else 0.0)) if barrier else math.log(bond.conversion_ratio * market.stock_price)
+    anchor = (
+        (math.log(barrier) + (h / 2 if counting else 0.0))
+        if barrier
+        else math.log(bond.conversion_ratio * market.stock_price)
+    )
     reach = WIDTH * vol * math.sqrt(bond.maturity) + abs(drift) * bond.maturity + 3 * h
     top = highest + reach
     if barrier:
         # 股價遠高於門檻時必定很快被贖回，價值就是轉換價值，更高的節點不必計算
-        until_called = call.consecutive_days / TRADING_DAYS_PER_YEAR + call.start + bond.maturity - call.end
+        until_called = max(call.start + call.consecutive_days / TRADING_DAYS_PER_YEAR, bond.maturity - call.end)
         margin = WIDTH * vol * math.sqrt(max(until_called, 0.0)) + 3 * h
         top = min(top, max(highest, math.log(barrier)) + margin)
     x = anchor + h * np.arange(math.floor((lowest - reach - anchor) / h), math.ceil((top - anchor) / h) + 1)
@@ -168,64 +175,58 @@ def solve(
     def on(dates, t):
         return next((d for d in dates if abs(d - t) < 1e-9), None)
 
-    def exercise(t, cv, callable_now, debt, equity):
-        """依序處理贖回、賣回、轉換，直接改寫傳入的陣列。"""
+    def exercise(t, cv, callable_now, parts):
+        """依序處理贖回、賣回、轉換，直接改寫 parts（第 0 列債券部分、第 1 列股權部分）。
+
+        callable_now 是股價條件已符合贖回的節點範圍。
+        """
         convertible = bond.conversion_start - 1e-9 <= t <= conversion_end + 1e-9
         interest = accrued(bond, t)
-        if callable_now is not None and call and call.start - 1e-9 <= t <= call.end + 1e-9:
-            limit = np.maximum(call.price + interest, cv if convertible else np.zeros_like(cv))
-            # 要連續達標時只有最後一列可贖回
-            row = -1 if counting and debt.ndim == 2 else slice(None)
-            called = callable_now & (debt[row] + equity[row] > limit)
-            debt[row][called] = 0.0
-            equity[row][called] = limit[called]
+        if call and call.start - 1e-9 <= t <= call.end + 1e-9:
+            price = call.price + interest
+            limit = np.maximum(price, cv[callable_now]) if convertible else np.full_like(cv[callable_now], price)
+            region = parts[:, callable_now]
+            called = region[0] + region[1] > limit
+            region[0][called], region[1][called] = 0.0, limit[called]
         put = on(put_prices, t)
         if put is not None:
             floor = put_prices[put] + interest
-            share = exercised_share(floor - debt - equity)
-            debt, equity = share * floor + (1 - share) * debt, (1 - share) * equity
+            share = exercised_share(floor - parts[0] - parts[1])
+            parts *= 1 - share
+            parts[0] += share * floor
         if convertible:
-            converted = debt + equity < cv
-            if converted.any():
-                debt[converted] = 0.0
-                np.copyto(equity, cv, where=converted)
-        return debt, equity
+            converted = parts[0] + parts[1] < cv
+            parts[0][converted], parts[1][converted] = 0.0, cv[converted]
 
     # 到期時轉換就領不到最後一期票息
     final = bond.redemption + (bond.coupon if on(coupon_dates, bond.maturity) is not None else 0.0)
     if conversion_end >= bond.maturity - 1e-9:
-        debt, equity = smooth_payoff(x, h, final)
+        parts = np.array(smooth_payoff(x, h, final))
     else:
-        debt, equity = np.full(len(x), final), np.zeros(len(x))
+        parts = np.array([np.full(len(x), final), np.zeros(len(x))])
 
-    if hazard:
-        default_value = np.maximum(cv * (1 - model.stock_drop), model.recovery * bond.face)
-
-    # 每一塊是 (節點範圍, 可否贖回, 債券部分, 股權部分)。
-    # 第一塊是一般狀態。要連續達標時，另有一塊存「已連續 1、2、…天達標」的各列：
+    # 各種狀態首尾相接成一個長陣列：先是一般狀態，要連續達標時，後面再接「已連續 1、2、…天達標」。
     # 這些狀態昨天收盤時高於門檻，所以只需要門檻附近以上的節點。
     if counting:
         first_met = int(np.searchsorted(x, math.log(barrier)))
         start = max(first_met - steps_per_day - 8, 0)
-        near = slice(start, None)
-        due = np.ones(len(x) - start, bool)
-        shape = (call.consecutive_days, 1)
-        blocks = [
-            (slice(None), None, debt, equity),
-            (near, due, np.tile(debt[near], shape), np.tile(equity[near], shape)),
-        ]
+        width, runs = len(x) - start, call.consecutive_days
+        near = np.arange(start, len(x))
+        node = np.concatenate([np.arange(len(x)), np.tile(near, runs)])
+        first = np.concatenate([[0], len(x) + width * np.arange(runs)])
+        callable_now = slice(first[runs], None)
+        # 收盤後的狀態位置：達標則天數加 1（已滿則不變），未達標則回到一般狀態
+        state = np.concatenate([np.zeros(len(x), int), np.repeat(np.arange(1, runs + 1), width)])
+        after_close = np.where(node >= first_met, len(x) + width * np.minimum(state, runs - 1) + node - start, node)
+        parts = parts[:, node]
     else:
-        blocks = [(slice(None), cv >= barrier * (1 - 1e-12) if barrier else np.ones(len(x), bool), debt, equity)]
-
-    def observe_close(plain, runs):
-        """收盤後更新天數：達標加 1（已滿則不變），未達標歸零。"""
-        met = slice(first_met - start, None)
-        after = np.tile(plain[near], (len(runs), 1))
-        after[:-1, met] = runs[1:, met]
-        after[-1, met] = runs[-1, met]
-        before = plain.copy()
-        before[first_met:] = runs[0, met]
-        return before, after
+        node, first = np.arange(len(x)), np.array([0])
+        callable_now = slice(int(np.searchsorted(cv, barrier * (1 - 1e-12))) if barrier else 0, None)
+    last = np.append(first[1:], len(node)) - 1
+    values = cv[node]
+    default_value = np.zeros((2, len(node)))
+    if hazard:
+        default_value[1] = np.maximum(values * (1 - model.stock_drop), model.recovery * bond.face)
 
     for i in range(n - 1, -1, -1):
         dt = times[i + 1] - times[i]
@@ -233,68 +234,51 @@ def solve(
         if i == n - 1:
             # 到期損益取區間平均，等於多了 h²/12 的變異數，在最後一步扣回
             variance = max(variance - h * h / 12, 0.0)
-        second, first = (variance + (drift * dt) ** 2) / h**2, drift * dt / h
-        up, down = (second + first) / 2, (second - first) / 2
-        debt_discount, equity_discount = math.exp(-debt_rate * dt), math.exp(-equity_rate * dt)
-        growth = math.exp(carry * dt)
+        second, slope = (variance + (drift * dt) ** 2) / h**2, drift * dt / h
+        up, down = (second + slope) / 2, (second - slope) / 2
+        discount = np.array([[math.exp(-debt_rate * dt)], [math.exp(-equity_rate * dt)]])
+        to_up, to_same, to_down = up * discount, (1 - up - down) * discount, down * discount
+        # 最高節點的債券部分不變，股權部分隨股價成長
+        to_edge = discount * np.array([[1.0], [math.exp(carry * dt)]])
 
-        def hold(v, discount, edge_growth, up=up, down=down):
-            out = np.empty_like(v)
-            inner, scratch = out[..., 1:-1], np.empty_like(v[..., 1:-1])
-            np.multiply(v[..., 1:-1], (1 - up - down) * discount, out=inner)
-            inner += np.multiply(v[..., 2:], up * discount, out=scratch)
-            inner += np.multiply(v[..., :-2], down * discount, out=scratch)
-            out[..., 0], out[..., -1] = v[..., 0] * discount, v[..., -1] * edge_growth * discount
+        def hold(v, to_up=to_up, to_same=to_same, to_down=to_down, to_edge=to_edge, discount=discount):
+            out = v * to_same
+            out[:, :-1] += v[:, 1:] * to_up
+            out[:, 1:] += v[:, :-1] * to_down
+            out[:, first], out[:, last] = v[:, first] * discount, v[:, last] * to_edge
             return out
 
+        parts = hold(parts)
         if hazard:
             # 這一步內違約所得的現值，取頭尾平均
-            on_default = hazard * dt / 2 * (default_value + hold(default_value, equity_discount, growth))
-        coupon = bond.coupon if on(coupon_dates, times[i]) is not None else 0.0
-        updated = []
-        for nodes, callable_now, block_debt, block_equity in blocks:
-            block_debt, block_equity = hold(block_debt, debt_discount, 1.0), hold(block_equity, equity_discount, growth)
-            if hazard:
-                block_equity += on_default[nodes]
-            if i:
-                block_debt, block_equity = exercise(times[i], cv[nodes], callable_now, block_debt, block_equity)
-                block_debt = block_debt + coupon
-            updated.append((nodes, callable_now, block_debt, block_equity))
-        blocks = updated
-
+            parts += hazard * dt / 2 * (default_value + hold(default_value))
+        if i:
+            exercise(times[i], values, callable_now, parts)
+            if on(coupon_dates, times[i]) is not None:
+                parts[0] += bond.coupon
         day = times[i] * TRADING_DAYS_PER_YEAR
         if counting and i and abs(day - round(day)) < 1e-6:
-            (all_nodes, never, debt, equity), (_, _, debt_runs, equity_runs) = blocks
-            if call.start - 1e-9 <= times[i] <= call.end + 1e-9:
-                (debt, debt_runs), (equity, equity_runs) = (
-                    observe_close(debt, debt_runs),
-                    observe_close(equity, equity_runs),
-                )
-            else:
-                debt_runs, equity_runs = np.tile(debt[near], shape), np.tile(equity[near], shape)
-            blocks = [(all_nodes, never, debt, equity), (near, due, debt_runs, equity_runs)]
+            in_call_period = call.start - 1e-9 <= times[i] <= call.end + 1e-9
+            parts = parts[:, after_close if in_call_period else node]
 
     def value_now(stock: float) -> Valuation:
         """在節點間內插出目前股價的續抱價值，再檢查能否立即贖回、賣回、轉換。"""
         cv0 = bond.conversion_ratio * stock
-        nodes, _, debt, equity = blocks[0]
+        # 已連續達標表示今天收盤高於門檻，目前股價一定在該狀態的範圍內
         days_met = call.days_met if counting and cv0 >= barrier * (1 - 1e-9) else 0
-        if days_met:
-            # 已連續達標表示今天收盤高於門檻，目前股價一定在這一塊的範圍內
-            nodes, _, debt_runs, equity_runs = blocks[1]
-            debt, equity = debt_runs[days_met - 1], equity_runs[days_met - 1]
-        grid = x[nodes]
+        here = slice(first[days_met], last[days_met] + 1)
+        grid = x[node[here]]
         position = (math.log(cv0) - grid[0]) / h
         k = min(max(int(position + 1e-9) - 1, 0), len(grid) - 4)
         weights, slopes = lagrange(position - k)
-        held = np.array([weights @ debt[k : k + 4]]), np.array([weights @ equity[k : k + 4]])
-        if counting:
-            triggered = np.array([days_met == call.consecutive_days])
-        else:
-            triggered = np.array([barrier is None or cv0 >= barrier])
-        now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *(v.copy() for v in held)))
-        if now_debt == held[0][0] and now_equity == held[1][0]:
-            delta = float(slopes @ (debt + equity)[k : k + 4]) / h / cv0
+        nearby = parts[:, here][:, k : k + 4]
+        held = nearby @ weights
+        triggered = days_met == call.consecutive_days if counting else barrier is None or cv0 >= barrier
+        now = held[:, None].copy()
+        exercise(0.0, np.array([cv0]), slice(0 if triggered else 1, None), now)
+        now_debt, now_equity = float(now[0, 0]), float(now[1, 0])
+        if (now[:, 0] == held).all():
+            delta = float(slopes @ nearby.sum(axis=0)) / h / cv0
         else:
             delta = 1.0 if now_equity == cv0 else 0.0
         return Valuation(now_debt + now_equity, now_debt, now_equity, delta)
