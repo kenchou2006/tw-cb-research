@@ -79,11 +79,36 @@ TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipe
 - 保險業、金控業與銀行業的營業收入和營業利益留空，因為來源欄位錯位或沒有對應欄位。
 - 來源沒有可轉債行情、轉換價調整紀錄、除權息、贖回條件與到期贖回價，這些欄位都留空。
 
-`.github/workflows/load-open-data.yml` 在每次存檔成功後執行。首次設定：
+### 除權息、處置與重大訊息
+
+`load_events.py` 接在 `load_open_data.py` 之後執行，把可轉債發行公司的事件整理進 `core`，並重算還原係數。
+
+- **還原係數**：最新一天是 1，往回遇到除權息就累乘「參考價 ÷ 前一日收盤價」。上櫃用公布的參考價，上市依預告的股利與配股率計算。
+- **不能確定時留空**：金額還沒公布、股價跳動超過漲跌幅限制卻沒有對應事件（例如減資），或停止成交超過 5 個交易日，更早的日子都不還原，也就不會用來估計波動度。
+- 5 個交易日以內就恢復交易、幅度又在 10% 以內的減資看不出來，正式計算前要對照重大訊息。
+- `core.bond_news` 只放主旨提到轉換公司債、轉換價、減資或面額的重大訊息，是查證的線索，不會自動改轉換價或贖回公告。
+
+`.github/workflows/load-open-data.yml` 在每次存檔後執行。首次設定：
 
 1. 對 Neon 依序執行 `db/migrations/` 裡還沒執行過的檔案。
 2. 在 Neon 主控台按 Connect，Role 選 `open_data_loader`，複製連線字串。
 3. 在 GitHub 存放庫的 Settings → Secrets and variables → Actions 新增 `OPEN_DATA_LOADER_URL`，貼上連線字串。
+
+## 匯入人工查證的條款
+
+到期贖回價、贖回條款與歷次轉換價沒有開放資料，要逐檔查發行辦法與公告，填進兩個 CSV 再匯入。欄位說明在 `import_terms.py` 開頭。
+
+```sh
+python pipeline/import_terms.py 條款.csv 轉換價.csv --check           # 只檢查，不連資料庫
+DATABASE_URL=... python pipeline/import_terms.py 條款.csv 轉換價.csv   # 檢查後寫入
+```
+
+- 任何一列有問題就全部不寫入，並列出每個問題在第幾列。
+- 會和開放資料的發行日、發行時轉換價與到期日核對，不一致就停止。
+- 確定沒有贖回條款時，五個贖回欄位都留空；還沒查證的債券不要放進檔案。
+- 重新匯入會取代同一檔債券先前的內容。
+- 來源預設不公開。`.gitignore` 已排除 CSV，不會進公開存放庫。
+- 執行帳號要能修改 `core.bond`，請用資料庫擁有者的連線字串，在自己的電腦執行。
 
 ## 計算理論價
 
@@ -97,16 +122,16 @@ DATABASE_URL=... python pipeline/value_bonds.py --recompute                     
 DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60                    # 研究計畫方案二的基準；與 120 日的結果分開存
 ```
 
-目前只用編造的資料測試過。**真實債券還不能評價**，因為下列輸入都還沒有來源，也還沒有設定排程：
+目前只用編造的資料測試過。**真實債券還不能評價**，因為部分輸入還沒有資料，也還沒有設定排程：
 
-| 需要的輸入 | 資料表 |
-| --- | --- |
-| 評價日前 121 個交易日的股價與除權息還原係數 | `core.stock_daily_price` |
-| 轉換價調整紀錄，且 `conversion_price_known_through` 涵蓋評價日 | `core.conversion_price`、`core.bond` |
-| 到期贖回價 | `core.bond` |
-| 贖回條款，核對完整後把 `call_terms_known` 設為 true | `core.call_term`、`core.bond` |
-| 62 天內的公債殖利率 | `core.risk_free_rate` |
-| 信用利差 | `core.credit_spread` |
+| 需要的輸入 | 資料表 | 目前的來源 |
+| --- | --- | --- |
+| 評價日前 121 個（或 61 個）交易日的股價與還原係數 | `core.stock_daily_price` | 每日存檔開始後累積 |
+| 轉換價調整紀錄，且 `conversion_price_known_through` 涵蓋評價日 | `core.conversion_price`、`core.bond` | `import_terms.py`，或授權資料庫 |
+| 到期贖回價 | `core.bond` | `import_terms.py`，或授權資料庫 |
+| 贖回條款，`call_terms_known` 為 true | `core.call_term`、`core.bond` | `import_terms.py`，或授權資料庫 |
+| 62 天內的公債殖利率 | `core.risk_free_rate` | RATE_SOURCE |
+| 信用利差 | `core.credit_spread` | 還沒有；要先決定分級方式與三組利差的數值 |
 
 - 情境結果只保留每檔最新一天（45 種）與每月最後一個交易日（股價不變的 9 種，用來判斷偏誤是否穩定）。
 - 缺少任何一項就不評價，不用預設值代替，原因記在 `core.valuation_skip`。
