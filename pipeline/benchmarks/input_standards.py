@@ -83,7 +83,7 @@ def simulate_closes(rng, volatility, days, paths, *, start=60.0, missing=0.0, li
 
 def volatility_checks(seed: int, volatilities) -> dict:
     rng = np.random.default_rng(seed)
-    n, paths = 120, 1200
+    n, paths = 120, 4000
     biases, efficiency, stated = [], [], []
     for sigma in volatilities:
         for missing, limited in ((0.0, False), (0.3, False), (0.0, True), (0.2, True)):
@@ -124,10 +124,11 @@ def merton_checks(seed: int) -> dict:
             continue
         result = merton(equity, cdf(d1) * v / equity * s, debt, r, t)
         worst = max(worst, abs(result.asset_value / v - 1), abs(result.asset_volatility / s - 1))
-        base = merton(50, 0.4, debt, r, t).credit_spread
-        mistakes += merton(50, 0.45, debt, r, t).credit_spread < base - 1e-9
-        mistakes += merton(50, 0.4, debt * 1.1, r, t).credit_spread < base - 1e-9
-        mistakes += base < 0
+        base = merton(50, 0.4, debt, r, t)
+        mistakes += merton(50, 0.45, debt, r, t).credit_spread < base.credit_spread - 1e-9
+        # 固定股權波動度時，負債增加不一定使利差上升，但違約機率一定上升
+        mistakes += merton(50, 0.4, debt * 1.1, r, t).default_probability < base.default_probability - 1e-9
+        mistakes += base.credit_spread < 0
     mistakes += merton(50, 0.4, 0.0, 0.015, 3).credit_spread != 0
     return {"merton_literature": literature, "merton_round_trip": worst, "merton_order_violations": mistakes}
 

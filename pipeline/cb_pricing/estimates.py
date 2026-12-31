@@ -9,6 +9,10 @@ from statistics import NormalDist
 
 from .contracts import TRADING_DAYS_PER_YEAR
 
+# 漲跌幅限制 10%；升降單位會讓漲跌停的實際幅度略小於 10%。
+# 超過 10% 的變動不是漲跌停，例如上市初期沒有漲跌幅限制。
+LIMIT_MOVE = (0.095, 0.1005)
+
 _cdf = NormalDist().cdf
 
 
@@ -20,16 +24,32 @@ class VolatilityEstimate:
 
 
 def historical_volatility(closes: Sequence[float | None]) -> VolatilityEstimate:
-    """年化歷史波動度。closes 是逐個交易日的還原收盤價，無成交為 None。"""
-    prices = [c for c in closes if c is not None]
-    returns = [math.log(b / a) for a, b in zip(prices, prices[1:], strict=False)]
-    n = len(returns)
-    if n < 2:
+    """年化歷史波動度。closes 是逐個交易日的還原收盤價，無成交為 None。
+
+    無成交或漲跌停的日子，股價還沒完全反映，所以併入下一段：以「各段報酬平方和 ÷ 總天數」估計。
+    若逐日計算，無成交會高估波動度，漲跌停會低估。
+    """
+    squares, spans = [], []
+    start = previous = None
+    observed = [(day, close) for day, close in enumerate(closes) if close is not None]
+    for day, close in observed:
+        if start is None:
+            start = (day, close)
+        else:
+            limited = LIMIT_MOVE[0] <= abs(close / previous - 1) <= LIMIT_MOVE[1]
+            if not limited or day == observed[-1][0]:
+                squares.append(math.log(close / start[1]) ** 2)
+                spans.append(day - start[0])
+                start = (day, close)
+        previous = close
+    if len(spans) < 2:
         raise ValueError("股價資料不足，無法估計波動度")
-    value = math.sqrt(sum(x * x for x in returns) / n * TRADING_DAYS_PER_YEAR)
+    value = math.sqrt(sum(squares) / sum(spans) * TRADING_DAYS_PER_YEAR)
     if value == 0:
         raise ValueError("股價完全沒有變動，無法估計波動度")
-    return VolatilityEstimate(value, value / math.sqrt(2 * n), n)
+    # 各段報酬為常態時，變異數估計的相對標準誤是 √(2Σ天數²) ÷ Σ天數，波動度再減半
+    error = value * math.sqrt(sum(s * s for s in spans) / 2) / sum(spans)
+    return VolatilityEstimate(value, error, len(spans))
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ from .contracts import TRADING_DAYS_PER_YEAR, Bond, DefaultModel, Market, Valuat
 
 MIN_STEPS = 600
 # 股價範圍：到期分布的標準差倍數
-WIDTH = 6.0
+WIDTH = 5.0
 
 
 def accrued(bond: Bond, t: float) -> float:
