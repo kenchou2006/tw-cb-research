@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import numpy as np
@@ -13,8 +14,6 @@ import numpy as np
 from .contracts import TRADING_DAYS_PER_YEAR, Bond, Market, Valuation, validate
 
 MIN_STEPS = 600
-# 要逐日追蹤連續天數時，每個交易日至少切成幾步
-COUNTING_STEPS_PER_DAY = 3
 # 股價範圍：到期分布的標準差倍數
 WIDTH = 6.0
 
@@ -28,17 +27,25 @@ def accrued(bond: Bond, t: float) -> float:
     return bond.coupon * max(0.0, 1 - (min(upcoming) - t) / bond.coupon_period)
 
 
-def time_grid(bond: Bond, step: float) -> np.ndarray:
-    """等距時間點，加上所有契約日期。"""
-    dates = [0.0, bond.maturity, *(p.time for p in bond.puts), *bond.coupon_times, bond.conversion_start]
+def time_grid(bond: Bond, step: float, counting: bool) -> np.ndarray:
+    """契約日期（要計算連續天數時再加上每日收盤）之間各自等分，每步不超過 step。"""
+    dates = {0.0, bond.maturity, bond.conversion_start, *(p.time for p in bond.puts), *bond.coupon_times}
     if bond.conversion_end is not None:
-        dates.append(bond.conversion_end)
+        dates.add(bond.conversion_end)
     if bond.call:
-        dates += [bond.call.start, bond.call.end]
-    regular = step * np.arange(math.ceil(bond.maturity / step - 1e-9))
-    times = np.unique([*regular, *(d for d in dates if 0 <= d <= bond.maturity)])
-    keep = np.concatenate([[True], np.diff(times) > 1e-9])
-    return times[keep]
+        dates |= {bond.call.start, bond.call.end}
+        if counting:
+            closes = math.floor(bond.call.end * TRADING_DAYS_PER_YEAR + 1e-6)
+            dates |= {k / TRADING_DAYS_PER_YEAR for k in range(1, closes + 1)}
+    knots = [0.0]
+    for date in sorted(d for d in dates if 0 < d <= bond.maturity):
+        if date - knots[-1] > 1e-9:
+            knots.append(date)
+    pieces = [
+        np.linspace(left, right, math.ceil((right - left) / step - 1e-6), endpoint=False)
+        for left, right in itertools.pairwise(knots)
+    ]
+    return np.concatenate([*pieces, knots[-1:]])
 
 
 def smooth_payoff(x: np.ndarray, h: float, strike: float) -> tuple[np.ndarray, np.ndarray]:
@@ -49,15 +56,28 @@ def smooth_payoff(x: np.ndarray, h: float, strike: float) -> tuple[np.ndarray, n
 
 
 def price_bond(bond: Bond, market: Market, *, refine: int = 1) -> Valuation:
+    """計算理論價。refine 是時間與股價格點加密的倍數，只用來檢查收斂。"""
     validate(bond, market)
+    call = bond.call
+    days = bond.maturity * TRADING_DAYS_PER_YEAR
+    if call is None or call.trigger_ratio is None or call.consecutive_days == 1:
+        return solve(bond, market, math.ceil(MIN_STEPS / days) * refine, counting=False)
+    # 追蹤連續天數時，誤差與步數成反比；用疏、密兩次結果外插，比直接加密準也比較快
+    steps_per_day = math.ceil(MIN_STEPS / 2 / days) * refine
+    coarse, fine = (solve(bond, market, steps_per_day * k, counting=True) for k in (1, 2))
+    debt, equity, delta = (2 * getattr(fine, f) - getattr(coarse, f) for f in ("debt", "equity", "delta"))
+    conversion_value = bond.conversion_ratio * market.stock_price
+    if fine.price == conversion_value:
+        return fine
+    return Valuation(debt + equity, debt, equity, delta)
+
+
+def solve(bond: Bond, market: Market, steps_per_day: int, *, counting: bool) -> Valuation:
     r, vol, call = market.risk_free_rate, market.volatility, bond.call
     drift = r - market.dividend_yield - vol * vol / 2
     cv0 = bond.conversion_ratio * market.stock_price
-    days = bond.maturity * TRADING_DAYS_PER_YEAR
-    counting = call is not None and call.trigger_ratio is not None and call.consecutive_days > 1
-    steps_per_day = max(math.ceil(MIN_STEPS / days), COUNTING_STEPS_PER_DAY if counting else 1) * refine
     step = 1 / TRADING_DAYS_PER_YEAR / steps_per_day
-    times = time_grid(bond, step)
+    times = time_grid(bond, step, counting)
     n = len(times) - 1
 
     # 節點是 ln(轉換價值)；有贖回門檻時對齊門檻，否則對齊目前股價
