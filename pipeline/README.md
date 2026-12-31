@@ -79,13 +79,14 @@ TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipe
 - 保險業、金控業與銀行業的營業收入和營業利益留空，因為來源欄位錯位或沒有對應欄位。
 - 來源沒有可轉債行情、轉換價調整紀錄、除權息、贖回條件與到期贖回價，這些欄位都留空。
 
-### 除權息、處置與重大訊息
+### 除權息、處置、重大訊息與利率
 
 `load_events.py` 接在 `load_open_data.py` 之後執行，把可轉債發行公司的事件整理進 `core`，並重算還原係數。
 
 - **還原係數**：最新一天是 1，往回遇到除權息就累乘「參考價 ÷ 前一日收盤價」。上櫃用公布的參考價，上市依預告的股利與配股率計算。
 - **不能確定時留空**：金額還沒公布、股價跳動超過漲跌幅限制卻沒有對應事件（例如減資），或停止成交超過 5 個交易日，更早的日子都不還原，也就不會用來估計波動度。
 - 5 個交易日以內就恢復交易、幅度又在 10% 以內的減資看不出來，正式計算前要對照重大訊息。
+- **無風險利率**：每月用央行 1 年期與 2 年期定存單、10 年期公債次級市場利率，其他年限線性內插。3 年期與 5 年期公債只有發行的月份才有數字，所以不用。這是目前的選擇，方法定案前可以再改。利率次月才公布，從隔兩個月的第一天起才使用。
 - `core.bond_news` 只放主旨提到轉換公司債、轉換價、減資或面額的重大訊息，是查證的線索，不會自動改轉換價或贖回公告。
 
 `.github/workflows/load-open-data.yml` 在每次存檔後執行。首次設定：
@@ -130,7 +131,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60            
 | 轉換價調整紀錄，且 `conversion_price_known_through` 涵蓋評價日 | `core.conversion_price`、`core.bond` | `import_terms.py`，或授權資料庫 |
 | 到期贖回價 | `core.bond` | `import_terms.py`，或授權資料庫 |
 | 贖回條款，`call_terms_known` 為 true | `core.call_term`、`core.bond` | `import_terms.py`，或授權資料庫 |
-| 62 天內的公債殖利率 | `core.risk_free_rate` | RATE_SOURCE |
+| 62 天內的無風險利率 | `core.risk_free_rate` | 每日存檔（中央銀行，每月更新） |
 | 信用利差 | `core.credit_spread` | 還沒有；要先決定分級方式與三組利差的數值 |
 
 - 情境結果只保留每檔最新一天（45 種）與每月最後一個交易日（股價不變的 9 種，用來判斷偏誤是否穩定）。

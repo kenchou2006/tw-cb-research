@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 import psycopg
@@ -45,6 +46,7 @@ def amounts(event):
     (tpex(cash="0.00000000"), (None, 0, 0)),
     (twse("權", cash="", stock="0.1"), (0, 0.1, 0)),
     (twse("權", cash=""), (0, None, None)),
+    (twse("權", cash="0", ratio="0.2", price="尚未公告"), (0, None, None)),
     (twse("權息", stock="0.05"), (1.5, 0.05, 0)),
     (twse("權", cash="", ratio="0.2", price="30"), (0, 0, 0.2)),
     (twse("權", cash="", ratio="0.2"), (0, None, None)),
@@ -81,6 +83,20 @@ def test_news_time_and_line_breaks():
 
 
 # ---------------------------------------------------------------- 還原係數
+
+
+def rates(month, one="1.577", two="1.542", ten="1.92800"):
+    return dict(zip(["月", *load.RATE_COLUMNS.values()], [month, one, two, ten], strict=True))
+
+
+def test_rates_are_used_only_after_they_are_published():
+    found = load.parse_rates(rates("2026M11", two="-"))
+    assert [(r.rate_date, r.tenor_years, float(r.rate)) for r in found] == [
+        (date(2027, 1, 1), 1, 0.01577), (date(2027, 1, 1), 10, 0.01928)]  # fmt: skip
+    assert load.parse_rates(rates("2026M12"))[0].rate_date == date(2027, 2, 1)
+    assert load.parse_rates(rates("1990M05", ten="-")) == []
+    with pytest.raises(BadRow):
+        load.parse_rates(rates("2026/11"))
 
 
 def event(ex_date, **amounts):
@@ -220,3 +236,12 @@ def test_only_bond_related_news_of_issuers_is_kept(conn):
     assert run(conn) and run(conn, everything=True)
     assert conn.execute("select stock_id, subject from core.bond_news").fetchall() == [("9001", "公告本公司轉換公司債行使贖回權")]
     assert conn.execute("select end_date from core.stock_alert").fetchall() == [(date(2027, 1, 11),)]
+
+
+def test_monthly_rates_are_loaded_and_corrected(conn):
+    archive(conn, "rates_cbc", DAYS[0], [rates("2026M10"), rates("2026M11")])
+    assert run(conn)
+    archive(conn, "rates_cbc", DAYS[1], [rates("2026M10"), rates("2026M11", ten="1.95")])
+    assert run(conn)
+    stored = conn.execute("select rate_date, tenor_years, rate from core.risk_free_rate order by 1, 2").fetchall()
+    assert len(stored) == 6 and stored[-1] == (date(2027, 1, 1), 10, Decimal("0.019500"))
