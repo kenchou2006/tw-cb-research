@@ -102,7 +102,7 @@ TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipe
 - **無風險利率**：每月用央行 1 年期與 2 年期定存單、10 年期公債次級市場利率，其他年限線性內插。3 年期與 5 年期公債只有發行的月份才有數字，所以不用。這是目前的選擇，方法定案前可以再改。利率次月才公布，從隔兩個月的第一天起才使用。
 - `core.bond_news` 只放主旨提到轉換公司債、轉換價、減資或面額的重大訊息，是查證的線索，不會自動改轉換價或贖回公告。
 
-`.github/workflows/load-open-data.yml` 在每次存檔後執行。首次設定：
+`.github/workflows/load-open-data.yml` 在每次存檔後執行，最後用 `check_schema.py` 確認每個 migration 都執行過，有缺少會列出檔名。首次設定：
 
 1. 對 Neon 依序執行 `db/migrations/` 裡還沒執行過的檔案。
 2. 在 Neon 主控台按 Connect，Role 選 `open_data_loader`，複製連線字串。
