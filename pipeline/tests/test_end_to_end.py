@@ -202,5 +202,8 @@ def test_the_documented_steps_lead_from_an_empty_database_to_results(database, t
 
         # 發布後網站看得到理論價，但看不到沒有授權公開的行情與偏誤
         conn.execute("update core.model_run set is_published = true")
-        shown = conn.execute("select count(theoretical_price), count(close), count(deviation) from web.bond_daily_metric").fetchone()
-        assert shown == (len(values), 0, 0)
+        shown = "select count(theoretical_price), count(close), count(deviation) from web.bond_daily_metric"
+        # 人工查證的條款預設不公開，所以調整過轉換價的那一檔，從調整日起不顯示
+        assert conn.execute(shown).fetchone() == (len(values) - 60, 0, 0)
+        conn.execute("update core.data_source set public_display = true where source_id = 'manual_terms'")
+        assert conn.execute(shown).fetchone() == (len(values), 0, 0)

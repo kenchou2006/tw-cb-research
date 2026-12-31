@@ -119,7 +119,9 @@ DATABASE_URL=... python pipeline/import_terms.py 條款.csv 轉換價.csv   # �
 - 會和開放資料的發行日、發行時轉換價與到期日核對，不一致就停止。
 - 確定沒有贖回條款時，五個贖回欄位都留空；還沒查證的債券不要放進檔案。
 - 重新匯入會取代同一檔債券先前的內容。
-- 來源預設不公開。`.gitignore` 已排除 CSV，不會進公開存放庫。
+- 來源預設不公開，所以轉換價調整過的債券，從調整日起網站不顯示轉換價值與理論價。確認可以公開後，執行
+  `update core.data_source set public_display = true where source_id = 'manual_terms';`。
+- `.gitignore` 已排除 CSV，不會進公開存放庫。
 - 執行帳號要能修改 `core.bond`，請用資料庫擁有者的連線字串，在自己的電腦執行。
 
 ## 匯入可轉債行情與信用利差
