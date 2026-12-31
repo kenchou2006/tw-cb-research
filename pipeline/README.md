@@ -83,6 +83,7 @@ pip install -r pipeline/requirements.txt -r pipeline/requirements-pricing.txt
 DATABASE_URL=... python pipeline/value_bonds.py                                        # 最新的交易日
 DATABASE_URL=... python pipeline/value_bonds.py --start 2026-01-01 --end 2026-06-30     # 回補；中斷後重新執行會接續
 DATABASE_URL=... python pipeline/value_bonds.py --recompute                             # 輸入資料更正後重算
+DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60                    # 研究計畫方案二的基準；與 120 日的結果分開存
 ```
 
 目前只用編造的資料測試過。**真實債券還不能評價**，因為下列輸入都還沒有來源，也還沒有設定排程：
@@ -96,6 +97,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --recompute                     
 | 14 天內的公債殖利率 | `core.risk_free_rate` |
 | 信用利差 | `core.credit_spread` |
 
+- 情境結果只保留每檔最新一天（45 種）與每月最後一個交易日（股價不變的 9 種，用來判斷偏誤是否穩定）。
 - 缺少任何一項就不評價，不用預設值代替，原因記在 `core.valuation_skip`。
 - 只使用評價日當時已知的資料，之後的轉換價、利差與利率不影響較早的結果。
 - 尚不支援有票息的債券與多段贖回條款；流通餘額低於一成的贖回條款與停止轉換期間不列入計算。
