@@ -12,7 +12,7 @@ pytest.importorskip("scipy")
 pytest.importorskip("lightgbm")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cb_analysis import convergence, learning, panel, participation, portfolio  # noqa: E402
-from cb_analysis.regression import fit  # noqa: E402
+from cb_analysis.regression import fit, identified  # noqa: E402
 
 
 def market(bonds=60, days=300, *, speed=0.03, seed=0, untraded=0.0, group=None, noise=0.006):
@@ -91,6 +91,14 @@ def test_two_way_fixed_effects_match_dummies_in_an_unbalanced_panel():
     assert found.coefficients[0] == pytest.approx(np.linalg.lstsq(design, data["y"], rcond=None)[0][0])
 
 
+def test_variables_absorbed_by_fixed_effects_are_found():
+    data = pd.DataFrame({"bond_code": np.repeat(np.arange(5), 6), "trade_date": np.tile(np.arange(6), 5)})
+    data["left"] = data["bond_code"] * 2.0 - data["trade_date"]
+    data["free"] = data["bond_code"] * data["trade_date"] * 1.0
+    assert identified(data, ["left", "free"], ["trade_date"]) == ["left", "free"]
+    assert identified(data, ["left", "free"], ["bond_code", "trade_date"]) == ["free"]
+
+
 def test_unusable_regressors_are_named():
     data = pd.DataFrame({"bond_code": [1, 1, 2, 2] * 3, "trade_date": list(range(6)) * 2, "y": np.arange(12.0), "x": np.arange(12.0) % 5})
     data["same"] = 1.0
@@ -122,6 +130,15 @@ def test_confidence_intervals_cover_the_truth_when_periods_overlap_and_bonds_mov
         row = fit(data, "y", ["x"], overlap=horizon).table().iloc[0]
         covered += row["low"] <= 0 <= row["high"]
     assert covered / draws > 0.85
+
+
+def test_month_end_observations_do_not_overlap_when_the_clock_is_given():
+    """只有月底的資料，20 日變動並不重疊；不給 clock 會把相鄰月份當成相鄰交易日。"""
+    data = convergence.prepare(panel.build(market(60, 420)), 20)
+    ends = data[data["trade_date"].isin(portfolio.month_ends(data))]
+    right = fit(ends, "change", ["deviation"], overlap=20, clock="day")
+    wrong = fit(ends, "change", ["deviation"], overlap=20)
+    assert right.degrees > 12 and wrong.degrees == 1
 
 
 # ---------------------------------------------------------------- 變數

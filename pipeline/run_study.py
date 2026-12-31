@@ -20,7 +20,7 @@ import pandas as pd
 import psycopg
 
 from cb_analysis import convergence, learning, panel, participation, portfolio
-from cb_analysis.regression import Fit, fit
+from cb_analysis.regression import Fit, fit, identified
 
 STUDY_VERSION = "study-1"
 HORIZONS = (20, 60)
@@ -41,6 +41,11 @@ LABELS = {
     "outstanding_ratio": "流通餘額比例",
     "put_pressure": "賣回兌現壓力",
     "momentum": "股票近期報酬",
+    "deviation": "偏誤",
+    "previous_deviation": "前一日偏誤",
+    "size": "偏誤幅度",
+    "deviation_size": "偏誤 × 偏誤幅度",
+    "stable": "偏誤方向穩定",
 }
 
 # 每檔債券每個交易日一列。沒有可轉債行情的日子不列入：不知道有沒有成交，不能當成無成交
@@ -156,13 +161,15 @@ def factor_regressions(sample: pd.DataFrame) -> list[tuple]:
     data[names] = data[names].clip(data[names].quantile(0.01), data[names].quantile(0.99), axis=1)
     data[names] = (data[names] - data[names].mean()) / data[names].std()
     result = [("平均偏誤", "平均", *average(data), len(data))]
-    result += rows_of("影響因素：只有模型輸入", fit(data, "deviation", inputs, absorb=["trade_date"]))
-    whole = fit(data, "deviation", names, absorb=["trade_date"])
-    result += rows_of("影響因素：全部變數", whole)
-    within = [name for name in names if data.groupby("bond_code")[name].std().fillna(0).max() > 1e-6]
-    if within:
-        found = fit(data, "deviation", within, absorb=["bond_code", "trade_date"])
-        result += rows_of("影響因素：同一檔債券隨時間的變化", found)
+    specifications = {
+        "影響因素：只有模型輸入": (inputs, ["trade_date"]),
+        "影響因素：全部變數": (names, ["trade_date"]),
+        "影響因素：同一檔債券隨時間的變化": (names, ["bond_code", "trade_date"]),
+    }
+    for study, (wanted, absorb) in specifications.items():
+        used = identified(data, wanted, absorb)
+        if used:
+            result += rows_of(study, fit(data, "deviation", used, absorb=absorb))
     return result
 
 
@@ -216,14 +223,17 @@ def convergence_results(sample_panel: pd.DataFrame, sample: pd.DataFrame, stable
     others = {
         "不重疊樣本": lambda: convergence.without_overlap(prepared, horizon),
         "以前一日偏誤為解釋變數": lambda: convergence.estimate(prepared, horizon, regressor="previous_deviation"),
-        "收斂速度與流動性": lambda: convergence.interaction(prepared, horizon, "untraded_ratio"),
-        "收斂速度與信用利差": lambda: convergence.interaction(prepared, horizon, "credit_spread"),
-        "收斂速度與穩定程度": lambda: convergence.interaction(prepared, horizon, "stable"),
     }
     for name, run in others.items():
         found = attempt(name, run)
         if found:
             checks += rows_of(f"{horizon} 日收斂：{name}", found)
+    for moderator in ("untraded_ratio", "credit_spread", "stable"):
+        label = LABELS[moderator]
+        found = attempt(f"收斂速度與{label}", lambda m=moderator: convergence.interaction(prepared, horizon, m))
+        if found:
+            names = {"moderator": label, "deviation_x": f"偏誤 × {label}"}
+            checks += [(study, names.get(v, v), *rest) for study, v, *rest in rows_of(f"{horizon} 日收斂：速度與{label}", found)]
     parts = attempt("拆解", lambda: convergence.who_corrects(prepared, horizon))
     if parts is not None:
         count = int(prepared[["log_change", "log_deviation"]].notna().all(axis=1).sum())

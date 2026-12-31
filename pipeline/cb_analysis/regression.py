@@ -69,6 +69,13 @@ def demean(matrix: np.ndarray, groups: Sequence[np.ndarray], tolerance: float = 
     return out
 
 
+def identified(data: pd.DataFrame, names: Sequence[str], absorb: Sequence[str]) -> list[str]:
+    """扣除固定效果後仍有變動的變數。例如剩餘年限在債券與日期固定效果下會完全被吸收。"""
+    values = data[list(names)].to_numpy(float)
+    left = demean(values, [codes(data[name]) for name in absorb]).std(axis=0)
+    return [name for name, now, before in zip(names, left, values.std(axis=0), strict=True) if now > 1e-6 * before]
+
+
 def cluster_meat(scores: np.ndarray, group: np.ndarray) -> np.ndarray:
     size = group.max() + 1
     sums = np.stack([np.bincount(group, column, minlength=size) for column in scores.T], axis=1)
@@ -76,14 +83,14 @@ def cluster_meat(scores: np.ndarray, group: np.ndarray) -> np.ndarray:
 
 
 def time_meat(scores: np.ndarray, dates: np.ndarray, lags: int) -> np.ndarray:
-    """Driscoll–Kraay：每天先加總，再計入前後 lags 天的相關（Bartlett 權重）。dates 必須依時間編號。"""
-    size = dates.max() + 1
+    """Driscoll–Kraay：每天先加總，再計入前後 lags 天的相關（Bartlett 權重）。dates 是第幾個交易日。"""
+    size, observed = dates.max() + 1, len(np.unique(dates))
     daily = np.stack([np.bincount(dates, column, minlength=size) for column in scores.T], axis=1)
     meat = daily.T @ daily
     for lag in range(1, min(lags, size - 1) + 1):
         cross = daily[lag:].T @ daily[:-lag]
         meat += (1 - lag / (lags + 1)) * (cross + cross.T)
-    return meat * size / (size - 1)
+    return meat * observed / (observed - 1)
 
 
 def fit(
@@ -95,12 +102,14 @@ def fit(
     bond: str = "bond_code",
     date: str = "trade_date",
     overlap: int = 0,
+    clock: str | None = None,
 ) -> Fit:
     """最小平方法。標準誤以債券與日期雙向群聚。
 
     absorb 是要吸收的固定效果欄位；沒有時加入常數項。
     overlap 是結果變數跨越的天數：觀察期間重疊時，不同債券在相鄰日期的誤差也會相關，雙向群聚沒有涵蓋，
     所以另算 Driscoll–Kraay 標準誤，每個係數取較大者。
+    clock 是「第幾個交易日」的欄位。資料不是每天都有（例如只有月底）時一定要給，否則會誤判哪些期間重疊。
     """
     columns = [outcome, *regressors]
     used = data.dropna(subset=columns)
@@ -127,12 +136,14 @@ def fit(
     both -= cluster_meat(scores, codes(bonds.astype(np.int64) * (dates.max() + 1) + dates))
     covariance = positive(bread @ both @ bread)
     if overlap:
+        if clock:
+            dates = (used[clock] - used[clock].min()).to_numpy(int)
         other = positive(bread @ time_meat(scores, dates, overlap) @ bread)
         ratio = np.sqrt(np.maximum(1, np.diag(other) / np.maximum(np.diag(covariance), 1e-300)))
         covariance = covariance * np.outer(ratio, ratio)
     unit = np.outer(1 / scale, 1 / scale)
     # 重疊的期間不能當成獨立的日期，自由度依不重疊的段數計算
-    periods = (dates.max() + 1) // (overlap + 1)
+    periods = min(len(np.unique(dates)), dates.max() // (overlap + 1) + 1)
     return Fit(
         names=tuple(regressors),
         coefficients=b / scale,
