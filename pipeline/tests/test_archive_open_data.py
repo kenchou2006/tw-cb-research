@@ -366,6 +366,20 @@ def test_nothing_is_missing_before_the_first_quotes_or_when_complete(connect, st
     assert missing(connect, date(2027, 1, 5)) == []
 
 
+def test_markets_that_start_on_different_days_are_not_a_gap(connect, store):
+    """第一次存檔在下午四點：上櫃已經是當天，上市還是前一天。"""
+    store("quotes_twse", body("1151230", "1"))
+    store("quotes_tpex", body("1151231", "1"))
+    store("index_tpex", index("1151229", "1151230", "1151231"))
+    assert missing(connect, date(2026, 12, 31)) == []
+    assert missing(connect, date(2027, 1, 1)) == [(date(2026, 12, 31), "quotes_twse")]
+
+
+def test_market_that_never_arrives_is_a_gap(connect, store):
+    store("quotes_twse", body("1151230", "1"))
+    assert missing(connect, date(2026, 12, 31)) == [(date(2026, 12, 30), "quotes_tpex")]
+
+
 def test_only_recent_gaps_fail_the_run(connect, store, capsys):
     for name in ("quotes_twse", "quotes_tpex"):
         store(name, body("1151229", "1"))

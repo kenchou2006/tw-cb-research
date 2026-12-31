@@ -265,15 +265,18 @@ def missing_days(conn, today):
     ).fetchall()
     if not found:
         return []
+    # 上櫃的行情比上市早幾小時更新，第一次存檔時兩邊可能差一天，所以各自從自己的第一天算起
+    names = ("quotes_twse", "quotes_tpex")
     first = min(day for day, _ in found)
+    starts = {name: min((day for day, saved in found if saved == name), default=first) for name in names}
     listed = conn.execute(
         """select distinct r->>'Date' from archive.open_data_snapshot s, json_array_elements(s.body) r
            where s.dataset in ('index_twse', 'index_tpex') and s.data_date >= %s""", (first,)).fetchall()
     # 兩個市場同一天開市，所以另一個市場有行情也算
     open_days = {parse_date(text) for (text,) in listed if text} | {day for day, _ in found}
     saved = set(found)
-    return [(day, name) for day in sorted(open_days) if first <= day < today
-            for name in ("quotes_twse", "quotes_tpex") if (day, name) not in saved]
+    return [(day, name) for day in sorted(open_days) for name in names
+            if starts[name] <= day < today and (day, name) not in saved]
 
 
 def report_missing(connect, today):
