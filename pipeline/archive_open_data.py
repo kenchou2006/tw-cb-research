@@ -184,7 +184,9 @@ def save(conn, dataset, snapshot, now):
 
 
 def _open_url(url):
-    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "open-data-archive"})
+    # 中央銀行的 CSV 檔不接受只要 JSON 的請求，會回應 406
+    accept = "*/*" if url.endswith(".csv") else "application/json"
+    request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "open-data-archive"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return response.read()
 

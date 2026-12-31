@@ -62,11 +62,11 @@ class BadRow(Exception):
 
 
 def number(row, *keys, optional=False):
-    """第一個存在的欄位；空白與「----」回傳 None。欄位都不存在表示來源格式改變，會讓整類匯入失敗。"""
+    """第一個存在的欄位；空白、「----」與「尚未公告」回傳 None。欄位都不存在表示來源格式改變，會讓整類匯入失敗。"""
     for key in keys:
         if key in row:
             text = (row[key] or "").replace(",", "").strip()
-            if not text or not text.strip("-"):
+            if not text.strip("-") or text == "尚未公告":
                 return None
             try:
                 return Decimal(text)
