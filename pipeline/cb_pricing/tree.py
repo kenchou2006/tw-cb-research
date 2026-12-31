@@ -173,7 +173,7 @@ def solve(
         convertible = bond.conversion_start - 1e-9 <= t <= conversion_end + 1e-9
         interest = accrued(bond, t)
         if callable_now is not None and call and call.start - 1e-9 <= t <= call.end + 1e-9:
-            limit = np.maximum(call.price + interest, cv if convertible else 0.0)
+            limit = np.maximum(call.price + interest, cv if convertible else np.zeros_like(cv))
             # 要連續達標時只有最後一列可贖回
             row = -1 if counting and debt.ndim == 2 else slice(None)
             called = callable_now & (debt[row] + equity[row] > limit)

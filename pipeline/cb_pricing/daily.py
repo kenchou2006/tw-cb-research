@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
@@ -100,6 +101,8 @@ def value_day(
     """
     if as_of >= terms.maturity:
         raise ValueError("評價日已到期")
+    if any(a.date >= b.date for a, b in itertools.pairwise(history)):
+        raise ValueError("股價歷史的日期必須由舊到新，且每天只有一筆")
     past = [d for d in history if d.date <= as_of]
     if not past or past[-1].date != as_of or past[-1].close is None:
         raise ValueError("評價日沒有股票收盤價")
