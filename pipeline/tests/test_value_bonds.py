@@ -45,7 +45,7 @@ def database():
 @pytest.fixture
 def conn(database):
     with psycopg.connect(database, autocommit=True) as conn:
-        conn.execute("truncate core.data_source cascade")
+        conn.execute("truncate core.data_source, core.model_run cascade")
         conn.execute("insert into core.data_source values ('made-up', '編造', '測試', null, '測試', '測試', true)")
         conn.execute("insert into core.stock values ('9001', '測試公司', 'TWSE', null, 'made-up')")
         conn.execute(
