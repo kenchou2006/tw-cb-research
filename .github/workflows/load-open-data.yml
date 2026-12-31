@@ -49,3 +49,9 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
         run: python pipeline/load_open_data.py ${{ inputs.all && '--all' || '' }}
+      - name: 整理事件並計算還原係數
+        # 上一步有部分存檔不能匯入時，其他資料仍要更新
+        if: ${{ !cancelled() && steps.secret.outputs.ready == 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+        run: python pipeline/load_events.py ${{ inputs.all && '--all' || '' }}
