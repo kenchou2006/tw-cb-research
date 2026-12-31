@@ -22,7 +22,7 @@ TEST_DATABASE_URL=postgresql://postgres@localhost/postgres python -m pytest pipe
 ## 首次設定
 
 1. 對 Neon 執行 `db/migrations/0002_open_data_archive.sql`。
-2. 在 Neon 主控台為 `open_data_writer` 重設密碼，複製這個帳號的連線字串。它只能讀取和新增存檔，不能修改或刪除。
+2. 在 Neon 主控台的專案頁按 Connect，Role 選 `open_data_writer`，複製連線字串。它只能讀取和新增存檔，不能修改或刪除。
 3. 在 GitHub 存放庫的 Settings → Secrets and variables → Actions 新增 `OPEN_DATA_DATABASE_URL`，貼上連線字串。
 
 ## 查詢

@@ -23,10 +23,12 @@ comment on column archive.open_data_snapshot.data_date is '來源標示的資料
 comment on column archive.open_data_snapshot.fetched_at is
   '抓取時間。模型只能使用當時已抓到的版本，避免前視偏誤。';
 
--- 每日工作專用帳號：只能讀取和新增，不能修改或刪除歷史。密碼在 Neon 主控台設定，不寫進存放庫。
+-- 每日工作專用帳號：只能讀取和新增，不能修改或刪除歷史。
+-- 密碼隨機產生，不寫進存放庫；從 Neon 主控台的 Connect 取得連線字串，也可以在那裡重設。
 do $$ begin
   if not exists (select from pg_roles where rolname = 'open_data_writer') then
-    create role open_data_writer login;
+    execute format('create role open_data_writer login password %L',
+                   gen_random_uuid()::text || gen_random_uuid()::text);
   end if;
 end $$;
 grant usage on schema archive to open_data_writer;
