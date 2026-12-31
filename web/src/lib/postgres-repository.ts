@@ -233,9 +233,12 @@ export function createPostgresRepository(connectionString: string): Repository {
     async getStudyResults(): Promise<StudyResults> {
       return {
         convergence: await query<StudyResults['convergence'][number]>(
-          `select horizon_days as "horizon", sample_group as "group", beta, standard_error as "standardError", observations
+          `select horizon_days as "horizon", sample_group as "group", beta, standard_error as "standardError", low, high, observations
            from web.convergence_estimate
-           order by horizon_days, array_position(array['all', 'liquid', 'illiquid', 'low_spread', 'high_spread'], sample_group)`,
+           order by horizon_days, array_position(array['all', 'liquid', 'illiquid', 'low_spread', 'high_spread', 'stable', 'unstable'], sample_group)`,
+        ),
+        regressions: await query<StudyResults['regressions'][number]>(
+          `select study, variable, coefficient, low, high, observations from web.regression_estimate order by study, variable`,
         ),
         portfolios: await query<StudyResults['portfolios'][number]>(
           `select horizon_days as "horizon", quintile, gross_return as "grossReturn", net_return as "netReturn"

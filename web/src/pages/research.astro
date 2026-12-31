@@ -2,7 +2,7 @@
 import DemoTag from '../components/DemoTag.astro';
 import LineChart from '../components/LineChart.astro';
 import Layout from '../layouts/Layout.astro';
-import { formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
+import { EMPTY, formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
 import { repositoryFor } from '../lib/repository';
 import type { PutWindowPoint } from '../lib/types';
 
@@ -16,7 +16,8 @@ const [meta, market, factors, putWindow, study] = await Promise.all([
 ]);
 const latest = market.at(-1);
 const isEmpty =
-  !latest && factors.length === 0 && study.models.length === 0 && study.convergence.length === 0 && study.portfolios.length === 0;
+  !latest && factors.length === 0 && study.models.length === 0 && study.convergence.length === 0 && study.portfolios.length === 0 && study.regressions.length === 0;
+const regressionStudies = [...new Set(study.regressions.map((row) => row.study))];
 const horizons = [...new Set(study.convergence.map((row) => row.horizon))];
 const studyVersion = meta.models.find((model) => model.kind === 'study')?.version;
 
@@ -167,7 +168,7 @@ const offsetTicks = offsets.flatMap((offset, index) =>
                 <td class="nowrap">{GROUP_LABELS[row.group]}</td>
                 <td class="num">{formatNumber(row.beta)}</td>
                 <td class="num">
-                  {formatNumber(row.beta - 1.96 * row.standardError)} 至 {formatNumber(row.beta + 1.96 * row.standardError)}
+                  {row.low === null || row.high === null ? EMPTY : `${formatNumber(row.low)} 至 ${formatNumber(row.high)}`}
                 </td>
                 <td class="num">{formatNumber(row.observations, 0)}</td>
               </tr>
@@ -275,5 +276,43 @@ const offsetTicks = offsets.flatMap((offset, index) =>
       </table>
     </div>
     <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
+  </section>}
+
+  {study.regressions.length > 0 && <section class="section">
+    <h2>各項檢驗的係數<DemoTag /></h2>
+    <p>影響因素的變數已標準化，係數代表變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。</p>
+    {
+      regressionStudies.map((name) => (
+        <details>
+          <summary>{name}</summary>
+          <div class="scroll" tabindex="0" role="region" aria-label={name}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">變數</th>
+                  <th scope="col" class="num">係數</th>
+                  <th scope="col" class="num">95% 信賴區間</th>
+                  <th scope="col" class="num">觀察值</th>
+                </tr>
+              </thead>
+              <tbody>
+                {study.regressions
+                  .filter((row) => row.study === name)
+                  .map((row) => (
+                    <tr>
+                      <td class="nowrap">{row.variable}</td>
+                      <td class="num">{formatNumber(row.coefficient, 4)}</td>
+                      <td class="num">
+                        {formatNumber(row.low, 4)} 至 {formatNumber(row.high, 4)}
+                      </td>
+                      <td class="num">{formatNumber(row.observations, 0)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      ))
+    }
   </section>}
 </Layout>

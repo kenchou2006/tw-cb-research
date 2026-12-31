@@ -218,8 +218,15 @@ async function fillWithDemo(client: Client) {
       sample_group: row.group,
       beta: row.beta,
       standard_error: row.standardError,
+      low: row.low,
+      high: row.high,
       observations: row.observations,
     })),
+  );
+  await insert(
+    client,
+    'regression_estimate',
+    study.regressions.map((row) => ({ ...key, ...row, standard_error: 0.01 })),
   );
   await insert(
     client,
@@ -312,7 +319,12 @@ describe.skipIf(!adminUrl)('PostgreSQL 與示範資料一致', () => {
     expectClose(await database.getPutWindow(), await demo.getPutWindow());
     const byFeature = (items: { feature: string }[]) => items.toSorted((a, b) => a.feature.localeCompare(b.feature));
     expectClose(byFeature(await database.getFactorImportance()), byFeature(await demo.getFactorImportance()));
-    expectClose(await database.getStudyResults(), await demo.getStudyResults());
+    // 資料庫依名稱排序，中文的順序可能和示範資料不同
+    const byName = ({ regressions, ...rest }: Awaited<ReturnType<Repository['getStudyResults']>>) => ({
+      ...rest,
+      regressions: regressions.toSorted((a, b) => `${a.study}${a.variable}`.localeCompare(`${b.study}${b.variable}`)),
+    });
+    expectClose(byName(await database.getStudyResults()), byName(await demo.getStudyResults()));
   });
 
   it('贖回日未知的公告持續列出，到下櫃為止', async () => {

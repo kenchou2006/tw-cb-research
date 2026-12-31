@@ -67,6 +67,8 @@ export const GROUP_LABELS: Record<ConvergenceGroup, string> = {
   illiquid: '流動性較低',
   low_spread: '信用利差較低',
   high_spread: '信用利差較高',
+  stable: '偏誤方向穩定',
+  unstable: '偏誤方向不穩定',
 };
 
 export const MODEL_LABELS: Record<ModelVersion['kind'], string> = {
