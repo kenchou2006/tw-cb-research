@@ -269,6 +269,8 @@ def factor_regressions(sample: pd.DataFrame) -> tuple[list[tuple], dict]:
     inputs, others = usable(sample, panel.MODEL_INPUTS), usable(sample, panel.OTHER_FACTORS)
     names = [*inputs, *others]
     complete = sample.dropna(subset=[*names, "deviation"])
+    # 例如金融業沒有流動資產；報告要說明少了哪些債券
+    print(f"影響因素：{sample['bond_code'].nunique()} 檔中有 {complete['bond_code'].nunique()} 檔的變數齊全，觀察值保留 {len(complete) / len(sample):.0%}", flush=True)
     day, both = ["trade_date"], ["bond_code", "trade_date"]
     swap = lambda new: [new if name == "put_pressure" else name for name in names]  # noqa: E731
     # 名稱: (樣本, 變數, 固定效果)
@@ -308,9 +310,12 @@ def factor_regressions(sample: pd.DataFrame) -> tuple[list[tuple], dict]:
     small, full = fits.get("影響因素：只有模型輸入"), fits.get("影響因素：全部變數")
     if small and full:
         extra = [name for name in others if name in full.names]
-        statistic, p = full.wald(extra) if extra else (float("nan"), float("nan"))
-        explained = {"model_inputs": round(small.r_squared, 4), "all": round(full.r_squared, 4), "joint_f": round(statistic, 3), "joint_p": round(p, 4)}
-        print(f"解釋力（扣除日期後）：模型輸入 {small.r_squared:.1%}，加入其他變數 {full.r_squared:.1%}；其他變數聯合檢定 p = {p:.3f}", flush=True)
+        explained = {"model_inputs": round(small.r_squared, 4), "all": round(full.r_squared, 4)}
+        print(f"解釋力（扣除日期後）：模型輸入 {small.r_squared:.1%}，加入其他變數 {full.r_squared:.1%}", flush=True)
+        if extra:
+            statistic, p = full.wald(extra)
+            explained |= {"joint_f": round(statistic, 3), "joint_p": round(p, 4)}
+            print(f"其他變數聯合檢定 p = {p:.3f}", flush=True)
     return result, explained
 
 
