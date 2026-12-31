@@ -98,7 +98,7 @@ jobs:
     # 排程與手動執行時會略過 test，仍要執行這個工作
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

@@ -32,6 +32,8 @@ DATE_KEYS = ("Date", "出表日期")
 MAX_QUOTE_AGE = timedelta(days=14)
 # Neon 免費方案每個專案 1 GB，滿了就不能再寫入；用掉八成時先提醒
 STORAGE_LIMIT_MB = 1024
+# 來源大範圍故障時，每個都重試會超過 Actions 的時間上限，連漏存檢查都做不到；超過這個時間後每個來源只試一次
+PATIENCE_SECONDS = 30 * 60
 # 漏掉的交易日在這個天數內回報為失敗，會寄通知；更早的補不回來，只留提醒，免得每天都失敗
 MISSING_ALERT = timedelta(days=7)
 
@@ -193,9 +195,9 @@ def _open_url(url):
         return response.read()
 
 
-def fetch(url, open_url=_open_url, sleep=time.sleep):
+def fetch(url, open_url=_open_url, sleep=time.sleep, *, patient=True):
     # 櫃買中心偶爾會連續幾分鐘回應 525；漏掉的交易日補不回來，所以多等幾次
-    for wait in (10, 30, 60, 120, None):
+    for wait in (10, 30, 60, 120, None) if patient else (None,):
         try:
             return open_url(url)
         except (OSError, http.client.HTTPException):
@@ -216,18 +218,26 @@ def _process(dataset, connect, fetch_url, now):
 
 
 def run(datasets, connect, fetch_url, now):
-    """connect 為 None 時只檢查來源，不寫入。"""
+    """connect 為 None 時只檢查來源，不寫入。連不上的來源，等其他來源都跑完後再試一次。"""
     results = {}
-    for dataset in datasets:
+
+    def attempt(dataset):
+        unreachable = False
         try:
             result = _process(dataset, connect, fetch_url, now)
-        except (OSError, http.client.HTTPException, BadData) as error:
+        except BadData as error:
             result = f"failed：{error}"
         except psycopg.Error as error:
             # 訊息可能含主機與帳號，而 Actions 的紀錄是公開的
             result = f"failed：資料庫錯誤 {type(error).__name__}"
+        except (OSError, http.client.HTTPException) as error:
+            result, unreachable = f"failed：{error}", True
         results[dataset.name] = result
         print(f"{dataset.name}: {result}", flush=True)
+        return unreachable
+
+    for dataset in [dataset for dataset in datasets if attempt(dataset)]:
+        attempt(dataset)
     return results
 
 
@@ -292,9 +302,11 @@ def main():
     else:
         sys.exit("缺少 DATABASE_URL。在 GitHub Actions 請設定 secret OPEN_DATA_DATABASE_URL（見 pipeline/README.md）；只檢查來源請加 --dry-run")
 
+    started = time.monotonic()
+
     def polite_fetch(url):
         time.sleep(2)  # 不要連續密集請求
-        return fetch(url)
+        return fetch(url, patient=time.monotonic() - started < PATIENCE_SECONDS)
     results = run(DATASETS, connect, polite_fetch, datetime.now(timezone.utc))
     complete = True
     if connect:

@@ -180,6 +180,35 @@ def test_one_failed_source_does_not_stop_the_others(connect):
     assert rows(connect, "dataset") == [("report",)]
 
 
+def test_unreachable_source_is_tried_again_after_the_others(connect):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if calls == [QUOTES.url]:
+            raise OSError("525")
+        return body("1151230", "1")
+    assert a.run([QUOTES, REPORT], connect, fetch, NOW) == {"quotes": "saved", "report": "saved"}
+    assert calls == [QUOTES.url, REPORT.url, QUOTES.url]
+
+
+def test_unusable_content_is_not_requested_again():
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return b"<html>"
+    assert a.run([QUOTES], None, fetch, NOW)["quotes"].startswith("failed")
+    assert len(calls) == 1
+
+
+def test_no_waiting_once_out_of_patience():
+    def open_url(url):
+        raise OSError("down")
+    with pytest.raises(OSError):
+        a.fetch("u", open_url, lambda seconds: pytest.fail("不應該等待"), patient=False)
+
+
 def test_unreachable_database_is_reported_per_source():
     def connect():
         raise psycopg.OperationalError("connection to ep-secret-host failed")
