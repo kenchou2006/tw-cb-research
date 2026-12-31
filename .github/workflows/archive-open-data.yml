@@ -79,6 +79,13 @@ jobs:
         run: |
           psql "$DATABASE_URL" -At -c "select dataset || ' ' || left((body -> 0)::text, 900) from archive.open_data_snapshot
             where dataset !~ '^(income|balance)' order by snapshot_id"
+      - name: 暫時檢查
+        if: ${{ !cancelled() }}
+        run: |
+          psql "$DATABASE_URL" -At -c "select r from archive.open_data_snapshot, json_array_elements(body) with ordinality x(r, i) where dataset = 'rates_cbc' and i > json_array_length(body) - 14"
+          psql "$DATABASE_URL" -At -c "select dataset, r->>'發言日期', coalesce(r->>'公司代號', r->>'SecuritiesCompanyCode'), regexp_replace(coalesce(r->>'主旨 ', r->>'主旨'), '\s+', '', 'g'), r->>'符合條款' from archive.open_data_snapshot, json_array_elements(body) r where dataset like 'news%' and body::text ~ '轉換' and r::text ~ '轉換公司債|轉換價|減資|面額'"
+          psql "$DATABASE_URL" -At -c "select dataset, r from archive.open_data_snapshot, json_array_elements(body) r where dataset like 'ex%' and r::text !~ '息\"' limit 20"
+          psql "$DATABASE_URL" -At -c "select r from archive.open_data_snapshot, json_array_elements(body) r where dataset = 'exright_twse'"
       - name: 整理進資料表
         if: ${{ !cancelled() }}
         run: python pipeline/load_open_data.py

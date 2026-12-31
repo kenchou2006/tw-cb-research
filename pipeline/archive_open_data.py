@@ -8,8 +8,10 @@
 任何一個來源失敗時，其他來源照常保存，最後以結束代碼 1 回報。
 """
 
+import csv
 import hashlib
 import http.client
+import io
 import json
 import os
 import sys
@@ -21,6 +23,8 @@ from datetime import date, datetime, timedelta, timezone
 import psycopg
 
 TWSE = "https://openapi.twse.com.tw/v1"
+# 路徑裡的「經研處」要編碼
+CBC = "https://www.cbc.gov.tw/public/data/OpenData/%E7%B6%93%E7%A0%94%E8%99%95"
 TPEX = "https://www.tpex.org.tw/openapi/v1"
 TAIPEI = timezone(timedelta(hours=8))
 DATE_KEYS = ("Date", "出表日期")
@@ -44,6 +48,8 @@ class Dataset:
     min_rows: int = 0
     # False：來源的日期是事件日（例如未來的除息日）或沒有資料日期，改用抓取當天的臺灣日期
     dated: bool = True
+    # True：來源是 CSV，轉成同樣的資料列清單後存成 JSON
+    csv: bool = False
 
 
 @dataclass(frozen=True)
@@ -86,6 +92,7 @@ DATASETS = [
     Dataset("halt_twse", "上市暫停交易證券", 11677, f"{TWSE}/exchangeReport/TWTAWU", dated=False),
     Dataset("index_twse", "發行量加權股價報酬指數", 11871, f"{TWSE}/indicesReport/MFI94U", dated=False),
     Dataset("index_tpex", "櫃買指數與報酬指數", 20219, f"{TPEX}/tpex_reward_index", dated=False),
+    Dataset("rates_cbc", "資本市場利率（月）", 10840, f"{CBC}/EG43M01.csv", dated=False, csv=True, min_rows=300),
     Dataset("margin_twse", "上市融資融券餘額", 11680, f"{TWSE}/exchangeReport/MI_MARGN", dated=False),
     Dataset("margin_tpex", "上櫃融券借券賣出餘額", 11632, f"{TPEX}/tpex_margin_sbl", dated=False),
 ]
@@ -100,6 +107,22 @@ def parse_date(text):
         return date(year, int(text[-4:-2]), int(text[-2:]))
     except ValueError:
         raise BadData(f"看不懂的日期：{text!r}") from None
+
+
+def csv_to_json(raw):
+    """政府網站的 CSV 可能是 UTF-8 或 Big5。"""
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode("cp950")
+        except UnicodeDecodeError:
+            raise BadData(f"看不懂的文字編碼：{raw[:40]!r}") from None
+    header, *rows = [row for row in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in row)] or [[]]
+    if len(header) < 2 or any(len(row) != len(header) for row in rows):
+        raise BadData("CSV 的欄位數不一致")
+    names = [name.strip() for name in header]
+    return json.dumps([dict(zip(names, map(str.strip, row), strict=True)) for row in rows], ensure_ascii=False).encode()
 
 
 def _read_rows(raw, *, dated=True):
@@ -131,7 +154,7 @@ def _content_hash(rows):
 
 def check(dataset, raw, now):
     """確認內容可用並回傳 Snapshot；來源沒有資料時回傳 None，不能用時丟出 BadData。"""
-    text, day, rows = _read_rows(raw, dated=dataset.dated)
+    text, day, rows = _read_rows(csv_to_json(raw) if dataset.csv else raw, dated=dataset.dated)
     if len(rows) < dataset.min_rows:
         raise BadData(f"只有 {len(rows)} 列，預期至少 {dataset.min_rows} 列")
     if not rows:
