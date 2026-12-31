@@ -114,6 +114,36 @@ def test_stored_value_matches_direct_calculation(conn):
     assert reasons(conn) == []
 
 
+def scenario_days(conn):
+    query = "select trade_date, count(*) from core.valuation_scenario group by 1 order by 1"
+    return conn.execute(query).fetchall()
+
+
+def test_month_end_scenarios_are_kept_for_the_study(conn):
+    """一次回補與逐日執行，留下的情境要相同：月底 9 種、最新一天 45 種。"""
+    month_end = next(a for a, b in zip(DAYS[-25:], DAYS[-24:], strict=False) if a.month != b.month)
+    start = DAYS[DAYS.index(month_end) - 1]
+    conn.execute("insert into core.risk_free_rate values (%s, 3, 0.015, 'made-up')", (start,))
+    days = DAYS[DAYS.index(start) : DAYS.index(start) + 4]
+    expected = [(month_end, 9), (days[-1], 45)]
+    run(conn, start=start, end=days[-1])
+    assert scenario_days(conn) == expected
+    conn.execute("truncate core.model_run cascade")
+    for day in days:
+        run(conn, start=day, end=day)
+    assert scenario_days(conn) == expected
+
+
+def test_sixty_day_volatility_needs_less_history_and_is_a_separate_run(conn):
+    conn.execute("delete from core.stock_daily_price where trade_date < %s", (DAYS[-61],))
+    run(conn)
+    assert "股價歷史不足" in reasons(conn)[0]
+    run(conn, volatility_days=60)
+    assert len(prices(conn)) == 1
+    runs = conn.execute("select parameters->>'volatility_days' from core.model_run order by 1").fetchall()
+    assert runs == [("120",), ("60",)]
+
+
 def test_scenarios_are_stored_for_the_last_day_only(conn):
     conn.execute("insert into core.risk_free_rate values (%s, 3, 0.015, 'made-up')", (DAYS[-2],))
     run(conn, start=DAYS[-2])

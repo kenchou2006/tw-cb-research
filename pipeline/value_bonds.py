@@ -1,6 +1,6 @@
 """讀取 core 的條款、股價與利率，計算理論價與情境結果並寫回 core。
 
-用法：DATABASE_URL=... python pipeline/value_bonds.py [--start 日期] [--end 日期] [--recompute]
+用法：DATABASE_URL=... python pipeline/value_bonds.py [--start 日期] [--end 日期] [--volatility-days 天數] [--recompute]
 
 缺少任何輸入時不評價，也不用預設值代替，只在 core.valuation_skip 記下原因。
 """
@@ -35,11 +35,15 @@ SPREAD_CHANGES = (-0.01, 0.0, 0.01)
 MAX_RATE_AGE = timedelta(days=14)
 # 每批計算與寫入的筆數
 BATCH = 400
-PARAMETERS = {
-    "model": "Tsiveriotis-Fernandes",
-    "volatility_days": VOLATILITY_DAYS,
-    "ignored_terms": ["small_balance", "conversion_suspension"],
-}
+
+
+def parameters(volatility_days: int) -> dict:
+    """影響結果的設定；設定不同就是不同的 model_run，結果不會混在一起。"""
+    return {
+        "model": "Tsiveriotis-Fernandes",
+        "volatility_days": volatility_days,
+        "ignored_terms": ["small_balance", "conversion_suspension"],
+    }
 
 
 class Missing(ValueError):
@@ -54,6 +58,7 @@ class Job:
     history: list[StockDay]
     risk_free_rate: float
     credit_spread: float
+    volatility_days: int
     with_scenarios: bool
 
 
@@ -78,7 +83,8 @@ def group(conn, query: str) -> dict[str, list[dict]]:
 class Inputs:
     """一次讀入所有輸入；每個方法只回傳指定日期當時已經知道的內容。"""
 
-    def __init__(self, conn, start: date, end: date):
+    def __init__(self, conn, start: date, end: date, volatility_days: int = VOLATILITY_DAYS):
+        self.volatility_days = volatility_days
         self.bonds = conn.execute("select * from core.bond order by bond_code").fetchall()
         self.conversion_prices = group(conn, "select * from core.conversion_price order by bond_code, effective_date")
         self.puts = group(conn, "select * from core.put_schedule order by bond_code, put_date")
@@ -91,7 +97,7 @@ class Inputs:
             "select distinct trade_date from core.stock_daily_price where trade_date <= %s order by trade_date", (end,)
         )
         self.calendar = [row["trade_date"] for row in calendar]
-        first = max(0, bisect_left(self.calendar, start) - VOLATILITY_DAYS)
+        first = max(0, bisect_left(self.calendar, start) - volatility_days)
         self.stocks = defaultdict(dict)
         if self.calendar:
             for row in conn.execute(
@@ -156,7 +162,7 @@ class Inputs:
     def history(self, stock_id: str, day: date) -> list[StockDay]:
         """波動度需要的股價。交易日曆取自所有股票，這檔沒有資料的日子視為無成交。"""
         last = bisect_right(self.calendar, day)
-        window = self.calendar[max(0, last - VOLATILITY_DAYS - 1) : last]
+        window = self.calendar[max(0, last - self.volatility_days - 1) : last]
         rows = self.stocks[stock_id]
         result = []
         for trade_date in window:
@@ -196,13 +202,24 @@ class Inputs:
         terms = self.terms(bond, day)
         history = self.history(bond["stock_id"], day)
         rate = self.risk_free_rate(day, (bond["maturity_date"] - day).days / 365)
-        return Job(code, day, terms, history, rate, self.credit_spread(code, day), with_scenarios)
+        spread = self.credit_spread(code, day)
+        return Job(code, day, terms, history, rate, spread, self.volatility_days, with_scenarios)
+
+    def ends_month(self, day: date) -> bool:
+        """已知的交易日中，是不是當月最後一個。"""
+        index = bisect_right(self.calendar, day)
+        return index == len(self.calendar) or self.calendar[index].month != day.month
 
 
 def value(job: Job) -> Result:
     try:
         found = value_day(
-            job.terms, job.history, job.day, risk_free_rate=job.risk_free_rate, credit_spread=job.credit_spread
+            job.terms,
+            job.history,
+            job.day,
+            risk_free_rate=job.risk_free_rate,
+            credit_spread=job.credit_spread,
+            volatility_days=job.volatility_days,
         )
         grid = ()
         if job.with_scenarios:
@@ -223,9 +240,9 @@ def value(job: Job) -> Result:
     return Result(job.bond_code, job.day, row, grid)
 
 
-def model_run_id(conn, commit: str) -> int:
+def model_run_id(conn, commit: str, volatility_days: int = VOLATILITY_DAYS) -> int:
     """同一版本與參數共用一筆 model_run，每天的新結果會接在後面。"""
-    key = ("valuation", MODEL_VERSION, json.dumps(PARAMETERS))
+    key = ("valuation", MODEL_VERSION, json.dumps(parameters(volatility_days)))
     found = conn.execute(
         """select model_run_id from core.model_run
            where kind = %s and model_version = %s and parameters = %s::jsonb order by 1 limit 1""",
@@ -275,21 +292,48 @@ def pending(inputs: Inputs, start: date, end: date, done: set) -> Iterator[Job |
             if (code, day) in done:
                 continue
             try:
-                yield inputs.job(bond, day, day == days[-1])
+                yield inputs.job(bond, day, day == days[-1] or inputs.ends_month(day))
             except Missing as error:
                 yield Result(code, day, reason=str(error))
 
 
-def run(conn, start: date, end: date, *, commit: str, workers: int | None = None, recompute: bool = False) -> bool:
-    """評價 start 到 end 的每個交易日；情境只算每檔的最後一天。回傳是否沒有計算錯誤。
+def prune_scenarios(conn, run_id: int) -> None:
+    """只留每檔最新一天（網站用）與每月最後一個交易日、股價不變的 9 種組合（研究用）。
+
+    每檔每天有 45 筆，全部保留的話，一年會超過免費資料庫的容量。
+    """
+    conn.execute(
+        """with month_end as (
+             select max(trade_date) as day from core.stock_daily_price group by date_trunc('month', trade_date)
+           ), latest as (
+             select bond_code, max(trade_date) as day from core.valuation_scenario where model_run_id = %(run)s group by 1
+           )
+           delete from core.valuation_scenario s using latest
+           where s.model_run_id = %(run)s and latest.bond_code = s.bond_code and s.trade_date < latest.day
+             and (s.stock_change <> 0 or s.trade_date not in (select day from month_end))""",
+        {"run": run_id},
+    )
+
+
+def run(
+    conn,
+    start: date,
+    end: date,
+    *,
+    commit: str,
+    workers: int | None = None,
+    recompute: bool = False,
+    volatility_days: int = VOLATILITY_DAYS,
+) -> bool:
+    """評價 start 到 end 的每個交易日；情境只算每檔的最後一天與每月最後一個交易日。回傳是否沒有計算錯誤。
 
     分批計算與寫入，中斷後重新執行會從還沒有結果的地方接續。
     """
     conn.row_factory = dict_row
     pool = None if workers == 1 else ProcessPoolExecutor(workers)
     try:
-        inputs = Inputs(conn, start, end)
-        run_id = model_run_id(conn, commit)
+        inputs = Inputs(conn, start, end, volatility_days)
+        run_id = model_run_id(conn, commit, volatility_days)
         rows = conn.execute("select bond_code, trade_date from core.valuation where model_run_id = %s", (run_id,))
         done = set() if recompute else {(row["bond_code"], row["trade_date"]) for row in rows}
         valued, reasons, failed = 0, Counter(), False
@@ -301,6 +345,7 @@ def run(conn, start: date, end: date, *, commit: str, workers: int | None = None
             valued += sum(result.row is not None for result in results)
             reasons.update(result.reason for result in results if result.reason)
             failed |= any(result.failed for result in results)
+        prune_scenarios(conn, run_id)
         print(f"完成 {valued} 筆理論價，{reasons.total()} 筆未評價", flush=True)
         for reason, count in reasons.most_common():
             print(f"  {reason}：{count} 筆", flush=True)
@@ -316,6 +361,13 @@ def main() -> None:
     parser.add_argument("--start", type=date.fromisoformat, help="預設為最新的交易日")
     parser.add_argument("--end", type=date.fromisoformat, help="預設為最新的交易日")
     parser.add_argument("--recompute", action="store_true", help="輸入資料更正後，重算已有的結果")
+    parser.add_argument(
+        "--volatility-days",
+        type=int,
+        choices=(60, 120, 250),
+        default=VOLATILITY_DAYS,
+        help="估計波動度的交易日數；研究計畫的方案一以 120 日、方案二以 60 日為基準",
+    )
     options = parser.parse_args()
     if not os.environ.get("DATABASE_URL"):
         sys.exit("請設定 DATABASE_URL")
@@ -326,7 +378,14 @@ def main() -> None:
             if latest is None:
                 sys.exit("沒有股價資料")
             end = options.end or latest
-            succeeded = run(conn, options.start or end, end, commit=commit, recompute=options.recompute)
+            succeeded = run(
+                conn,
+                options.start or end,
+                end,
+                commit=commit,
+                recompute=options.recompute,
+                volatility_days=options.volatility_days,
+            )
     except psycopg.Error as error:
         # 資料庫的錯誤訊息可能含主機與帳號，而 Actions 的紀錄是公開的
         sys.exit(f"資料庫錯誤 {type(error).__name__}")
