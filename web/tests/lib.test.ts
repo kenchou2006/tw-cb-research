@@ -236,7 +236,7 @@ it('情境的基準點等於目前理論價，且涵蓋所有組合', async () =
 it('賣回日前後只納入已過賣回日的債券', async () => {
   const window = await repository.getPutWindow();
   expect(window[0]!.offset).toBeGreaterThanOrEqual(-60);
-  expect(window.at(-1)!.offset).toBeLessThanOrEqual(20);
+  expect(window.at(-1)!.offset).toBeLessThanOrEqual(60);
   // DEMO02、10 的賣回日落在資料期間內
   expect(Math.max(...window.map((point) => point.count))).toBe(2);
   expect(window.every((point) => point.averageAbsoluteDeviation >= Math.abs(point.averageDeviation) - 1e-12)).toBe(true);

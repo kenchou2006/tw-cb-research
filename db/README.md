@@ -18,6 +18,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/schema_test.sql   # 測試�
 | `0005_investor_checks.sql` | 贖回公告的期限與贖回價，網站可讀流動資產與流動負債 |
 | `0006_valuation_sources.sql` | 除權息、處置期間與可轉債相關重大訊息，並標示已達贖回條件的理論價 |
 | `0007_study_results.sql` | 收斂係數的信賴區間與分組、其他迴歸結果，並讓評價用的帳號寫入研究結果 |
+| `0008_bond_quote_details.sql` | 可轉債行情的均價、筆數與金額，高低兩組利差，並修正市場平均偏誤與賣回日前後的範圍 |
 
 測試會暫時建立一個角色，執行的帳號需要 `CREATEROLE` 權限。
 

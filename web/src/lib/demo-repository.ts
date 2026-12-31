@@ -398,7 +398,7 @@ export const demoRepository: Repository = {
       if (putIndex <= 0) continue;
       for (const [index, { deviation }] of history.entries()) {
         const offset = index - putIndex;
-        if (deviation === null || offset < -60 || offset > 20) continue;
+        if (deviation === null || offset < -60 || offset > 60) continue;
         byOffset.set(offset, [...(byOffset.get(offset) ?? []), deviation]);
       }
     }

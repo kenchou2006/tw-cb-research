@@ -172,15 +172,16 @@ def scenarios(
 ) -> dict[tuple[float, float, float], float]:
     """情境理論價，鍵是（股價變動比率, 波動度增減, 信用利差增減），對應 core.valuation_scenario。
 
-    波動度或信用利差調整後不合理（小於等於 0、小於 0）的組合不回傳。
+    信用利差調降後最低為 0，鍵仍是原本的增減；否則利差低於 1 個百分點的債券（多半是有擔保的）湊不滿 9 種組合，
+    就永遠不會被判定穩定或不穩定。波動度調整後小於等於 0 的組合不回傳。
     """
     market = value.market
     stocks = [market.stock_price * (1 + change) for change in stock_changes]
     result = {}
     for dv in volatility_changes:
         for ds in credit_spread_changes:
-            volatility, spread = market.volatility + dv, round(market.credit_spread + ds, 12)
-            if volatility <= 0 or spread < 0:
+            volatility, spread = market.volatility + dv, max(0.0, round(market.credit_spread + ds, 12))
+            if volatility <= 0:
                 continue
             shifted = replace(market, volatility=volatility, credit_spread=spread)
             curve = price_curve(value.bond, shifted, stocks, model=model)

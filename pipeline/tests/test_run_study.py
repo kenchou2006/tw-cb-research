@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT / "pipeline/tests"))
 import run_study  # noqa: E402
 from test_cb_analysis import market  # noqa: E402
 
+# 一半的債券有賣回日，分在兩個月；資料到 11 月初，前後各有 60 個交易日
+PUTS = (date(2027, 7, 15), date(2027, 9, 30))
 DATES = {"train_end": date(2027, 6, 30), "validation_end": date(2027, 7, 30), "volatility_days": 60, "commit": "test"}
 
 
@@ -65,7 +67,7 @@ def fill(conn, data):
         )
         cursor.executemany("insert into core.conversion_price values (%s, '2026-01-02', 50, null, 'issue', 'sim')", [(c,) for c, _, _ in codes])
         cursor.executemany("insert into core.bond_balance values (%s, '2026-12-31', 8e8, 'sim')", [(c,) for c, _, _ in codes])
-        cursor.executemany("insert into core.put_schedule values (%s, '2027-09-30', 101, 'sim')", [(c,) for c, _, i in codes if i % 2])
+        cursor.executemany("insert into core.put_schedule values (%s, %s, 101, 'sim')", [(c, PUTS[i % 4 // 2]) for c, _, i in codes if i % 2])
         cursor.executemany(
             """insert into core.company_financial (stock_id, fiscal_year, fiscal_quarter, published_date, total_assets,
                  total_liabilities, current_assets, current_liabilities, revenue, operating_income, net_income, source_id)
@@ -80,13 +82,16 @@ def fill(conn, data):
             [(r.stock_id, r.trade_date, r.stock_price) for r in rows],
         )
         cursor.executemany(
-            "insert into core.bond_daily_price values (%s, %s, null, %s, %s, %s, null, %s, 'sim')",
-            [(r.bond_code, r.trade_date, empty(r.high), empty(r.low), empty(r.close), int(r.volume)) for r in rows],
+            """insert into core.bond_daily_price (bond_code, trade_date, high, low, close, reference_price, volume, source_id,
+                 average_price, trade_count, amount) values (%s, %s, %s, %s, %s, %s, %s, 'sim', %s, %s, %s)""",
+            [(r.bond_code, r.trade_date, empty(r.high), empty(r.low), empty(r.close), float(r.theoretical_price), int(r.volume),
+              empty(r.close * 1.001), int(r.volume / 10), empty(r.close * r.volume * 1000)) for r in rows],
         )
         cursor.executemany(
             """insert into core.valuation (model_run_id, bond_code, trade_date, theoretical_price, stock_price, conversion_price,
-                 volatility, credit_spread, risk_free_rate, call_condition_met) values (%s, %s, %s, %s, %s, 50, %s, %s, 0.015, false)""",
-            [(run, r.bond_code, r.trade_date, r.theoretical_price, r.stock_price, r.volatility, r.credit_spread) for run in (2, 3) for r in rows],
+                 volatility, credit_spread, risk_free_rate, call_condition_met, delta)
+               values (%s, %s, %s, %s, %s, 50, %s, %s, 0.015, %s, 0.4)""",
+            [(run, r.bond_code, r.trade_date, r.theoretical_price, r.stock_price, r.volatility, r.credit_spread, r.bond_code == "B039") for run in (2, 3) for r in rows],
         )
         days = pd.Series(sorted(set(data["trade_date"])))
         ends = set(days.groupby(pd.to_datetime(days).dt.to_period("M")).max())
@@ -120,10 +125,30 @@ def test_results_are_stored_but_hidden_until_published(conn):
     # 模擬時每天修正 3% 的偏誤
     assert beta["all"] == pytest.approx(0.97**20 - 1, abs=0.2)
     assert conn.execute("select count(*), count(distinct horizon_days) from core.portfolio_return").fetchone() == (10, 2)
-    assert [r[0] for r in conn.execute("select model_name from core.model_comparison order by 1")] == sorted(["LightGBM", "前一日平均", "線性模型"])
+    assert sorted(r[0] for r in conn.execute("select model_name from core.model_comparison")) == sorted(
+        ["LightGBM", "LightGBM（沒看過的公司）", "前一日平均", "線性模型", "線性模型（沒看過的公司）"])
     studies = {r[0] for r in conn.execute("select distinct study from core.regression_estimate")}
     assert {"平均偏誤", "影響因素：全部變數", "20 日收斂：不重疊樣本", "20 日收斂：由誰修正", "股債參與程度：週報酬",
             "影響因素：排除處置期間", "60 日收斂：排除處置期間"} <= studies
+    # 計畫列出的其他檢驗
+    assert {"平均偏誤：依成交頻率", "平均偏誤：換一種樣本或價格", "平均偏誤：月底換一組參數", "影響因素：偏誤的幅度",
+            "影響因素：加入不流動性與價內外程度的交乘項", "影響因素：以成交均價計算", "賣回兌現壓力：只看可能被賣回的債券",
+            "賣回兌現壓力：不論轉換價值都計入", "賣回日前後：偏誤與對照組的差距", "賣回日前的收斂：速度與賣回兌現壓力",
+            "20 日收斂：加入控制變數", "股債參與程度：價外", "股債參與程度：偏誤較低", "股債參與程度（日報酬）：實際減模型",
+            "股債參與程度（日報酬）：Delta 的倍數", "報酬與風險：最大回落", "模型比較：線性模型的誤差減 LightGBM 的誤差"} <= studies
+
+    averages = {(study, variable): float(value) for study, variable, value in conn.execute(
+        "select study, variable, coefficient from core.regression_estimate where study like '平均偏誤%'")}
+    main = averages["平均偏誤", "平均"]
+    grid = [value for (study, _), value in averages.items() if study == "平均偏誤：月底換一組參數"]
+    assert len(grid) == 9 and min(grid) < max(grid)
+    assert averages["平均偏誤：換一種樣本或價格", "以成交均價計算"] == pytest.approx(1.001 * (1 + main) - 1)
+    # 模擬的參考價等於理論價，把沒有成交當成有價格，偏誤會被稀釋成八成
+    assert averages["平均偏誤：換一種樣本或價格", "未成交日改用參考價"] == pytest.approx(0.8 * main, rel=0.1)
+    # B039 每天都已達贖回條件，主分析不含它
+    assert averages["平均偏誤：換一種樣本或價格", "納入已達贖回條件的日子"] != pytest.approx(main, rel=1e-6)
+    explained = conn.execute("select parameters->'explained' from core.model_run where kind = 'study'").fetchone()[0]
+    assert 0 <= explained["model_inputs"] <= explained["all"] <= 1
 
     # 用同樣的理論價模擬固定波動度，結果要和主要檢定相同；60 日的還沒計算，所以略過
     query = "select coefficient from core.regression_estimate where variable = '偏誤' and study = %s"
@@ -153,10 +178,13 @@ def test_test_period_is_not_touched_before_the_model_is_final(conn, capsys):
 
 
 def test_put_pressure_matches_the_definition(conn, simulated):
-    data, _ = run_study.load(conn, 2)
+    data, *_ = run_study.load(conn, 2)
     row = data[(data["bond_code"] == "B001") & (data["trade_date"] == date(2027, 3, 1))].iloc[0]
     value = 100 * row["stock_price"] / 50
     assert row["put_pressure"] == pytest.approx(0 if value >= 101 else 8e8 * 1.01 / 4e9)
+    assert row["put_pressure_all"] == pytest.approx(8e8 * 1.01 / 4e9)
+    assert bool(row["own_put"]) == (value < 101)
+    assert row["put_over_working_capital"] == float(value < 101 and 8e8 * 1.01 > 4e9 - (2e9 + 3e7))
     # 沒有賣回日的公司是 0；賣回日過了以後也是 0
     assert (data.loc[data["bond_code"] == "B000", "put_pressure"] == 0).all()
     assert (data.loc[data["trade_date"] > date(2027, 9, 30), "put_pressure"] == 0).all()

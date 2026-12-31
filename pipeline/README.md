@@ -120,6 +120,23 @@ DATABASE_URL=... python pipeline/import_terms.py 條款.csv 轉換價.csv   # �
 - 來源預設不公開。`.gitignore` 已排除 CSV，不會進公開存放庫。
 - 執行帳號要能修改 `core.bond`，請用資料庫擁有者的連線字串，在自己的電腦執行。
 
+## 匯入可轉債行情與信用利差
+
+取得授權的可轉債行情，以及和老師決定好的信用利差，各整理成一個 CSV 再匯入。欄位說明在 `import_market.py` 開頭。
+
+```sh
+python pipeline/import_market.py quotes 行情.csv --check                                      # 只檢查，不連資料庫
+DATABASE_URL=... python pipeline/import_market.py quotes 行情.csv --license "授權單位、範圍與期限"
+DATABASE_URL=... python pipeline/import_market.py spreads 利差.csv
+```
+
+- 沒有成交的日子也要有一列，成交張數填 0、價格留空；參考價填在自己的欄位，不能當成成交價。
+- 會檢查價格是否在最高與最低價之間，以及成交金額和張數的單位是否相符。
+- 行情來源預設不公開，網站不顯示原始行情與由它算出的偏誤。
+- 利差可以有 `base`、`low`、`high` 三組，分別用 `value_bonds.py --spread-set` 與 `run_study.py --spread-set` 計算。
+- 執行帳號請用資料庫擁有者的連線字串，在自己的電腦執行。
+- 只能匯入已經在 `core.bond` 裡的債券。研究計畫方案一需要的已下櫃債券、歷史股價與財報，要等確定授權資料庫的匯出格式後再寫匯入程式。
+
 ## 計算理論價
 
 `value_bonds.py` 讀取 `core` 的條款、股價、利率與信用利差，把理論價寫入 `core.valuation`，情境結果寫入 `core.valuation_scenario`。評價方法見 [cb_pricing/README.md](cb_pricing/README.md)。
@@ -130,6 +147,7 @@ DATABASE_URL=... python pipeline/value_bonds.py                                 
 DATABASE_URL=... python pipeline/value_bonds.py --start 2026-01-01 --end 2026-06-30     # 回補；中斷後重新執行會接續
 DATABASE_URL=... python pipeline/value_bonds.py --recompute                             # 輸入資料更正後重算
 DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60                    # 研究計畫方案二的基準；與 120 日的結果分開存
+DATABASE_URL=... python pipeline/value_bonds.py --spread-set low                        # 改用較低的一組利差；高、低兩組各執行一次，結果分開存
 DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatility-lag 20            # 收斂檢定的對照：改用 20 個交易日前的波動度，60 日另外執行一次
 ```
 
@@ -142,9 +160,10 @@ DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatili
 | 到期贖回價 | `core.bond` | `import_terms.py`，或授權資料庫 |
 | 贖回條款，`call_terms_known` 為 true | `core.call_term`、`core.bond` | `import_terms.py`，或授權資料庫 |
 | 62 天內的無風險利率 | `core.risk_free_rate` | 每日存檔（中央銀行，每月更新） |
-| 信用利差 | `core.credit_spread` | 還沒有；要先決定分級方式與三組利差的數值 |
+| 信用利差 | `core.credit_spread` | `import_market.py`；要先決定分級方式與三組利差的數值 |
 
 - 情境結果只保留每檔最新一天（45 種）與每月最後一個交易日（股價不變的 9 種，用來判斷偏誤是否穩定）。
+- 情境裡的信用利差最低降到 0。利差不到 1 個百分點的債券，「減 1 個百分點」實際上是降到 0。
 - 缺少任何一項就不評價，不用預設值代替，原因記在 `core.valuation_skip`。
 - 只使用評價日當時已知的資料，之後的轉換價、利差與利率不影響較早的結果。
 - 尚不支援有票息的債券與多段贖回條款；流通餘額低於一成的贖回條款與停止轉換期間不列入計算。
@@ -168,7 +187,8 @@ DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validatio
 - 主分析排除沒有成交、沒有理論價與已達贖回條件的日子，規則在 `cb_analysis/panel.py`。
 - 樣本不足或變數沒有變動時略過那一項，並在畫面印出原因，不用其他數字代替。
 - 「波動度固定在期初」的檢定要先用同樣的波動度日數執行 `value_bonds.py --volatility-lag 20` 與 `--volatility-lag 60`，否則略過。
-- 還不能做的檢定：以成交均價重複檢驗（行情資料表還沒有均價欄位）、公司市值與 TCRI（來源待確認）。Ayache 等人的對照模型在 `cb_pricing` 可以使用，但還沒接到資料庫。
+- 以成交均價、成交筆數與參考價做的檢定，行情檔有那些欄位才會計算。
+- 還不能做的檢定：產業別、公司市值、市場報酬與 TCRI（前三項的原始資料可由開放資料取得，尚未整理；TCRI 要授權）。Ayache 等人的對照模型在 `cb_pricing` 可以使用，但還沒接到資料庫。
 - 每次執行都是新的版本，預設不公開；全部成功才寫入。
 - 執行帳號是 `valuation_writer`。
 

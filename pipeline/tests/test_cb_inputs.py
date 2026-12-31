@@ -28,8 +28,8 @@ TERMS, HISTORY = example()
 TODAY = HISTORY[160].date
 
 
-def value(terms=TERMS, history=HISTORY, **kwargs):
-    return value_day(terms, history, TODAY, risk_free_rate=0.015, credit_spread=0.02, **kwargs)
+def value(terms=TERMS, history=HISTORY, credit_spread=0.02, **kwargs):
+    return value_day(terms, history, TODAY, risk_free_rate=0.015, credit_spread=credit_spread, **kwargs)
 
 
 def test_bond_that_can_no_longer_be_converted_is_a_straight_bond():
@@ -52,8 +52,16 @@ def test_history_must_have_one_row_per_day_in_order(history):
 def test_scenarios_match_direct_valuation_and_skip_impossible_inputs():
     base = value()
     grid = scenarios(base, (0.0, 0.2), (-1.0, 0.0), (-0.03, 0.0, 0.01))
-    assert set(grid) == {(ds, 0.0, dc) for ds in (0.0, 0.2) for dc in (0.0, 0.01)}
+    assert set(grid) == {(ds, 0.0, dc) for ds in (0.0, 0.2) for dc in (-0.03, 0.0, 0.01)}
     assert grid[0.0, 0.0, 0.0] == pytest.approx(base.theoretical_price)
+
+
+def test_low_spread_bonds_still_get_all_nine_scenarios():
+    """利差低於 1 個百分點時調降到 0 為止，否則有擔保的債券永遠不能判定偏誤是否穩定。"""
+    base = value(credit_spread=0.004)
+    grid = scenarios(base, (0.0,), (-0.05, 0.0, 0.05), (-0.01, 0.0, 0.01))
+    assert len(grid) == 9
+    assert grid[0.0, 0.0, -0.01] == pytest.approx(value(credit_spread=0.0).theoretical_price)
 
 
 def test_short_term_volatility_window_uses_only_the_latest_days():
