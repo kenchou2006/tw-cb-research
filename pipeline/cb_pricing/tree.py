@@ -169,14 +169,16 @@ def solve(
         return next((d for d in dates if abs(d - t) < 1e-9), None)
 
     def exercise(t, cv, callable_now, debt, equity):
-        """依序處理贖回、賣回、轉換。"""
+        """依序處理贖回、賣回、轉換，直接改寫傳入的陣列。"""
         convertible = bond.conversion_start - 1e-9 <= t <= conversion_end + 1e-9
         interest = accrued(bond, t)
         if callable_now is not None and call and call.start - 1e-9 <= t <= call.end + 1e-9:
             limit = np.maximum(call.price + interest, cv if convertible else 0.0)
-            called = callable_now & (debt + equity > limit)
-            if called.any():
-                debt, equity = np.where(called, 0.0, debt), np.where(called, limit, equity)
+            # 要連續達標時只有最後一列可贖回
+            row = -1 if counting and debt.ndim == 2 else slice(None)
+            called = callable_now & (debt[row] + equity[row] > limit)
+            debt[row][called] = 0.0
+            equity[row][called] = limit[called]
         put = on(put_prices, t)
         if put is not None:
             floor = put_prices[put] + interest
@@ -185,7 +187,8 @@ def solve(
         if convertible:
             converted = debt + equity < cv
             if converted.any():
-                debt, equity = np.where(converted, 0.0, debt), np.where(converted, cv, equity)
+                debt[converted] = 0.0
+                np.copyto(equity, cv, where=converted)
         return debt, equity
 
     # 到期時轉換就領不到最後一期票息
@@ -205,8 +208,7 @@ def solve(
         first_met = int(np.searchsorted(x, math.log(barrier)))
         start = max(first_met - steps_per_day - 8, 0)
         near = slice(start, None)
-        due = np.zeros((call.consecutive_days, len(x) - start), bool)
-        due[-1] = True
+        due = np.ones(len(x) - start, bool)
         shape = (call.consecutive_days, 1)
         blocks = [
             (slice(None), None, debt, equity),
@@ -238,9 +240,10 @@ def solve(
 
         def hold(v, discount, edge_growth, up=up, down=down):
             out = np.empty_like(v)
-            out[..., 1:-1] = (1 - up - down) * discount * v[..., 1:-1]
-            out[..., 1:-1] += up * discount * v[..., 2:]
-            out[..., 1:-1] += down * discount * v[..., :-2]
+            inner, scratch = out[..., 1:-1], np.empty_like(v[..., 1:-1])
+            np.multiply(v[..., 1:-1], (1 - up - down) * discount, out=inner)
+            inner += np.multiply(v[..., 2:], up * discount, out=scratch)
+            inner += np.multiply(v[..., :-2], down * discount, out=scratch)
             out[..., 0], out[..., -1] = v[..., 0] * discount, v[..., -1] * edge_growth * discount
             return out
 
@@ -289,7 +292,7 @@ def solve(
             triggered = np.array([days_met == call.consecutive_days])
         else:
             triggered = np.array([barrier is None or cv0 >= barrier])
-        now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *held))
+        now_debt, now_equity = (float(v[0]) for v in exercise(0.0, np.array([cv0]), triggered, *(v.copy() for v in held)))
         if now_debt == held[0][0] and now_equity == held[1][0]:
             delta = float(slopes @ (debt + equity)[k : k + 4]) / h / cv0
         else:
