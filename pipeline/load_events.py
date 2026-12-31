@@ -123,6 +123,30 @@ def parse_news(row):
     )
 
 
+@dataclass(frozen=True)
+class Rate:
+    rate_date: date
+    tenor_years: int
+    rate: float
+
+
+# 只用每個月幾乎都有的序列。三年期與五年期公債只有發行的月份才有數字，混用會讓利率忽高忽低
+RATE_COLUMNS = {1: "央行單券-CDs-1年期(%)", 2: "央行單券-CDs-2年期(%)", 10: "十年期政府公債次級市場利率(%)"}
+
+
+def parse_rates(row):
+    """一個月的利率。次月才公布，所以從隔兩個月的第一天起才使用。"""
+    found = re.fullmatch(r"(\d{4})M(\d{2})", row["月"].strip())
+    if not found or not 1 <= int(found[2]) <= 12:
+        raise BadRow(f"看不懂的月份：{row['月']!r}")
+    months = int(found[1]) * 12 + int(found[2]) + 1
+    values = {tenor: positive(row, column) for tenor, column in RATE_COLUMNS.items()}
+    # 早期沒有十年期，只有短期利率不能代表較長的年限
+    if values[10] is None:
+        return []
+    return [Rate(date(months // 12, months % 12 + 1, 1), tenor, value / 100) for tenor, value in values.items() if value]
+
+
 # ---------------------------------------------------------------- 還原係數
 
 
@@ -185,7 +209,7 @@ def issuers(conn) -> set[str]:
 
 def source_of(snapshot) -> str:
     kind, market = snapshot["dataset"].split("_")
-    return {"exright": f"{market}_exright", "exnotice": f"{market}_exright", "punish": f"{market}_alerts", "news": f"{market}_news"}[kind]
+    return {"exright": f"{market}_exright", "exnotice": f"{market}_exright", "punish": f"{market}_alerts", "news": f"{market}_news", "rates": f"{market}_rates"}[kind]
 
 
 def parse_all(function, rows, stocks, report):
@@ -258,6 +282,19 @@ def load_news(conn, everything):
     return each_snapshot(conn, snapshots(conn, ["news_"], everything=everything), load, source_of)
 
 
+def load_rates(conn, everything):
+    def load(snapshot, report):
+        months = [report.parse(parse_rates, row, row["月"]) for row in bodies(conn, snapshot)]
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                """insert into core.risk_free_rate as t values (%(rate_date)s, %(tenor_years)s, %(rate)s, %(source)s)
+                   on conflict (rate_date, tenor_years) do update set rate = excluded.rate where t.source_id = excluded.source_id""",
+                [vars(rate) | {"source": source_of(snapshot)} for month in months for rate in month or ()],
+            )
+
+    return each_snapshot(conn, snapshots(conn, ["rates_"], everything=everything), load, source_of)
+
+
 def update_factors(conn):
     """每次都全部重算：新的除權息會改變之前所有日子的係數。"""
     known = {
@@ -299,7 +336,7 @@ def run(conn, *, everything=False):
     """回傳是否全部成功。conn 必須是 autocommit。"""
     conn.row_factory = dict_row
     save_sources(conn)
-    succeeded = all([step(conn, everything) for step in (load_ex_dates, load_alerts, load_news)])
+    succeeded = all([step(conn, everything) for step in (load_ex_dates, load_alerts, load_news, load_rates)])
     update_factors(conn)
     return succeeded
 
