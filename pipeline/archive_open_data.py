@@ -30,6 +30,8 @@ TAIPEI = timezone(timedelta(hours=8))
 DATE_KEYS = ("Date", "出表日期")
 # 最長的連假（農曆春節）約 11 天，超過這個天數沒有新行情就視為來源停止更新
 MAX_QUOTE_AGE = timedelta(days=14)
+# 月資料在次月 10 日更新，遇假日順延，所以更新前最舊約 42 天；超過這個天數就視為來源停止更新
+MAX_MONTH_AGE = timedelta(days=60)
 # Neon 免費方案每個專案 1 GB，滿了就不能再寫入；用掉八成時先提醒
 STORAGE_LIMIT_MB = 1024
 # 來源大範圍故障時，每個都重試會超過 Actions 的時間上限，連漏存檢查都做不到；超過這個時間後每個來源只試一次
@@ -54,6 +56,13 @@ class Dataset:
     dated: bool = True
     # True：來源是 CSV，轉成同樣的資料列清單後存成 JSON
     csv: bool = False
+    # 月資料的年月欄位名稱。資料日期記為那個月的最後一天，每個月各存一份
+    month_key: str | None = None
+
+    @property
+    def by_period(self):
+        """每個交易日或月份各自獨立，不是「目前狀態」。"""
+        return self.daily or self.month_key is not None
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,9 @@ DATASETS = [
     Dataset("quotes_twse", "上市個股日成交資訊", 11549, f"{TWSE}/exchangeReport/STOCK_DAY_ALL", daily=True, min_rows=1000),
     Dataset("quotes_tpex", "上櫃股票收盤行情", 11371, f"{TPEX}/tpex_mainboard_quotes", daily=True, min_rows=700),
     Dataset("cb_issuance", "轉（交）換債發行資料", 11406, f"{TPEX}/bond_ISSBD5_data", min_rows=200),
+    # 每一檔的月底保管張數與集保戶數。來源不提供歷史，次月更新後就查不到前一期
+    Dataset("cb_custody", "可轉換公司債月分析表", 11462, "https://opendata.tdcc.com.tw/getOD.ashx?id=2-8",
+            csv=True, min_rows=200, month_key="資料年月"),
     *_reports(),
     # 以下用來還原股價、追蹤轉換價與贖回公告、標記異常期間，都只提供最新一期
     Dataset("exright_twse", "上市股票除權除息預告表", 89748, f"{TWSE}/exchangeReport/TWT48U_ALL", dated=False),
@@ -113,6 +125,14 @@ def parse_date(text):
         raise BadData(f"看不懂的日期：{text!r}") from None
 
 
+def parse_month(text):
+    """民國 11511 或西元 202611，回傳那個月的最後一天。"""
+    if len(text) not in (5, 6):
+        raise BadData(f"看不懂的年月：{text!r}")
+    first = parse_date(text + "01")
+    return (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+
+
 def csv_to_json(raw):
     """政府網站的 CSV 可能是 UTF-8 或 Big5。"""
     try:
@@ -129,7 +149,7 @@ def csv_to_json(raw):
     return json.dumps([dict(zip(names, map(str.strip, row), strict=True)) for row in rows], ensure_ascii=False).encode()
 
 
-def _read_rows(raw, *, dated=True):
+def _read_rows(raw, *, dated=True, month_key=None):
     """回傳（原文, 資料日期, 有內容的列）。dated 為 False 時不看日期欄，資料日期是 None。"""
     try:
         text = raw.decode("utf-8-sig")
@@ -142,10 +162,13 @@ def _read_rows(raw, *, dated=True):
         return text, None, []
     if not dated:
         return text, None, [r for r in rows if any(str(v).strip() for v in r.values())]
-    date_key = next((k for k in DATE_KEYS if k in rows[0]), None)
+    date_key = next((k for k in ([month_key] if month_key else DATE_KEYS) if k in rows[0]), None)
     if date_key is None:
         raise BadData(f"找不到日期欄位：{list(rows[0])[:5]}")
-    day = max(parse_date(str(r.get(date_key, ""))) for r in rows)
+    days = {(parse_month if month_key else parse_date)(str(r.get(date_key, ""))) for r in rows}
+    if month_key and len(days) > 1:
+        raise BadData(f"同一份混有 {len(days)} 個月份")
+    day = max(days)
     values = [{k: v for k, v in r.items() if k != date_key} for r in rows]
     return text, day, [r for r in values if any(str(v).strip() for v in r.values())]
 
@@ -158,12 +181,13 @@ def _content_hash(rows):
 
 def check(dataset, raw, now):
     """確認內容可用並回傳 Snapshot；來源沒有資料時回傳 None，不能用時丟出 BadData。"""
-    text, day, rows = _read_rows(csv_to_json(raw) if dataset.csv else raw, dated=dataset.dated)
+    text, day, rows = _read_rows(csv_to_json(raw) if dataset.csv else raw,
+                                 dated=dataset.dated, month_key=dataset.month_key)
     if len(rows) < dataset.min_rows:
         raise BadData(f"只有 {len(rows)} 列，預期至少 {dataset.min_rows} 列")
     if not rows:
         return None
-    if dataset.daily and now.date() - day > MAX_QUOTE_AGE:
+    if dataset.by_period and now.date() - day > (MAX_MONTH_AGE if dataset.month_key else MAX_QUOTE_AGE):
         raise BadData(f"最新資料停在 {day}")
     return Snapshot(day or now.astimezone(TAIPEI).date(), len(rows), _content_hash(rows), text)
 
@@ -174,7 +198,7 @@ def save(conn, dataset, snapshot, now):
         """select content_sha256 from archive.open_data_snapshot
            where dataset = %s and (data_date = %s or not %s)
            order by snapshot_id desc limit 1""",
-        (dataset.name, snapshot.data_date, dataset.daily)).fetchone()
+        (dataset.name, snapshot.data_date, dataset.by_period)).fetchone()
     if previous and previous[0] == snapshot.content_sha256:
         return "unchanged"
     conn.execute(
@@ -189,7 +213,7 @@ def save(conn, dataset, snapshot, now):
 
 def _open_url(url):
     # 中央銀行的 CSV 檔不接受只要 JSON 的請求，會回應 406
-    accept = "*/*" if url.endswith(".csv") else "application/json"
+    accept = "*/*" if any(d.url == url and d.csv for d in DATASETS) else "application/json"
     request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "open-data-archive"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return response.read()
