@@ -2,7 +2,7 @@
 import DemoTag from '../components/DemoTag.astro';
 import Layout from '../layouts/Layout.astro';
 import { yearsBetween } from '../lib/dates';
-import { bondDeadlines, DEADLINE_DAYS, daysLabel, shortDate, upcomingDeadlines, weekday, type Deadline } from '../lib/deadlines';
+import { bondDeadlines, DEADLINE_DAYS, daysLabel, isNear, PUT_DEADLINE_DAYS, shortDate, upcomingDeadlines, weekday, type Deadline } from '../lib/deadlines';
 import { EMPTY, formatBondPrice, formatNumber, formatPercent } from '../lib/format';
 import { applyListQuery, parseListQuery, putReturn, QUOTE_TABS, TABS, type SortKey, type Tab } from '../lib/list-query';
 import { issueParity, reducedRatio } from '../lib/metrics';
@@ -25,10 +25,8 @@ for (const summary of all) {
 }
 /** 已公告贖回的債券，原本的賣回日不會發生 */
 const isCalled = ({ bond }: BondSummary) => nextDeadline.get(bond.code)?.called ?? false;
-const deadlineText = ({ date, days, what, called }: Deadline) => {
-  const short = what.split('，')[0]!;
-  return `${called ? '贖回中，' : ''}${days <= DEADLINE_DAYS ? daysLabel(days) : date} ${short}`;
-};
+const deadlineText = (item: Deadline) =>
+  `${item.called ? '贖回中，' : ''}${isNear(item) ? daysLabel(item.days) : item.date} ${item.what.split('，')[0]!}`;
 
 // 沒有指定排序時，期限近的排前面
 const byDeadline = !Astro.url.searchParams.get('sort');
@@ -81,6 +79,14 @@ const years: Column = {
     bond.delistedDate ? `${bond.delistedDate} 下櫃` : formatNumber(yearsBetween(meta.dataDate, bond.maturityDate), 1),
 };
 const put: Column = { key: 'put', label: '下一個賣回日', numeric: false, extra: true, text: (item) => (isCalled(item) ? null : item.bond.nextPutDate) ?? EMPTY };
+const payback: Column = {
+  key: 'putPrice',
+  label: '可拿回',
+  numeric: true,
+  phone: true,
+  text: (item) => formatNumber(isCalled(item) ? null : (item.bond.nextPutPrice ?? item.bond.maturityPrice)),
+  detail: (item) => (isCalled(item) ? null : item.bond.nextPutPrice !== null ? '賣回價' : item.bond.maturityPrice !== null ? '到期還本' : null),
+};
 
 const quoteColumns: Column[] = [
   {
@@ -96,19 +102,19 @@ const quoteColumns: Column[] = [
         : null;
     },
   },
-  { key: 'value', label: '轉換價值', numeric: true, text: ({ latest }) => formatNumber(latest.conversionValue) },
-  { key: 'premium', label: '溢價率', numeric: true, text: ({ latest }) => formatPercent(latest.premium, { signed: true }) },
-  { key: 'theory', label: '理論價', numeric: true, extra: true, text: ({ latest }) => formatNumber(latest.theoreticalPrice) },
-  { key: 'deviation', label: '定價偏誤', numeric: true, phone: true, text: ({ latest }) => formatPercent(latest.deviation, { signed: true }) },
-  years,
-  put,
+  payback,
   {
     key: 'putReturn',
     label: '持有到賣回報酬',
     numeric: true,
-    extra: true,
     text: (item) => formatPercent(isCalled(item) ? null : (putReturn(item)?.total ?? null), { signed: true }),
   },
+  { key: 'value', label: '轉換價值', numeric: true, extra: true, text: ({ latest }) => formatNumber(latest.conversionValue) },
+  { key: 'premium', label: '溢價率', numeric: true, text: ({ latest }) => formatPercent(latest.premium, { signed: true }) },
+  { key: 'theory', label: '理論價', numeric: true, extra: true, text: ({ latest }) => formatNumber(latest.theoreticalPrice) },
+  { key: 'deviation', label: '定價偏誤', numeric: true, text: ({ latest }) => formatPercent(latest.deviation, { signed: true }) },
+  years,
+  put,
 ];
 // 沒有可轉債行情時，只列查得到的欄位，不放整欄空白
 const issueColumns: Column[] = [
@@ -122,7 +128,7 @@ const issueColumns: Column[] = [
   },
   years,
   put,
-  { key: 'putPrice', label: '賣回價', numeric: true, phone: true, text: ({ bond }) => formatNumber(bond.nextPutPrice) },
+  payback,
   { key: 'reduced', label: '已減少比例', numeric: true, extra: true, text: ({ bond }) => formatPercent(reducedRatio(bond)) },
 ];
 const columns = (meta.hasBondQuotes ? quoteColumns : issueColumns).filter(({ extra }) => showAll || !extra);
@@ -136,10 +142,10 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
 <Layout title="可轉債">
   <div class="page-head">
     <h1>
-      {soon.length === 0 ? `未來 ${DEADLINE_DAYS} 天沒有已知的期限` : `未來 ${DEADLINE_DAYS} 天有 ${soon.length} 個期限，牽涉 ${soonBonds} 檔可轉債`}
+      {soon.length === 0 ? '最近沒有已知的期限' : `接下來有 ${soon.length} 個期限，牽涉 ${soonBonds} 檔可轉債`}
     </h1>
     <p class="muted">
-      從資料日期 {today} 起算。實際收件時間可能更早，以公司公告與券商規定為準。持有 CBAS 的人期限通常更早，要看自己的契約。
+      從 {today} 起算，列出 {DEADLINE_DAYS} 天內的期限。賣回通常要在賣回日之前申請，所以 {PUT_DEADLINE_DAYS} 天前就列出。收件時間以公司通知與券商規定為準；持有 CBAS 的人期限通常更早，要看自己的契約。
     </p>
     {!meta.isDemo && <p>贖回公告與停止轉換期間要逐檔查證，這裡可能不完整。</p>}
   </div>
@@ -158,8 +164,8 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
           {soon.map((item) => (
             <tr>
               <th scope="row">
-                <strong>{shortDate(item.date)}</strong>（{weekday(item.date)}）
-                <div class="small muted">{daysLabel(item.days)}</div>
+                <strong>{shortDate(item.date)}</strong>
+                <div class="small muted">週{weekday(item.date)}，{daysLabel(item.days)}</div>
               </th>
               <td>
                 <a href={`/cb/${item.code}`}>{item.name}</a>
@@ -173,7 +179,7 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
       </table>
     )
   }
-  <p class="note"><a href="/calendar">看更長期間的行事曆</a></p>
+  <p class="note"><a href="/calendar?days=90">看 90 天的行事曆</a></p>
 
   <section class="section" id="list">
     <h2>查一檔，或看全部</h2>
@@ -293,10 +299,10 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
             <tbody>
               {rows.map((item) => {
                 const next = nextDeadline.get(item.bond.code);
-                const near = next !== undefined && next.days <= DEADLINE_DAYS;
+                const near = next !== undefined && isNear(next);
                 return (
                   <tr>
-                    <th scope="row">
+                    <th scope="row" class="name">
                       <a href={`/cb/${item.bond.code}`}>{item.bond.name}</a>
                       <div class="small muted">
                         {item.bond.code}
@@ -329,7 +335,7 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
     {
       meta.hasBondQuotes && (
         <p class="small muted note">
-          價格以每 100 元面額計，一張是 10 萬元面額，所以市價 115 代表一張 115,000 元。溢價率是市價比「立刻換成股票」貴多少。定價偏誤是市價比模型理論價高或低多少，負值代表市價較低。
+          價格以每 100 元面額計，一張是 10 萬元面額，所以市價 115 代表一張 115,000 元。「可拿回」是下一次賣回的價格，沒有賣回日時是到期還本的價格；公司付不出來時不一定拿得到。溢價率是市價比「立刻換成股票」貴多少。定價偏誤是市價比模型理論價高或低多少，負值代表市價較低。
           <a href="/about">算法與限制</a>
         </p>
       )
@@ -338,10 +344,12 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
 </Layout>
 
 <style>
+  /* 只在空格換行，日期與事件名稱才不會被拆開 */
+  .name { word-break: keep-all; }
   .deadlines th:first-child { width: 11rem; white-space: nowrap; }
   .deadlines td:last-child { width: 48%; }
   @media (max-width: 640px) {
-    .deadlines th:first-child { width: 7.2rem; white-space: normal; }
+    .deadlines th:first-child { width: 7rem; }
     .deadlines td { width: auto; }
   }
 </style>

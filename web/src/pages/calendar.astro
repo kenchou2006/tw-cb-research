@@ -52,10 +52,10 @@ const MISSING = '無資料';
               <tr>
                 <th scope="col">債券</th>
                 <th scope="col">如果不轉換</th>
-                <th scope="col">最後交易日</th>
+                <th scope="col" class="wide-only">最後交易日</th>
                 <th scope="col">最後轉換日</th>
-                <th scope="col" class="num">轉換價值</th>
-                <th scope="col" class="num">贖回價</th>
+                <th scope="col" class="num wide-only">轉換價值</th>
+                <th scope="col" class="num wide-only">贖回價</th>
               </tr>
             </thead>
             <tbody>
@@ -67,10 +67,10 @@ const MISSING = '無資料';
                   <td class="text">
                     <LossText {...outcome} />
                   </td>
-                  <td class="nowrap">{notice.lastTradingDate ?? MISSING}</td>
+                  <td class="nowrap wide-only">{notice.lastTradingDate ?? MISSING}</td>
                   <td class="nowrap">{notice.lastConversionDate ?? MISSING}</td>
-                  <td class="num">{conversionValue === null ? MISSING : formatNumber(conversionValue)}</td>
-                  <td class="num">{notice.redemptionPrice === null ? MISSING : formatNumber(notice.redemptionPrice)}</td>
+                  <td class="num wide-only">{conversionValue === null ? MISSING : formatNumber(conversionValue)}</td>
+                  <td class="num wide-only">{notice.redemptionPrice === null ? MISSING : formatNumber(notice.redemptionPrice)}</td>
                 </tr>
               ))}
             </tbody>

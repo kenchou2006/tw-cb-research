@@ -5,6 +5,8 @@ import type { BondEvent, BondSummary } from './types';
 
 /** 首頁列出幾天內的期限 */
 export const DEADLINE_DAYS = 30;
+/** 賣回通常要在賣回日之前申請，公司約 40 天前寄通知，所以提早列出 */
+export const PUT_DEADLINE_DAYS = 60;
 
 export type DeadlineKind = 'put' | 'maturity' | 'last_trading' | 'last_conversion' | 'redemption' | 'suspension';
 
@@ -26,6 +28,8 @@ export interface Deadline {
 export const shortDate = (date: string) => `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`;
 export const weekday = (date: string) => '日一二三四五六'[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
 export const daysLabel = (days: number) => (days === 0 ? '今天' : `${days} 天後`);
+
+export const isNear = ({ kind, days }: Pick<Deadline, 'kind' | 'days'>) => days <= (kind === 'put' ? PUT_DEADLINE_DAYS : DEADLINE_DAYS);
 
 /** 每張少拿的金額，只有正值才寫 */
 function lossText(loss: number | null): string {
@@ -53,8 +57,8 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
       items.push({
         kind: 'put',
         date: startDate,
-        what: '賣回日',
-        idle: `公司不會自動還錢${price === null ? '' : `，也就不能用 ${formatNumber(price)} 賣回`}。`,
+        what: price === null ? '賣回日' : `賣回日，賣回價 ${formatNumber(price)}`,
+        idle: '公司不會自動還錢，要自己在期限內申請賣回。',
       });
     }
     if (type === 'maturity' && startDate >= today && !ended(startDate)) {
@@ -112,12 +116,12 @@ function callDeadlines(summary: BondSummary, notice: CallNotice, today: string) 
   return items;
 }
 
-/** 所有債券在 days 天內的期限，由近到遠 */
-export function upcomingDeadlines(all: BondSummary[], events: BondEvent[], today: string, days = DEADLINE_DAYS): Deadline[] {
+/** 所有債券快到的期限，由近到遠 */
+export function upcomingDeadlines(all: BondSummary[], events: BondEvent[], today: string): Deadline[] {
   const byCode = Map.groupBy(events, ({ code }) => code);
   return all
     .flatMap((summary) => bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today))
-    .filter((item) => item.days <= days)
+    .filter(isNear)
     .sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
 }
 
@@ -130,7 +134,7 @@ export interface BondStatus {
 }
 
 function alertText({ kind, date, what }: Deadline): string {
-  if (kind === 'put') return `${shortDate(date)}是賣回日`;
+  if (kind === 'put') return `${shortDate(date)}是賣回日，要在這之前申請`;
   if (kind === 'suspension') return what.startsWith('停止轉換的') ? `停止轉換中，${shortDate(date)}是最後一天` : `${shortDate(date)}起停止轉換`;
   return `${shortDate(date)}${what}`;
 }
@@ -164,7 +168,7 @@ export function bondStatus(summary: BondSummary, events: BondEvent[], today: str
   }
 
   const next = deadlines[0];
-  const near = next !== undefined && next.days <= DEADLINE_DAYS;
+  const near = next !== undefined && isNear(next);
   const who: Partial<Record<DeadlineKind, string>> = {
     put: `持有人可以申請賣回，${canConvert ? '也可以轉換、賣出或繼續持有' : '也可以賣出或繼續持有'}。`,
     maturity: '持有人可以在最後轉換日前轉換或賣出，也可以等公司還本。',

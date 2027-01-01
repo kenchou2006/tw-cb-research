@@ -119,7 +119,7 @@ function sortValue(item: BondSummary, key: SortKey): string | number | null {
     case 'issueParity':
       return issueParity(item);
     case 'putPrice':
-      return bond.nextPutPrice;
+      return bond.nextPutPrice ?? bond.maturityPrice;
     case 'reduced':
       return reducedRatio(bond);
   }

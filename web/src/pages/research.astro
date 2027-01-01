@@ -78,7 +78,7 @@ const topFactor = factors[0];
       label="全市場每日定價偏誤的中位數（%）"
       labels={market.map((day) => day.date)}
       emptyText="無成交"
-      series={[{ name: '中位數（%）', color: 1, values: market.map((day) => day.median * 100) }]}
+      series={[{ name: '中位數', color: 1, values: market.map((day) => day.median * 100) }]}
     />
     <p class="small muted">全市場每日定價偏誤的中位數（%）。0 表示市價等於理論價，負值代表市價較低。{latest.date} 有 {latest.count} 檔成交，平均 {formatPercent(latest.average, { signed: true })}。</p>
       <details>
@@ -193,7 +193,7 @@ const topFactor = factors[0];
   {!isEmpty && <section class="section">
     <h2>賣回日前後的偏離<DemoTag /></h2>
     <p>
-      投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。
+      投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。單位是 %。
     </p>
     {
       putWindow.length < 2 ? (
@@ -206,9 +206,9 @@ const topFactor = factors[0];
             ticks={offsetTicks}
             emptyText="無成交"
             series={[
-              { name: '平均偏誤（%）', color: 1, values: putSeries((point) => point.averageDeviation) },
+              { name: '平均偏誤', color: 1, values: putSeries((point) => point.averageDeviation) },
               {
-                name: '平均幅度（%）',
+                name: '平均幅度',
                 color: 2,
                 values: putSeries((point) => point.averageAbsoluteDeviation),
               },

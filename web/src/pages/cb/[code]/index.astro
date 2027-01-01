@@ -144,6 +144,13 @@ const ownReturn =
     ? holdingReturn(validCost, { date: payback.date, price: payback.price }, meta.dataDate, bond.couponRate)
     : null;
 
+const payText =
+  !pressure || pressure.bonds.length === 0
+    ? '未來 12 個月沒有可以賣回的可轉債。'
+    : pressure.total === null
+      ? '未來 12 個月有賣回，但金額資料不完整。'
+      : `未來 12 個月賣回最多需付 ${formatHundredMillion(pressure.total)}${pressure.shareOfCurrentAssets === null ? '' : `，占流動資產 ${formatPercent(pressure.shareOfCurrentAssets)}`}。`;
+
 const traded = history.filter((day) => day.deviation !== null);
 const above = traded.filter((day) => day.deviation! > 0).length;
 const main = explanation?.contributions[0];
@@ -191,6 +198,22 @@ const untraded = untradedRatio(history, 60);
                 <dd>{status.idle}</dd>
               </div>
             )}
+            {payback.price !== null && (
+              <div>
+                <dt>能拿回多少</dt>
+                <dd>
+                  {notice ? '贖回價' : bond.nextPutDate ? '賣回價' : '到期還本'} {formatNumber(payback.price)}，一張 {formatNumber(payback.price * 1000, 0)} 元，前提是公司付得出來。
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>公司付得出來嗎<DemoTag /></dt>
+              <dd>
+                {bond.isSecured ? `有擔保${bond.guarantor ? `，保證人是${bond.guarantor}` : ''}。` : '沒有擔保。'}
+                {payText}
+                {lastReport && `${lastReport.year} 年第 ${lastReport.quarter} 季負債比 ${formatPercent(lastReport.debtRatio)}。`}
+              </dd>
+            </div>
             <div>
               <dt>去哪裡確認</dt>
               <dd>公開資訊觀測站的公司公告，以及你的券商。券商的收件時間可能更早。持有 CBAS 的人要看自己的契約。</dd>
@@ -347,7 +370,7 @@ const untraded = untradedRatio(history, 60);
       </div>
     </details>
     {!bond.delistedDate && <details class="fold">
-      <summary><strong>公司付得出來嗎<DemoTag /></strong><span>{!pressure || pressure.bonds.length === 0 ? '未來 12 個月沒有可以賣回的可轉債。' : pressure.total === null ? '未來 12 個月有賣回，但金額資料不完整。' : `未來 12 個月賣回最多需付 ${formatHundredMillion(pressure.total)}${pressure.shareOfCurrentAssets === null ? '' : `，占流動資產 ${formatPercent(pressure.shareOfCurrentAssets)}`}。`}</span></summary>
+      <summary><strong>賣回要付多少錢<DemoTag /></strong><span>{payText}</span></summary>
       <div>
         {pressure && <PutPressure result={pressure} redemptionDate={notice?.redemptionDate ?? null} code={bond.code} nextPutDate={bond.nextPutDate} />}
       </div>

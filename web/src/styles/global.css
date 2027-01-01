@@ -94,7 +94,7 @@ footer p { margin: 0 0 4px; }
 
 /* 沒有外框的內容區；名稱沿用，讓其他頁不必改 */
 .panel { border-top: 2px solid var(--ink); padding-top: 12px; }
-.panel.scroll { padding-top: 0; }
+.panel:has(table) { border-top: 0; padding-top: 0; }
 
 /* 選項列：情境、期間、試算 */
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
@@ -177,7 +177,7 @@ details .scroll { max-height: 360px; overflow-y: auto; }
 .prose li { margin-bottom: 6px; }
 .note { margin-top: 12px; }
 .tag {
-  display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid var(--axis);
+  display: inline-block; margin-right: 4px; padding: 0 5px; border: 1px solid var(--axis);
   color: var(--ink-2); white-space: nowrap; font-size: 0.75rem; line-height: 1.5; font-weight: 400; vertical-align: middle;
 }
 th .tag { margin: 0; }
@@ -196,6 +196,9 @@ th .tag { margin: 0; }
   nav a { padding-block: 10px 7px; font-size: 0.95rem; }
   .wide-only { display: none; }
   .phone-only { display: block; }
+  .links { gap: 6px; }
+  .links a { padding-inline: 11px; }
+  .links [aria-current] { padding-inline: 10px; }
   .due { margin-bottom: 24px; padding: 14px 16px; }
   .due strong { font-size: 1.25rem; }
   .answers div { grid-template-columns: minmax(0, 1fr); }

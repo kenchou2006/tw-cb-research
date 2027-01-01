@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bondDeadlines, bondStatus, staleDays, taipeiToday, upcomingDeadlines } from '../src/lib/deadlines';
+import { bondDeadlines, bondStatus, isNear, staleDays, taipeiToday, upcomingDeadlines } from '../src/lib/deadlines';
 import { demoRepository as repository } from '../src/lib/demo-repository';
 import type { BondEvent } from '../src/lib/types';
 
@@ -11,7 +11,7 @@ const kinds = (code: string, list: BondEvent[] = events, today = TODAY) =>
   bondDeadlines(bond(code), list, today).map(({ kind, date }) => `${kind} ${date}`);
 
 describe('期限', () => {
-  it('30 天內的期限由近到遠', () => {
+  it('快到的期限由近到遠', () => {
     const soon = upcomingDeadlines(all, events, TODAY);
     expect(soon.map(({ code, kind, days }) => [code, kind, days])).toEqual([
       ['DEMO04', 'suspension', 9],
@@ -48,6 +48,13 @@ describe('期限', () => {
     expect(idle('DEMO02', 'maturity')).toContain('每張約少拿 13,890 元');
     expect(idle('DEMO10', 'maturity')).toBe('公司以 100.00 還本。');
     expect(idle('DEMO01', 'put')).toContain('公司不會自動還錢');
+  });
+
+  it('賣回日 60 天前就列出，其他期限 30 天', () => {
+    const on = (today: string) => upcomingDeadlines(all, events, today).some(({ code, kind }) => code === 'DEMO01' && kind === 'put');
+    expect(on('2026-11-15')).toBe(false); // 61 天前
+    expect(on('2026-11-16')).toBe(true);
+    expect(isNear({ kind: 'maturity', days: 31 })).toBe(false);
   });
 
   it('已下櫃的債券沒有期限', () => {
