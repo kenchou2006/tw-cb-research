@@ -1,0 +1,12 @@
+Another astro preview server is already running.
+
+  URL:  http://localhost:4321
+  PID:  2781
+
+Run `astro preview stop` to stop it, or use `astro preview --force` to replace it.
+  [1mLocation:[22m
+    [4m/home/runner/work/tw-cb-research/tw-cb-research/nodata/web/node_modules/astro/dist/cli/preview/index.js:123:9[24m
+  [1mStack trace:[22m
+[2m    at preview (file:///home/runner/work/tw-cb-research/tw-cb-research/nodata/web/node_modules/astro/dist/cli/preview/index.js:123:9)
+    at async runCommand (file:///home/runner/work/tw-cb-research/tw-cb-research/nodata/web/node_modules/astro/dist/cli/index.js:186:19)
+    at async cli (file:///home/runner/work/tw-cb-research/tw-cb-research/nodata/web/node_modules/astro/dist/cli/index.js:214:3)[22m
