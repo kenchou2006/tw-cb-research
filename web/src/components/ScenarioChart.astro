@@ -16,7 +16,7 @@ const { isDemo } = await repositoryFor(Astro.request).getMeta();
 const values = points.flatMap(({ price, low, high }) => [price, low, high]).concat(market ?? []);
 const ticks = niceTicks(Math.min(...values), Math.max(...values));
 const [min, max] = [ticks[0]!, ticks.at(-1)!];
-const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [520, 320, 44, 84, 14, 32];
+const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [600, 360, 44, 70, 14, 34];
 const first = points[0]!.stockChange;
 const span = points.at(-1)!.stockChange - first || 1;
 const x = (change: number) => LEFT + ((change - first) / span) * (WIDTH - LEFT - RIGHT);
@@ -31,7 +31,7 @@ const marketAt = market === null ? null : Math.abs(y(market) - theoryAt) < 18 ? 
 ---
 
 <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
-  {isDemo && <text class="watermark" x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT / 2} text-anchor="middle">虛構示範</text>}
+  {isDemo && <text class="watermark" x={LEFT + 16} y={TOP + 54}>虛構示範</text>}
   {
     ticks.map((tick) => (
       <g>
@@ -69,8 +69,12 @@ const marketAt = market === null ? null : Math.abs(y(market) - theoryAt) < 18 ? 
 </svg>
 
 <style>
-  svg { display: block; width: 100%; max-width: 720px; height: auto; }
+  svg { display: block; width: 100%; max-width: 600px; height: auto; }
   text { fill: var(--ink-2); font-size: 15px; font-variant-numeric: tabular-nums; }
   .end { font-size: 16px; font-weight: 700; }
+  @media (max-width: 480px) {
+    text { font-size: 21px; }
+    .end { font-size: 23px; }
+  }
   text.watermark { fill: var(--watermark); font-size: 38px; font-weight: 700; }
 </style>

@@ -21,7 +21,9 @@ const { label, labels, series, emptyText, ticks: givenTicks, baseline } = Astro.
 
 const { isDemo } = await repositoryFor(Astro.request).getMeta();
 const values = series.flatMap((item) => item.values).filter((value) => value !== null);
-const ticks = niceTicks(Math.min(...values), Math.max(...values));
+// 有基準線時，範圍一定包含 0，才看得出離它多遠
+const shown = baseline ? [...values, 0] : values;
+const ticks = niceTicks(Math.min(...shown), Math.max(...shown));
 const low = ticks[0]!;
 const high = ticks.at(-1)!;
 

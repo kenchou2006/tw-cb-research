@@ -58,7 +58,7 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
         kind: 'put',
         date: startDate,
         what: price === null ? '賣回日' : `賣回日，一張拿回 ${formatNumber(price * UNITS_PER_BOND, 0)} 元`,
-        idle: '公司不會自動還錢，要自己在期限內申請賣回。',
+        idle: '公司不會自動還錢，要在這之前自己申請賣回。',
       });
     }
     if (type === 'maturity' && startDate >= today && !ended(startDate)) {
@@ -134,7 +134,7 @@ export interface BondStatus {
 }
 
 function alertText({ kind, date, what }: Deadline): string {
-  if (kind === 'put') return `${shortDate(date)}是賣回日，要在這之前申請`;
+  if (kind === 'put') return `${shortDate(date)}是賣回日`;
   if (kind === 'suspension') return what.startsWith('停止轉換的') ? `停止轉換中，${shortDate(date)}是最後一天` : `${shortDate(date)}起停止轉換`;
   return `${shortDate(date)}${what}`;
 }

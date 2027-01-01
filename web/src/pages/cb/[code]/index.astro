@@ -2,7 +2,7 @@
 import BondHeader from '../../../components/BondHeader.astro';
 import Route from '../../../components/Route.astro';
 import Layout from '../../../layouts/Layout.astro';
-import { activeNotice, putPressure } from '../../../lib/checks';
+import { activeNotice, putPressure, UNITS_PER_BOND } from '../../../lib/checks';
 import { choicesOf } from '../../../lib/choices';
 import { yearsBetween } from '../../../lib/dates';
 import { bondDeadlines, bondStatus } from '../../../lib/deadlines';
@@ -34,7 +34,9 @@ const notice = activeNotice(events, today);
 const status = bondStatus(summary, events, today);
 const payback = paybackOf(summary, notice);
 const choices = choicesOf(summary, events, today);
-const most = Math.max(...choices.map(({ amount }) => amount ?? 0), 1);
+// 一張的面額，畫成直線當比較基準
+const FACE = 100 * UNITS_PER_BOND;
+const most = Math.max(...choices.map(({ amount }) => amount ?? 0), FACE);
 
 // 最上面的一句話：哪天、拿回多少
 const amountText = payback.price === null ? '金額還沒有資料' : `一張拿回 ${formatPerBond(payback.price)}`;
@@ -90,13 +92,13 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
               <h3>{action}</h3>
               <p class="when">{when}</p>
               <p class="amount">
-                {amount === null ? <b class="unknown">{key === 'sell' && latest.volume === 0 ? '當天沒有成交' : '算不出來'}</b> : <><i style={{ width: `${(amount / most) * 100}%` }} aria-hidden="true" /><b>{formatNumber(amount, 0)} 元</b></>}
+                {amount === null ? <b class="unknown">{key === 'sell' && latest.volume === 0 ? '當天沒有成交' : '算不出來'}</b> : <><span class="bar" style={{ '--face': `${(FACE / most) * 100}%` }} aria-hidden="true"><i style={{ width: `${(amount / most) * 100}%` }} /></span><b>{formatNumber(amount, 0)} 元</b></>}
               </p>
               <p class="small muted">{note}</p>
             </li>
           ))}
         </ul>
-        <p class="small muted">金額是一張（面額 10 萬元）拿到的錢，沒有扣手續費和稅。實際日期以公開資訊觀測站的公司公告和你的券商為準。持有 CBAS 的人要看自己的契約。</p>
+        <p class="small muted">金額是一張拿到的錢，直線是面額 100,000 元。沒有扣手續費和稅。實際日期以公開資訊觀測站的公司公告和你的券商為準。持有 CBAS 的人要看自己的契約。</p>
       </section>
     )
   }
@@ -137,6 +139,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
               <strong>{bond.isSecured ? `有擔保${bond.guarantor ? `，保證人是${bond.guarantor}` : ''}。` : '沒有擔保。'}</strong>
               {bond.isSecured ? '公司付不出來時，由保證人付。' : '公司付不出來時，沒有別人會代付。'}
             </p>
+            {notice && pressure.bonds.some((item) => item.code === code) && <p>這檔已經公告贖回，不會等到賣回日。下面的金額仍然把它算進去。</p>}
             {pressure.bonds.length === 0 ? (
               <p>未來 12 個月，這家公司沒有可以賣回的可轉債。</p>
             ) : pressure.total === null ? (
@@ -173,9 +176,9 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
               <>
                 <dl class="pairs">
                   <div><dt>最新財報</dt><dd>{lastReport.year} 年第 {lastReport.quarter} 季，{lastReport.publishedDate} 取得</dd></div>
-                  <div><dt>負債比</dt><dd>{formatPercent(lastReport.debtRatio, { digits: 0 })}，資產裡有多少是借來的</dd></div>
-                  <div><dt>流動比</dt><dd>{lastReport.currentRatio === null ? '這類公司不適用' : `${formatPercent(lastReport.currentRatio, { digits: 0 })}，低於 100% 代表一年內要還的比能變現的多`}</dd></div>
-                  <div><dt>淨利率</dt><dd>{formatPercent(lastReport.netMargin)}，每 100 元營收賺多少</dd></div>
+                  <div><dt>負債比</dt><dd>{formatPercent(lastReport.debtRatio, { digits: 0 })}，每 100 元資產有 {formatNumber(lastReport.debtRatio * 100, 0)} 元是借來的</dd></div>
+                  <div><dt>流動比</dt><dd>{lastReport.currentRatio === null ? '這類公司不適用' : `${formatPercent(lastReport.currentRatio, { digits: 0 })}，一年內能變現的是要還的 ${formatNumber(lastReport.currentRatio, 1)} 倍`}</dd></div>
+                  <div><dt>淨利率</dt><dd>{lastReport.netMargin === null ? '沒有資料' : `${formatPercent(lastReport.netMargin)}，每 100 元營收${lastReport.netMargin < 0 ? '賠' : '賺'} ${formatNumber(Math.abs(lastReport.netMargin) * 100, 1)} 元`}</dd></div>
                 </dl>
                 <details>
                   <summary>看前幾季</summary>
@@ -204,7 +207,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
 
   <section class="section">
     <h2>這檔債券的規則</h2>
-    <div class="two rules">
+    <div class="rules">
       <div>
         <h3>換成股票</h3>
         <dl class="pairs">
@@ -251,7 +254,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
                   </div>
                 ))}
                 {!bond.delistedDate && !notice && trigger && (
-                  <div><dt>現在</dt><dd>{streak === null ? '不知道目前的轉換價，無法判斷' : `股價已經連續 ${streak} 天達到，還沒有贖回公告`}</dd></div>
+                  <div><dt>現在</dt><dd>{streak === null ? '不知道目前的轉換價，無法判斷' : streak === 0 ? '股價目前沒有達到' : `股價已經連續 ${streak} 天達到，還沒有贖回公告`}</dd></div>
                 )}
               </dl>
               <p class="small muted after">公司有權這樣做，但不一定會做。</p>
@@ -283,12 +286,14 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
   .choices h3, .choices p { margin: 0; }
   .choices h3 { font-size: 1.2rem; }
   .amount { display: flex; align-items: center; gap: 14px; grid-column: 2; grid-row: 1; }
-  .amount i { height: 10px; max-width: calc(100% - 9.5rem); background: var(--fact); }
-  .amount b { font-size: 1.25rem; white-space: nowrap; }
-  .amount .unknown { font-size: 1.05rem; font-weight: 400; }
+  .bar { position: relative; flex: 1; height: 34px; }
+  .bar i { position: absolute; top: 12px; height: 10px; background: var(--fact); }
+  .bar::after { content: ''; position: absolute; inset-block: 0; left: calc(var(--face) - 1px); width: 2px; background: var(--ink); }
+  .amount b { min-width: 7.5rem; font-size: 1.25rem; text-align: right; white-space: nowrap; }
+  .amount .unknown { font-size: 1.05rem; font-weight: 400; text-align: left; }
   .when { grid-column: 1; }
   .closed h3, .closed .amount b { color: var(--ink-2); }
-  .closed .amount i { background: var(--edge); }
+  .closed .bar i { background: var(--edge); }
   .field label { display: block; margin-bottom: 6px; }
   .field div { display: flex; }
   .field input { width: 12rem; border-right: 0; }
@@ -296,7 +301,11 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
   .result { max-width: 46rem; margin: 20px 0 0; font-size: 1.15rem; }
   .assets i { background: var(--edge); }
   .after { margin-top: 14px; }
-  .rules { gap: 44px 64px; }
+  .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px 48px; }
+  .rules .pairs div { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 14px; }
+  @media (max-width: 1000px) {
+    .rules { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 760px) {
     .headline { font-size: 1.45rem; }
     .alert { font-size: 1rem; }

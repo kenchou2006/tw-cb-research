@@ -2,9 +2,11 @@
 interface Props {
   /** ring 要自己處理；dot 公司會付錢；square 公司提前收回；small 知道就好 */
   shape: 'ring' | 'dot' | 'square' | 'small';
+  /** 快到期限，圈裡填黃 */
+  due?: boolean;
 }
 
-const { shape } = Astro.props;
+const { shape, due = false } = Astro.props;
 ---
 
-<i class={`mark-${shape}`} aria-hidden="true"></i>
+<i class:list={[`mark-${shape}`, { on: due }]} aria-hidden="true"></i>

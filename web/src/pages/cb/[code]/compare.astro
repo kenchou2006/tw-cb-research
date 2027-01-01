@@ -4,7 +4,7 @@ import DemoTag from '../../../components/DemoTag.astro';
 import LineChart from '../../../components/LineChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { compareSeries, parseRange, RANGES, sliceRange, type Range } from '../../../lib/compare';
-import { formatChange, formatNumber, formatPercent } from '../../../lib/format';
+import { formatChange, formatMove, formatNumber, formatPercent } from '../../../lib/format';
 import { repositoryFor } from '../../../lib/repository';
 
 const repository = repositoryFor(Astro.request);
@@ -74,15 +74,15 @@ const rows = stats && [
 
         <div class="two section">
           <section>
-            <h2>{stats.participation ? `股票漲 1%，它平均漲 ${formatNumber(stats.participation.up, 2)}%` : '成交日太少，算不出跟漲跟跌'}</h2>
+            <h2>{stats.participation ? `股票漲 1%，可轉債平均${formatMove(stats.participation.up)}` : '成交日太少，算不出跟漲跟跌'}</h2>
             {stats.participation && (
               <ul class="bars">
-                <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.up)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.participation.up, 2)}%</b></li>
-                <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.down)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.participation.down, 2)}%</b></li>
-                {stats.modelParticipation !== null && <li class="model"><span>模型估計<DemoTag /></span><i style={{ width: `${Math.max(0, Math.min(1, stats.modelParticipation)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.modelParticipation, 2)}%</b></li>}
+                <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.up)) * 100}%` }} aria-hidden="true" /><b>{formatMove(stats.participation.up)}</b></li>
+                <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.down)) * 100}%` }} aria-hidden="true" /><b>{formatMove(-stats.participation.down)}</b></li>
+                {stats.modelParticipation !== null && <li class="model"><span>模型算的</span><i style={{ width: `${Math.max(0, Math.min(1, stats.modelParticipation)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.modelParticipation)}%</b></li>}
               </ul>
             )}
-            <p class="small muted">可轉債平均跟著變動多少，用迴歸估計。</p>
+            <p class="small muted">藍色是用過去的漲跌估計。{stats.modelParticipation !== null && <>磚紅色是模型算出的跟隨程度，不分漲跌<DemoTag />。</>}</p>
           </section>
           <section>
             <h2>誰的起伏比較大</h2>

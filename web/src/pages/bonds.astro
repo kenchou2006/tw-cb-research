@@ -5,7 +5,7 @@ import SearchBox from '../components/SearchBox.astro';
 import Layout from '../layouts/Layout.astro';
 import { activeNotice, UNITS_PER_BOND } from '../lib/checks';
 import { daysBetween } from '../lib/dates';
-import { bondDeadlines, DEADLINE_DAYS, isNear } from '../lib/deadlines';
+import { bondDeadlines, DEADLINE_DAYS, isNear, PUT_DEADLINE_DAYS } from '../lib/deadlines';
 import { EMPTY, formatBondPrice, formatNumber, formatPercent } from '../lib/format';
 import { applyListQuery, parseListQuery, parseView, QUOTE_TABS, TABS, VIEWS, type Tab, type View } from '../lib/list-query';
 import { holdingReturn, issueParity } from '../lib/metrics';
@@ -135,19 +135,21 @@ const COLUMNS: Record<View, Column[]> = {
   ],
 };
 const columns = COLUMNS[view];
+const nameOf = ({ bond }: BondSummary) => bond.code;
 
-// 沒有指定排序時，快拿回錢的排前面
-const sortKey = columns.find(({ key }) => key === params.get('sort'))?.key ?? null;
+// 沒有指定排序時，快拿回錢的排前面；其他檢視照代號排
+const sortKey = [...columns.map(({ key }) => key), 'code'].find((key) => key === params.get('sort')) ?? (view === 'payback' ? 'date' : 'code');
 const descending = params.get('dir') === 'desc';
-const sortValue = columns.find(({ key }) => key === sortKey)?.value ?? ((item: BondSummary) => of(item).back.date);
+const sortValue = columns.find(({ key }) => key === sortKey)?.value ?? nameOf;
 rows.sort((a, b) => {
   const [left, right] = [sortValue(a), sortValue(b)];
   if (left === right) return a.bond.code.localeCompare(b.bond.code);
   if (left === null) return 1;
   if (right === null) return -1;
-  return (left < right ? -1 : 1) * (sortKey !== null && descending ? -1 : 1);
+  return (left < right ? -1 : 1) * (descending ? -1 : 1);
 });
-const arrow = (key: string) => (key !== (sortKey ?? 'date') ? null : sortKey !== null && descending ? 'descending' : 'ascending');
+const arrow = (key: string) => (key !== sortKey ? null : descending ? 'descending' : 'ascending');
+const nameOrder = arrow('code');
 
 const linkWith = (changes: Record<string, string>) => {
   const next = new URLSearchParams([...params].filter(([, value]) => value !== ''));
@@ -172,7 +174,9 @@ const TITLES: Record<Tab, string> = {
 };
 const title =
   query.q === ''
-    ? TITLES[tab]
+    ? view === 'theory' && tab === 'all'
+      ? '每一檔，市價和理論價差多少'
+      : TITLES[tab]
     : first === undefined
       ? `找不到「${query.q}」`
       : oneStock
@@ -206,13 +210,13 @@ const NOTES: Record<View, string> = {
     <div class="switch-row">
       <span id="view">想知道</span>
       <ul class="switch" aria-labelledby="view">
-        {views.map((name) => <li><a href={linkWith({ view: name === 'payback' ? '' : name, sort: '', dir: '', tab: (VIEWS[name].tabs as readonly Tab[]).includes(tab) && tab !== 'all' ? tab : '' })} aria-current={name === view ? 'true' : undefined}>{VIEWS[name].label}</a></li>)}
+        {views.map((name) => <li>{name === 'theory' && <span class="group">研究</span>}<a href={linkWith({ view: name === 'payback' ? '' : name, sort: '', dir: '', tab: (VIEWS[name].tabs as readonly Tab[]).includes(tab) && tab !== 'all' ? tab : '' })} aria-current={name === view ? 'true' : undefined}>{VIEWS[name].label}</a></li>)}
       </ul>
     </div>
     <div class="switch-row">
       <span id="tab">只看</span>
       <ul class="switch" aria-labelledby="tab">
-        {tabs.map((name) => <li><a href={linkWith({ tab: name === 'all' ? '' : name })} aria-current={name === tab ? 'true' : undefined}>{TABS[name].label} {count(name)}</a></li>)}
+        {tabs.filter((name) => name === tab || name === 'all' || count(name) > 0).map((name) => <li><a href={linkWith({ tab: name === 'all' ? '' : name })} aria-current={name === tab ? 'true' : undefined}>{TABS[name].label} {count(name)}</a></li>)}
       </ul>
     </div>
   </div>
@@ -236,7 +240,10 @@ const NOTES: Record<View, string> = {
           <table class={`view-${view}`}>
             <thead>
               <tr>
-                <th scope="col">債券</th>
+                <th scope="col" aria-sort={nameOrder ?? undefined}>
+                  <a href={linkWith({ sort: 'code', dir: nameOrder === 'ascending' ? 'desc' : '' })}>債券</a>
+                  {nameOrder && <span aria-hidden="true">{nameOrder === 'ascending' ? '↑' : '↓'}</span>}
+                </th>
                 {columns.map(({ key, label, unit, numeric, phone, model }) => {
                   const order = arrow(key);
                   return (
@@ -266,8 +273,8 @@ const NOTES: Record<View, string> = {
                         <td class:list={[{ num: column.numeric, 'wide-only': !column.phone }, `col-${column.key}`]}>
                           {column.draw === 'span' && (
                             <span class="span" aria-hidden="true">
-                              {!bond.delistedDate && <i style={{ width: `${(Math.max(days ?? 0, 0) / longest) * 100}%` }} />}
-                              {!bond.delistedDate && <Mark shape={back.kind === 'put' ? 'ring' : back.kind === 'call' ? 'square' : 'dot'} />}
+                              {!bond.delistedDate && <i style={{ width: `calc((100% - 14px) * ${(Math.max(days ?? 0, 0) / longest).toFixed(4)})` }} />}
+                              {!bond.delistedDate && <Mark shape={back.kind === 'put' ? 'ring' : back.kind === 'call' ? 'square' : 'dot'} due={days !== null && days <= PUT_DEADLINE_DAYS} />}
                             </span>
                           )}
                           {column.draw === 'gap' && latest.deviation !== null && (
@@ -297,6 +304,9 @@ const NOTES: Record<View, string> = {
 <style>
   h1 { font-size: 2.1rem; }
   .note { margin-top: 12px; }
+  .choose li { display: flex; align-items: baseline; gap: 20px; }
+  .group { margin-left: 12px; color: var(--model-ink); font-size: 0.9rem; }
+  th.num + th:not(.num), td.num + td:not(.num) { padding-left: 24px; }
   .choose { margin-block: 32px 20px; }
   .choose .switch { margin-bottom: 0; }
   thead a { color: inherit; text-decoration-color: var(--edge); }
@@ -308,7 +318,7 @@ const NOTES: Record<View, string> = {
   .col-date { width: 42%; }
   td.col-date { display: table-cell; }
   td.col-date > * { vertical-align: top; }
-  .span { position: relative; display: inline-flex; align-items: center; width: calc(100% - 13rem); height: 30px; padding-right: 26px; }
+  .span { position: relative; display: inline-flex; align-items: center; width: calc(100% - 14rem); height: 30px; margin-right: 1.5rem; }
   .span i:first-child { height: 8px; background: var(--fact); }
   .span :global(.mark-ring), .span :global(.mark-dot), .span :global(.mark-square) { width: 18px; height: 18px; margin-left: -4px; }
   .span :global(.mark-ring) { border-width: 4px; }
