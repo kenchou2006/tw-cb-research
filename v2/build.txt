@@ -2,19 +2,19 @@
 > build
 > astro build
 
-[2m03:30:58[22m [34m[types][39m Generated [2m75ms[22m
-[2m03:30:58[22m [34m[build][39m output: [34m"server"[39m
-[2m03:30:58[22m [34m[build][39m mode: [34m"server"[39m
-[2m03:30:58[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/[39m
-[2m03:30:58[22m [34m[build][39m adapter: [32m@astrojs/cloudflare[39m
-[2m03:30:58[22m [34m[build][39m Collecting build info...
-[2m03:30:58[22m [34m[build][39m [32m✓ Completed in 121ms.[39m
-[2m03:30:58[22m [34m[build][39m Building server entrypoints...
-[2m03:30:59[22m [34m[vite][39m [32m✓ built in 105ms[39m
-[2m03:30:59[22m [34m[vite][39m [32m✓ built in 168ms[39m
-[2m03:30:59[22m [34m[vite][39m [32m✓ built in 13ms[39m
-[2m03:30:59[22m [34m[build][39m Rearranging server assets...
-[2m03:30:59[22m [34m[build][39m [32m✓ Completed in 372ms.[39m
-[2m03:30:59[22m [34m[@astrojs/cloudflare][39m Injected immutable Cache-Control for /_astro/* into _headers.
-[2m03:30:59[22m [34m[build][39m Server built in [1m495ms[22m
-[2m03:30:59[22m [34m[build][39m [1mComplete![22m
+[2m03:32:50[22m [34m[types][39m Generated [2m124ms[22m
+[2m03:32:50[22m [34m[build][39m output: [34m"server"[39m
+[2m03:32:50[22m [34m[build][39m mode: [34m"server"[39m
+[2m03:32:50[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/[39m
+[2m03:32:50[22m [34m[build][39m adapter: [32m@astrojs/cloudflare[39m
+[2m03:32:50[22m [34m[build][39m Collecting build info...
+[2m03:32:50[22m [34m[build][39m [32m✓ Completed in 165ms.[39m
+[2m03:32:50[22m [34m[build][39m Building server entrypoints...
+[2m03:32:50[22m [34m[vite][39m [32m✓ built in 181ms[39m
+[2m03:32:50[22m [34m[vite][39m [32m✓ built in 283ms[39m
+[2m03:32:50[22m [34m[vite][39m [32m✓ built in 18ms[39m
+[2m03:32:50[22m [34m[build][39m Rearranging server assets...
+[2m03:32:50[22m [34m[build][39m [32m✓ Completed in 609ms.[39m
+[2m03:32:50[22m [34m[@astrojs/cloudflare][39m Injected immutable Cache-Control for /_astro/* into _headers.
+[2m03:32:50[22m [34m[build][39m Server built in [1m778ms[22m
+[2m03:32:50[22m [34m[build][39m [1mComplete![22m
