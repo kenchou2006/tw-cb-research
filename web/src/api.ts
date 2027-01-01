@@ -1,17 +1,59 @@
 import { Hono } from 'hono';
 import { compareSeries, parseRange, sliceRange } from './lib/compare';
-import { credibility, inactionCost, putPressure } from './lib/checks';
+import { credibility, inactionCost, putPressure, type PutPressure } from './lib/checks';
 import { isIsoDate } from './lib/dates';
 import { applyListQuery, parseListQuery } from './lib/list-query';
-import { untradedRatio } from './lib/metrics';
+import { callTriggerStreak, untradedRatio } from './lib/metrics';
 import { describeBond } from './lib/narrative';
 import { repositoryFor } from './lib/repository';
+import type { BondEvent, BondSummary, CallTerm, ConversionPriceChange, Explanation, FinancialReport, MarketDeviation, PutWindowPoint, StudyResults } from './lib/types';
+
+/** `GET /market` 的內容：首頁、列表與日期表用的整個市場 */
+export interface Market {
+  /** 包含已下櫃的債券 */
+  bonds: BondSummary[];
+  /** 資料日期以後的事件 */
+  events: BondEvent[];
+}
+
+/** `GET /bonds/:code` 的內容，個別債券的頁面都用這一份 */
+export interface BondDetail extends BondSummary {
+  conversionPrices: ConversionPriceChange[];
+  callTerms: CallTerm[];
+  /** 目前適用的股價贖回條件；streak 是股價連續達標的天數，不知道目前的轉換價時為 null */
+  callTrigger: { streak: number | null } | null;
+  explanation: Explanation | null;
+  financials: FinancialReport[];
+  putPressure: PutPressure | null;
+  /** 資料日期以後的事件 */
+  events: BondEvent[];
+}
+
+/** `GET /research` 的內容 */
+export interface ResearchData extends StudyResults {
+  marketDeviation: MarketDeviation[];
+  factorImportance: { feature: string; meanAbsoluteShap: number }[];
+  putWindow: PutWindowPoint[];
+}
 
 export const api = new Hono();
+
+// 資料一天更新一次，換頁時不必重讀；出錯的回應不保留
+api.use(async (c, next) => {
+  await next();
+  c.header('Cache-Control', c.res.ok ? 'public, max-age=300' : 'no-store');
+});
 
 api.get('/health', (c) => c.json({ ok: true }));
 
 api.get('/meta', async (c) => c.json(await repositoryFor(c.req.raw).getMeta()));
+
+api.get('/market', async (c) => {
+  const repository = repositoryFor(c.req.raw);
+  const meta = await repository.getMeta();
+  const [bonds, events] = await Promise.all([repository.listBonds(), repository.listEvents({ from: meta.dataDate })]);
+  return c.json({ meta, data: { bonds, events } satisfies Market });
+});
 
 api.get('/bonds', async (c) => {
   const repository = repositoryFor(c.req.raw);
@@ -26,20 +68,35 @@ api.get('/bonds/:code', async (c) => {
   const code = c.req.param('code');
   const summary = await repository.getBond(code);
   if (!summary) return c.json({ error: 'bond_not_found' }, 404);
-  const [meta, history, conversionPrices, callTerms, explanation] = await Promise.all([
-    repository.getMeta(),
+  const meta = await repository.getMeta();
+  const [history, conversionPrices, callTerms, explanation, financials, events, all] = await Promise.all([
     repository.getHistory(code),
     repository.getConversionPrices(code),
     repository.getCallTerms(code),
     repository.getExplanation(code),
+    repository.getFinancials(summary.bond.stockId),
+    repository.listEvents({ code, from: meta.dataDate }),
+    repository.listBonds(),
   ]);
+  const { date } = summary.latest;
+  const trigger = callTerms.find(({ kind, startDate, endDate }) => kind === 'price_trigger' && startDate <= date && date <= endDate);
+  const detail: BondDetail = {
+    ...summary,
+    conversionPrices,
+    callTerms,
+    callTrigger: trigger ? { streak: callTriggerStreak(history, trigger) } : null,
+    explanation,
+    financials,
+    putPressure: putPressure(summary, all, financials, meta.dataDate),
+    events,
+  };
   const narrative = describeBond(summary, explanation);
   const quality = {
     tradingDays: history.filter((day) => day.volume !== null).length,
     untradedRatio: untradedRatio(history),
     untradedRatio60: untradedRatio(history, 60),
   };
-  return c.json({ meta, data: { ...summary, quality, conversionPrices, callTerms, explanation, narrative } });
+  return c.json({ meta, data: { ...detail, quality, narrative } });
 });
 
 api.get('/bonds/:code/history', async (c) => {
@@ -124,7 +181,7 @@ api.get('/research', async (c) => {
     repository.getPutWindow(),
     repository.getStudyResults(),
   ]);
-  return c.json({ meta, data: { marketDeviation, factorImportance, putWindow, ...study } });
+  return c.json({ meta, data: { marketDeviation, factorImportance, putWindow, ...study } satisfies ResearchData });
 });
 
 // 資料庫出錯時不把細節（主機、帳號）回傳給使用者

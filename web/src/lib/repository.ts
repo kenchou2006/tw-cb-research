@@ -22,7 +22,7 @@ export interface EventFilter {
   code?: string | undefined;
 }
 
-/** 頁面與 API 只透過這個介面取資料。沒有資料時回傳空陣列或 null，不補假值。 */
+/** API 只透過這個介面取資料。沒有資料時回傳空陣列或 null，不補假值。 */
 export interface Repository {
   getMeta(): Promise<Meta>;
   /** 包含已下櫃的債券 */
@@ -50,7 +50,7 @@ export interface Repository {
 
 const databaseUrl = () => env.HYPERDRIVE?.connectionString;
 
-// Workers 不能跨請求共用連線，所以每個請求一個；同一頁的元件共用同一個
+// Workers 不能跨請求共用連線，所以每個請求一個
 const byRequest = new WeakMap<Request, Repository>();
 
 /** 有設定資料庫就讀資料庫，否則使用示範資料。資料庫出錯時會回報錯誤，不會改用示範資料。 */

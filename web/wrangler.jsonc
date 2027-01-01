@@ -1,0 +1,38 @@
+// Cloudflare Worker 的部署設定。先 npm run build，再 npx wrangler deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tw-cb-research",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  // pg 連資料庫要用到 Node.js 的模組
+  "compatibility_flags": ["nodejs_compat"],
+
+  // 只接 /twcb 和它底下的網址。不能寫成 /twcb*，會連 /twcbx 也接走。
+  // zhiu.dev 其他網址仍由原本的 Worker 處理。
+  // 第一條不含萬用字元，所以對不到 /twcb?a=b；站內連結都用 /twcb/，不受影響
+  "routes": [
+    { "pattern": "zhiu.dev/twcb", "zone_name": "zhiu.dev" },
+    { "pattern": "zhiu.dev/twcb/*", "zone_name": "zhiu.dev" }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // Astro 建置的頁面，直接當靜態資產送出，不經過程式
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // 和 astro.config.mjs 的 base、src/worker.ts 的 BASE 相同
+    "base_path": "/twcb",
+    // 首頁是 /twcb/，其他頁結尾沒有斜線；打錯時會自動轉址
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    // 資料由 Hono 回應；債券的網址由 Hono 對應到同一份頁面
+    "run_worker_first": ["/twcb/api/*", "/twcb/cb/*"]
+  },
+
+  // 接資料庫時，在 Cloudflare 建立 Hyperdrive，把 id 填進來並取消註解。
+  // 沒有這一段時，網站顯示虛構的示範資料。id 不是密碼，可以公開
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<Hyperdrive 的 id>" }],
+
+  "observability": { "enabled": true }
+}
