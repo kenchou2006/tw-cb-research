@@ -185,6 +185,7 @@ details .scroll { max-height: 380px; overflow-y: auto; }
   .switch { gap: 0 18px; }
   .switch-row { grid-template-columns: minmax(0, 1fr); }
   .switch-row > span { margin-bottom: -6px; font-size: 0.9rem; }
+  .switch-row + .switch-row { margin-top: 10px; }
   .pairs div { grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0 14px; }
   .bars li { grid-template-columns: 6rem minmax(0, 1fr) 4.2rem; gap: 12px; }
   .search.big input, .search.big button { height: 54px; font-size: 1.05rem; }
