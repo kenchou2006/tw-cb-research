@@ -2,6 +2,7 @@
 import DemoTag from '../components/DemoTag.astro';
 import Layout from '../layouts/Layout.astro';
 import { yearsBetween } from '../lib/dates';
+import { bondDeadlines, DEADLINE_DAYS, daysLabel, isNear, PUT_DEADLINE_DAYS, shortDate, upcomingDeadlines, weekday, type Deadline } from '../lib/deadlines';
 import { EMPTY, formatBondPrice, formatNumber, formatPercent } from '../lib/format';
 import { applyListQuery, parseListQuery, putReturn, QUOTE_TABS, TABS, type SortKey, type Tab } from '../lib/list-query';
 import { issueParity, reducedRatio } from '../lib/metrics';
@@ -10,23 +11,61 @@ import type { BondSummary } from '../lib/types';
 
 const repository = repositoryFor(Astro.request);
 const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
-const { query } = parseListQuery(Astro.url.searchParams);
-const rows = applyListQuery(all, query, meta.dataDate);
+const today = meta.dataDate;
+const events = await repository.listEvents({ from: today });
+const { query, errors } = parseListQuery(Astro.url.searchParams);
+
+const soon = upcomingDeadlines(all, events, today);
+const soonBonds = new Set(soon.map(({ code }) => code)).size;
+const eventsByCode = Map.groupBy(events, ({ code }) => code);
+const nextDeadline = new Map<string, Deadline>();
+for (const summary of all) {
+  const next = bondDeadlines(summary, eventsByCode.get(summary.bond.code) ?? [], today)[0];
+  if (next) nextDeadline.set(summary.bond.code, next);
+}
+/** 已公告贖回的債券，原本的賣回日不會發生 */
+const isCalled = ({ bond }: BondSummary) => nextDeadline.get(bond.code)?.called ?? false;
+const deadlineText = (item: Deadline) =>
+  `${item.called ? '贖回中，' : ''}${isNear(item) ? daysLabel(item.days) : item.date} ${item.what.split('，')[0]!}`;
+
+// 沒有指定排序時，期限近的排前面
+const byDeadline = !Astro.url.searchParams.get('sort');
+const rows = applyListQuery(all, query, today);
+if (byDeadline) {
+  const date = ({ bond }: BondSummary) => nextDeadline.get(bond.code)?.date ?? '9999';
+  rows.sort((a, b) => date(a).localeCompare(date(b)) || a.bond.code.localeCompare(b.bond.code));
+}
+const showAll = Astro.url.searchParams.get('cols') === 'all';
+const ERROR_LABELS: Record<string, string> = {
+  priceMax: '市價上限',
+  premiumMax: '溢價率上限',
+  deviationMax: '偏誤上限',
+  yearsMax: '剩餘年限上限',
+};
+const ignored = errors.flatMap((name) => ERROR_LABELS[name] ?? []);
+const moreFilters = [query.priceMax, query.premiumMax, query.deviationMax, query.yearsMax, query.secured].some((value) => value !== null);
 
 // 預設只列流通中的債券；條件也符合已下櫃債券時提示使用者
 const delistedMatches =
-  query.tab === 'all' && query.q !== '' ? applyListQuery(all, { ...query, tab: 'delisted' }, meta.dataDate).length : 0;
+  query.tab === 'all' && query.q !== '' ? applyListQuery(all, { ...query, tab: 'delisted' }, today).length : 0;
 
 const linkWith = (changes: Record<string, string>) => {
   const params = new URLSearchParams([...Astro.url.searchParams].filter(([, value]) => value !== ''));
-  for (const [name, value] of Object.entries(changes)) params.set(name, value);
-  return `/?${params}`;
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === '') params.delete(name);
+    else params.set(name, value);
+  }
+  return `/?${params}#list`;
 };
 
 interface Column {
   key: SortKey;
   label: string;
   numeric: boolean;
+  /** 手機只留最重要的欄位 */
+  phone?: boolean;
+  /** 按「更多欄位」才顯示 */
+  extra?: boolean;
   text: (item: BondSummary) => string;
   detail?: (item: BondSummary) => string | null;
 }
@@ -35,16 +74,26 @@ const years: Column = {
   key: 'years',
   label: '剩餘年限',
   numeric: true,
+  extra: true,
   text: ({ bond }) =>
     bond.delistedDate ? `${bond.delistedDate} 下櫃` : formatNumber(yearsBetween(meta.dataDate, bond.maturityDate), 1),
 };
-const put: Column = { key: 'put', label: '下一個賣回日', numeric: false, text: ({ bond }) => bond.nextPutDate ?? EMPTY };
+const put: Column = { key: 'put', label: '下一個賣回日', numeric: false, extra: true, text: (item) => (isCalled(item) ? null : item.bond.nextPutDate) ?? EMPTY };
+const payback: Column = {
+  key: 'putPrice',
+  label: '可拿回',
+  numeric: true,
+  phone: true,
+  text: (item) => formatNumber(isCalled(item) ? null : (item.bond.nextPutPrice ?? item.bond.maturityPrice)),
+  detail: (item) => (isCalled(item) ? null : item.bond.nextPutPrice !== null ? '賣回價' : item.bond.maturityPrice !== null ? '到期還本' : null),
+};
 
 const quoteColumns: Column[] = [
   {
     key: 'price',
     label: '市價',
     numeric: true,
+    phone: true,
     text: ({ latest }) => formatBondPrice(latest),
     detail: ({ latest, lastTrade, priceChange }) => {
       if (priceChange !== null) return formatPercent(priceChange, { signed: true });
@@ -53,22 +102,23 @@ const quoteColumns: Column[] = [
         : null;
     },
   },
-  { key: 'value', label: '轉換價值', numeric: true, text: ({ latest }) => formatNumber(latest.conversionValue) },
-  { key: 'premium', label: '溢價率', numeric: true, text: ({ latest }) => formatPercent(latest.premium, { signed: true }) },
-  { key: 'theory', label: '理論價', numeric: true, text: ({ latest }) => formatNumber(latest.theoreticalPrice) },
-  { key: 'deviation', label: '定價偏誤', numeric: true, text: ({ latest }) => formatPercent(latest.deviation, { signed: true }) },
-  years,
-  put,
+  payback,
   {
     key: 'putReturn',
     label: '持有到賣回報酬',
     numeric: true,
-    text: (item) => formatPercent(putReturn(item)?.total ?? null, { signed: true }),
+    text: (item) => formatPercent(isCalled(item) ? null : (putReturn(item)?.total ?? null), { signed: true }),
   },
+  { key: 'value', label: '轉換價值', numeric: true, extra: true, text: ({ latest }) => formatNumber(latest.conversionValue) },
+  { key: 'premium', label: '溢價率', numeric: true, text: ({ latest }) => formatPercent(latest.premium, { signed: true }) },
+  { key: 'theory', label: '理論價', numeric: true, extra: true, text: ({ latest }) => formatNumber(latest.theoreticalPrice) },
+  { key: 'deviation', label: '定價偏誤', numeric: true, text: ({ latest }) => formatPercent(latest.deviation, { signed: true }) },
+  years,
+  put,
 ];
 // 沒有可轉債行情時，只列查得到的欄位，不放整欄空白
 const issueColumns: Column[] = [
-  { key: 'stock', label: '股價', numeric: true, text: ({ latest }) => formatNumber(latest.stockClose) },
+  { key: 'stock', label: '股價', numeric: true, phone: true, text: ({ latest }) => formatNumber(latest.stockClose) },
   { key: 'issuePrice', label: '發行時轉換價', numeric: true, text: ({ bond }) => formatNumber(bond.issueConversionPrice) },
   {
     key: 'issueParity',
@@ -78,20 +128,61 @@ const issueColumns: Column[] = [
   },
   years,
   put,
-  { key: 'putPrice', label: '賣回價', numeric: true, text: ({ bond }) => formatNumber(bond.nextPutPrice) },
-  { key: 'reduced', label: '已減少比例', numeric: true, text: ({ bond }) => formatPercent(reducedRatio(bond)) },
+  payback,
+  { key: 'reduced', label: '已減少比例', numeric: true, extra: true, text: ({ bond }) => formatPercent(reducedRatio(bond)) },
 ];
-const columns = meta.hasBondQuotes ? quoteColumns : issueColumns;
+const columns = (meta.hasBondQuotes ? quoteColumns : issueColumns).filter(({ extra }) => showAll || !extra);
+const columnClass = ({ numeric, phone }: Column) => ({ num: numeric, nowrap: !numeric, 'wide-only': !phone && !showAll });
 const tabs = (Object.keys(TABS) as Tab[]).filter(
   (tab) => meta.hasBondQuotes || tab === query.tab || !QUOTE_TABS.includes(tab),
 );
-const headers: Pick<Column, 'key' | 'label' | 'numeric'>[] = [{ key: 'code', label: '債券', numeric: false }, ...columns];
+const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSearchParams()).query, tab }, today).length;
 ---
 
-<Layout title="可轉債列表">
+<Layout title="可轉債">
   <div class="page-head">
-    <h1>可轉債列表</h1>
-    <p class="muted">資料日期 {meta.dataDate}{meta.hasBondQuotes && '，價格以每 100 元面額計'}</p>
+    <h1>
+      {soon.length === 0 ? '最近沒有已知的期限' : `接下來有 ${soon.length} 個期限，牽涉 ${soonBonds} 檔可轉債`}
+    </h1>
+    <p class="muted">
+      從 {today} 起算，列出 {DEADLINE_DAYS} 天內的期限。賣回通常要在賣回日之前申請，所以 {PUT_DEADLINE_DAYS} 天前就列出。收件時間以公司通知與券商規定為準；持有 CBAS 的人期限通常更早，要看自己的契約。
+    </p>
+    {!meta.isDemo && <p>贖回公告與停止轉換期間要逐檔查證，這裡可能不完整。</p>}
+  </div>
+
+  {
+    soon.length > 0 && (
+      <table class="deadlines">
+        <thead>
+          <tr>
+            <th scope="col">日期</th>
+            <th scope="col">債券與事件</th>
+            <th scope="col" class="wide-only">不處理會怎樣</th>
+          </tr>
+        </thead>
+        <tbody>
+          {soon.map((item) => (
+            <tr>
+              <th scope="row">
+                <strong>{shortDate(item.date)}</strong>
+                <div class="small muted">週{weekday(item.date)}，{daysLabel(item.days)}</div>
+              </th>
+              <td>
+                <a href={`/cb/${item.code}`}>{item.name}</a>
+                <div>{item.what}</div>
+                <div class="phone-only small">{item.idle}</div>
+              </td>
+              <td class="wide-only">{item.idle}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
+  }
+  <p class="note"><a href="/calendar?days=90">看 90 天的行事曆</a></p>
+
+  <section class="section" id="list">
+    <h2>查一檔，或看全部</h2>
     {
       !meta.hasBondQuotes && (
         <p>
@@ -100,110 +191,165 @@ const headers: Pick<Column, 'key' | 'label' | 'numeric'>[] = [{ key: 'code', lab
         </p>
       )
     }
-  </div>
 
-  <ul class="links" aria-label="情境">
-    {
-      tabs.map((tab) => (
-        <li>
-          <a href={linkWith({ tab })} aria-current={tab === query.tab ? 'true' : undefined}>
-            {TABS[tab].label}
-          </a>
-        </li>
-      ))
-    }
-  </ul>
+    <form class="search" method="get" action="/#list" role="search">
+      <label for="q">股票代號、債券代號或名稱</label>
+      <div>
+        <input id="q" type="search" name="q" value={query.q} />
+        <button type="submit">查詢</button>
+      </div>
+    </form>
 
-  <form class="filters" method="get">
-    <input type="hidden" name="tab" value={query.tab} />
-    <input type="hidden" name="sort" value={query.sort} />
-    <input type="hidden" name="dir" value={query.dir} />
-    <label>代號或名稱 <input type="search" name="q" value={query.q} /></label>
+    <ul class="links" aria-label="情境">
+      {
+        tabs.map((tab) => (
+          <li>
+            <a href={linkWith({ tab })} aria-current={tab === query.tab ? 'true' : undefined}>
+              {TABS[tab].label} {tabCount(tab)}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <details open={moreFilters || ignored.length > 0}>
+      <summary>更多條件</summary>
+      <form class="filters note" method="get" action="/#list">
+        <input type="hidden" name="tab" value={query.tab} />
+        {query.q && <input type="hidden" name="q" value={query.q} />}
+        {!byDeadline && <input type="hidden" name="sort" value={query.sort} />}
+        {!byDeadline && <input type="hidden" name="dir" value={query.dir} />}
+        {showAll && <input type="hidden" name="cols" value="all" />}
+        {
+          meta.hasBondQuotes && (
+            <>
+              <label>市價不超過 <input type="number" name="priceMax" step="any" value={query.priceMax} /></label>
+              <label>溢價率不超過（%） <input type="number" name="premiumMax" step="any" value={query.premiumMax} /></label>
+              <label>定價偏誤不超過（%） <input type="number" name="deviationMax" step="any" value={query.deviationMax} /></label>
+            </>
+          )
+        }
+        <label>剩餘年限不超過 <input type="number" name="yearsMax" step="any" value={query.yearsMax} /></label>
+        <label>
+          擔保
+          <select name="secured">
+            <option value="">不限</option>
+            <option value="yes" selected={query.secured === 'yes'}>有擔保</option>
+            <option value="no" selected={query.secured === 'no'}>無擔保</option>
+          </select>
+        </label>
+        <button type="submit">套用</button>
+      </form>
+    </details>
+    {ignored.length > 0 && <p><span class="mark">{ignored.join('、')}不是數字，已經忽略。</span></p>}
+
+    <p class="note small muted">
+      {TABS[query.tab].hint}，共 {rows.length} 檔{byDeadline && '，期限近的排前面'}。
+      {(query.q || moreFilters || query.tab !== 'all') && <a href="/#list">清除條件</a>}
+      {' '}<a href={linkWith({ cols: showAll ? '' : 'all' })}>{showAll ? '只看主要欄位' : '顯示全部欄位'}</a>
+    </p>
+
     {
-      meta.hasBondQuotes && (
-        <>
-          <label>市價上限 <input type="number" name="priceMax" step="any" value={query.priceMax} /></label>
-          <label>溢價率上限（%） <input type="number" name="premiumMax" step="any" value={query.premiumMax} /></label>
-          <label>偏誤上限（%） <input type="number" name="deviationMax" step="any" value={query.deviationMax} /></label>
-        </>
+      delistedMatches > 0 && (
+        <p>
+          另有 {delistedMatches} 檔已下櫃的債券符合條件。<a href={linkWith({ tab: 'delisted' })}>查看已下櫃債券</a>
+        </p>
       )
     }
-    <label>剩餘年限上限 <input type="number" name="yearsMax" step="any" value={query.yearsMax} /></label>
-    <label>
-      擔保
-      <select name="secured">
-        <option value="">不限</option>
-        <option value="yes" selected={query.secured === 'yes'}>有擔保</option>
-        <option value="no" selected={query.secured === 'no'}>無擔保</option>
-      </select>
-    </label>
-    <button type="submit">套用</button>
-    <a href="/">清除</a>
-  </form>
 
-  <p class="small muted">{TABS[query.tab].hint}，共 {rows.length} 檔</p>
-
-  {
-    delistedMatches > 0 && (
-      <p>
-        另有 {delistedMatches} 檔已下櫃的債券符合條件。<a href={linkWith({ tab: 'delisted' })}>查看已下櫃債券</a>
-      </p>
-    )
-  }
-
-  {
-    rows.length === 0 ? (
-      <p class="panel">沒有符合條件的債券。可以放寬條件，或<a href="/">清除全部篩選</a>。</p>
-    ) : (
-      <div class="panel scroll">
-        <table>
-          <thead>
-            <tr>
-              {headers.map(({ key, label, numeric }) => {
-                const active = query.sort === key;
-                const ascending = query.dir === 'asc';
-                return (
-                  <th
-                    scope="col"
-                    class:list={{ num: numeric }}
-                    aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
-                  >
-                    <a href={linkWith({ sort: key, dir: active && ascending ? 'desc' : 'asc' })}>{label}</a>
-                    {active && <span aria-hidden="true">{ascending ? '↑' : '↓'}</span>}
-                    {(key === 'theory' || key === 'deviation') && (
-                      <div>
-                        <DemoTag />
-                      </div>
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((item) => (
+    {
+      rows.length === 0 ? (
+        <p class="panel">
+          沒有符合條件的債券。可以放寬條件，或<a href="/#list">清除全部條件</a>。
+          {query.q !== '' && '這裡只收公開發行的可轉債，不含私募債與交換公司債（可以換成其他公司股票的公司債）。'}
+        </p>
+      ) : (
+        <div class:list={['scroll', { pin: showAll }]} tabindex={showAll ? 0 : undefined} role="region" aria-label="可轉債列表">
+          <table>
+            <thead>
               <tr>
-                <td class="nowrap">
-                  <a href={`/cb/${item.bond.code}`}>{item.bond.name}</a>
-                  <div class="small muted">
-                    {item.bond.code}
-                    {item.bond.isSecured && '・有擔保'}
-                  </div>
-                </td>
-                {columns.map(({ numeric, text, detail }) => {
-                  const small = detail?.(item);
+                <th scope="col" aria-sort={!byDeadline && query.sort === 'code' ? (query.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                  <a href={linkWith({ sort: 'code', dir: !byDeadline && query.sort === 'code' && query.dir === 'asc' ? 'desc' : 'asc' })}>債券</a>
+                </th>
+                <th scope="col" class="wide-only" aria-sort={byDeadline ? 'ascending' : undefined}>
+                  <a href={linkWith({ sort: '', dir: '' })}>下一個期限</a>
+                  {byDeadline && <span aria-hidden="true">↑</span>}
+                </th>
+                {columns.map((column) => {
+                  const active = !byDeadline && query.sort === column.key;
+                  const ascending = query.dir === 'asc';
                   return (
-                    <td class={numeric ? 'num' : 'nowrap'}>
-                      {text(item)}
-                      {small && <div class="small muted">{small}</div>}
-                    </td>
+                    <th
+                      scope="col"
+                      class:list={[columnClass(column)]}
+                      aria-sort={active ? (ascending ? 'ascending' : 'descending') : undefined}
+                    >
+                      {(column.key === 'theory' || column.key === 'deviation') && (
+                        <div>
+                          <DemoTag />
+                        </div>
+                      )}
+                      <a href={linkWith({ sort: column.key, dir: active && ascending ? 'desc' : 'asc' })}>{column.label}</a>
+                      {active && <span aria-hidden="true">{ascending ? '↑' : '↓'}</span>}
+                    </th>
                   );
                 })}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  }
+            </thead>
+            <tbody>
+              {rows.map((item) => {
+                const next = nextDeadline.get(item.bond.code);
+                const near = next !== undefined && isNear(next);
+                return (
+                  <tr>
+                    <th scope="row" class="name">
+                      <a href={`/cb/${item.bond.code}`}>{item.bond.name}</a>
+                      <div class="small muted">
+                        {item.bond.code}
+                        {item.bond.isSecured && '・有擔保'}
+                      </div>
+                      {next && (
+                        <div class="phone-only small">
+                          <span class:list={{ mark: near }}>{deadlineText(next)}</span>
+                        </div>
+                      )}
+                    </th>
+                    <td class="wide-only">{next ? <span class:list={{ mark: near }}>{deadlineText(next)}</span> : item.bond.delistedDate ? `${item.bond.delistedDate} 下櫃` : EMPTY}</td>
+                    {columns.map((column) => {
+                      const small = column.detail?.(item);
+                      return (
+                        <td class:list={[columnClass(column)]}>
+                          {column.text(item)}
+                          {small && <div class="small muted">{small}</div>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+    {
+      meta.hasBondQuotes && (
+        <p class="small muted note">
+          價格以每 100 元面額計，一張是 10 萬元面額，所以市價 115 代表一張 115,000 元。「可拿回」是下一次賣回的價格，沒有賣回日時是到期還本的價格；公司付不出來時不一定拿得到。溢價率是市價比「立刻換成股票」貴多少。定價偏誤是市價比模型理論價高或低多少，負值代表市價較低。
+          <a href="/about">算法與限制</a>
+        </p>
+      )
+    }
+  </section>
 </Layout>
+
+<style>
+  /* 只在空格換行，日期與事件名稱才不會被拆開 */
+  .name { word-break: keep-all; }
+  .deadlines th:first-child { width: 11rem; white-space: nowrap; }
+  .deadlines td:last-child { width: 48%; }
+  @media (max-width: 640px) {
+    .deadlines th:first-child { width: 7rem; }
+    .deadlines td { width: auto; }
+  }
+</style>

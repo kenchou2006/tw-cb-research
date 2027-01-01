@@ -1,0 +1,64 @@
+---
+import { formatPercent } from '../lib/format';
+
+interface Props {
+  /** 偏離縮小的比例；low 與 high 是 95% 信賴區間，舊版本沒有時為 null */
+  rows: { name: string; value: number; low: number | null; high: number | null }[];
+}
+
+const { rows } = Astro.props;
+// 以 0（沒縮小）到 1（全部消失）為範圍，超過時放大
+const all = rows.flatMap(({ value, low, high }) => [value, low ?? value, high ?? value]);
+const min = Math.min(0, ...all);
+const max = Math.max(1, ...all);
+const at = (value: number) => `${((value - min) / (max - min)) * 100}%`;
+---
+
+<div class="intervals">
+  <p class="axis" aria-hidden="true"><span style={{ left: at(0) }}>沒縮小</span><span style={{ left: at(0.5) }}>一半</span><span style={{ left: at(1) }}>全部消失</span></p>
+  <ul>
+    {
+      rows.map(({ name, value, low, high }) => (
+        <li>
+          <span>{name}</span>
+          <span class="track" aria-hidden="true">
+            <i style={{ left: at(0) }} />
+            <i style={{ left: at(0.5) }} />
+            <i style={{ left: at(1) }} />
+            {low !== null && high !== null && <em style={{ left: at(low), width: `calc(${at(high)} - ${at(low)})` }} />}
+            <b style={{ left: at(value) }} />
+          </span>
+          <span class="num">
+            {formatPercent(value, { digits: 0 })}
+            {low !== null && high !== null && (
+              <small class="muted">
+                {formatPercent(low, { digits: 0 })} 至 {formatPercent(high, { digits: 0 })}
+              </small>
+            )}
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="small muted">圓點是估計值，藍色是誤差範圍：重複研究 100 次，大約有 95 次會涵蓋真正的數字。</p>
+</div>
+
+<style>
+  .intervals { --name: 8.5rem; --value: 6.5rem; }
+  ul { margin: 0 0 12px; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--value); gap: 20px; align-items: center; padding: 6px 0; }
+  .axis { position: relative; height: 1.4rem; margin: 0 calc(var(--value) + 20px) 0 calc(var(--name) + 20px); color: var(--ink-2); font-size: 0.8rem; }
+  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .track { position: relative; align-self: stretch; min-height: 2rem; }
+  .track i { position: absolute; inset-block: -6px; width: 1px; background: var(--grid); }
+  .track i:first-child { background: var(--axis); }
+  .track em { position: absolute; top: calc(50% - 5px); height: 10px; background: var(--range); }
+  .track b { position: absolute; top: calc(50% - 7px); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); }
+  small { display: block; }
+  @media (max-width: 640px) {
+    .intervals { --name: 6rem; --value: 5.4rem; }
+    li, .axis { font-size: 0.9rem; }
+    li { gap: 16px; }
+    .axis { margin: 0 calc(var(--value) + 16px) 0 calc(var(--name) + 16px); font-size: 0.75rem; }
+  }
+</style>

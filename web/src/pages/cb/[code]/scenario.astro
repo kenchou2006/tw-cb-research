@@ -1,5 +1,6 @@
 ---
 import DemoTag from '../../../components/DemoTag.astro';
+import ScenarioChart from '../../../components/ScenarioChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { formatNumber, formatPercent } from '../../../lib/format';
 import { priceDeviation } from '../../../lib/metrics';
@@ -40,13 +41,49 @@ const selected = find(stock, volatility, spread);
 
 const change = (value: number, unit: string) =>
   value === 0 ? '不變' : `${value > 0 ? '+' : '−'}${formatNumber(Math.abs(value) * 100, 0)}${unit}`;
+
+const linkWith = (changes: Record<string, number>) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries({ stock, volatility, spread, ...changes })) if (value !== 0) params.set(name, String(value));
+  const text = params.toString();
+  return text ? `?${text}` : Astro.url.pathname;
+};
+const groups = [
+  { name: 'stock', label: '股價', options: stockChanges, current: stock, unit: '%' },
+  { name: 'volatility', label: '波動度（股價起伏有多大）', options: volatilityChanges, current: volatility, unit: ' 個百分點' },
+  { name: 'spread', label: '信用利差（公司借錢要多付的利率）', options: spreadChanges, current: spread, unit: ' 個百分點' },
+];
+// 圖上的藍色範圍：同一個股價下，波動度最低與最高的理論價
+const curve = stockChanges.flatMap((stockChange) => {
+  const price = find(stockChange, volatility, spread);
+  const prices = volatilityChanges.flatMap((value) => find(stockChange, value, spread) ?? []);
+  return price === null ? [] : [{ stockChange, price, low: Math.min(...prices), high: Math.max(...prices) }];
+});
+const described = [
+  stock !== 0 && `股價${stock > 0 ? '漲' : '跌'} ${formatNumber(Math.abs(stock) * 100, 0)}%`,
+  volatility !== 0 && `波動度${change(volatility, ' 個百分點')}`,
+  spread !== 0 && `信用利差${change(spread, ' 個百分點')}`,
+].filter(Boolean);
+const title =
+  base === null || selected === null
+    ? `${bond.name}情境試算`
+    : described.length === 0
+      ? `目前的理論價是 ${formatNumber(base)}`
+      : `${described.join('、')}，理論價從 ${formatNumber(base)} 變成 ${formatNumber(selected)}`;
 ---
 
 <Layout title={`${bond.name}情境試算`}>
   <div class="page-head">
-    <p><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
-    <h1>{bond.name}情境試算<DemoTag /></h1>
-    <p class="muted">改變股價、波動度與信用利差，看理論價如何變化</p>
+    <p class="small"><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
+    <h1>{title}<DemoTag /></h1>
+    {
+      grid && latest.stockClose !== null && (
+        <p class="muted">
+          {bond.name}，以 {grid.date} 的資料計算。{stock !== 0 && `股價由 ${formatNumber(latest.stockClose)} 變成 ${formatNumber(latest.stockClose * (1 + stock))}，`}
+          {base !== null && selected !== null && `理論價變動 ${formatPercent(selected / base - 1, { signed: true })}。`}
+        </p>
+      )
+    }
   </div>
 
   {
@@ -54,95 +91,73 @@ const change = (value: number, unit: string) =>
       <p class="panel">{bond.delistedDate ? '已下櫃的債券不提供情境試算。' : '這檔債券還沒有理論價，無法試算。'}</p>
     ) : (
       <>
-        <form class="filters" method="get">
-          <label>
-            股價
-            <select name="stock">
-              {stockChanges.map((value) => (
-                <option value={value} selected={value === stock}>
-                  {change(value, '%')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            波動度
-            <select name="volatility">
-              {volatilityChanges.map((value) => (
-                <option value={value} selected={value === volatility}>
-                  {change(value, ' 個百分點')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            信用利差
-            <select name="spread">
-              {spreadChanges.map((value) => (
-                <option value={value} selected={value === spread}>
-                  {change(value, ' 個百分點')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit">試算</button>
-        </form>
+        <div class="choices">
+          {groups.map(({ name, label, options, current, unit }) => (
+            <div>
+              <p class="small" id={`label-${name}`}>{label}</p>
+              <ul class="links" aria-labelledby={`label-${name}`}>
+                {options.map((value) => (
+                  <li>
+                    <a href={linkWith({ [name]: value })} aria-current={value === current ? 'true' : undefined}>
+                      {change(value, unit)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
 
-        <dl class="stats panel">
-          <div>
-            <dt>情境理論價</dt>
-            <dd>{formatNumber(selected)}</dd>
-          </div>
-          <div>
-            <dt>目前理論價</dt>
-            <dd>
-              {formatNumber(base)}
-              <small>{grid.date}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>變動</dt>
-            <dd>{formatPercent(selected / base - 1, { signed: true })}</dd>
-          </div>
-        </dl>
+        <div class="two section">
+          <section>
+            <h2>股價變動時的理論價<DemoTag /></h2>
+            <ScenarioChart label={`${bond.name}在不同股價下的理論價`} points={curve} market={latest.close} selected={stock} />
+            <p class="small muted">橫軸是股價變動。淺藍色是波動度增減 5 個百分點的範圍。</p>
+          </section>
 
-        <section class="section">
-          <h2>股價與波動度的組合<DemoTag /></h2>
-          <p>信用利差{change(spread, ' 個百分點')}時的理論價。</p>
-          <div class="panel scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">股價</th>
-                  {volatilityChanges.map((value) => (
-                    <th scope="col" class="num">
-                      波動度{change(value, ' 個百分點')}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {stockChanges.map((stockChange) => (
+          <section>
+            <h2>每一種組合<DemoTag /></h2>
+            <div class="scroll" tabindex="0" role="region" aria-label="股價與波動度的組合">
+              <table>
+                <thead>
                   <tr>
-                    <td>{change(stockChange, '%')}</td>
-                    {volatilityChanges.map((volatilityChange) => (
-                      <td class="num">{formatNumber(find(stockChange, volatilityChange, spread))}</td>
+                    <th scope="col">股價</th>
+                    {volatilityChanges.map((value) => (
+                      <th scope="col" class="num">波動度{change(value, ' 個百分點')}</th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                </thead>
+                <tbody>
+                  {stockChanges.map((stockChange) => (
+                    <tr>
+                      <th scope="row">{change(stockChange, '%')}</th>
+                      {volatilityChanges.map((volatilityChange) => {
+                        const active = stockChange === stock && volatilityChange === volatility;
+                        return (
+                          <td class="num">
+                            <a href={linkWith({ stock: stockChange, volatility: volatilityChange })} class:list={{ chosen: active }} aria-current={active ? 'true' : undefined}>
+                              {formatNumber(find(stockChange, volatilityChange, spread))}
+                            </a>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p class="small muted note">信用利差{change(spread, ' 個百分點')}時的理論價。粗框是目前選的組合，點其他格可以切換。</p>
+          </section>
+        </div>
 
         <section class="section">
-          <h2>偏誤對參數假設的敏感度<DemoTag /></h2>
+          <h2>換了假設，偏誤的方向會不會變<DemoTag /></h2>
           {latest.close === null ? (
             <p class="muted">當日無成交，沒有市價可以計算偏誤。</p>
           ) : (
             <>
               <p>股價維持現況，只改變模型假設時的定價偏誤。市價為 {formatNumber(latest.close)}。</p>
-              <div class="panel scroll">
+              <div class="scroll">
                 <table>
                   <thead>
                     <tr>
@@ -175,8 +190,16 @@ const change = (value: number, unit: string) =>
             </>
           )}
         </section>
-        <p class="small muted note">情境結果是事先算好的，網頁只負責查詢。</p>
+        <p class="small muted note">理論價由程式事先算好，這一頁只負責查詢。假設不同，結果就不同，不代表價格會變成這個數字。</p>
       </>
     )
   }
 </Layout>
+
+<style>
+  .choices { display: flex; flex-wrap: wrap; gap: 4px 40px; }
+  .choices p { margin-bottom: 4px; }
+  thead th { white-space: normal; }
+  td a { display: inline-block; padding: 2px 6px; color: inherit; text-decoration-color: var(--axis); }
+  .chosen { outline: 2px solid var(--ink); font-weight: 700; text-decoration: none; }
+</style>

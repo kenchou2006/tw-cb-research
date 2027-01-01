@@ -1,5 +1,6 @@
 ---
 import DemoTag from '../components/DemoTag.astro';
+import IntervalChart from '../components/IntervalChart.astro';
 import LineChart from '../components/LineChart.astro';
 import Layout from '../layouts/Layout.astro';
 import { EMPTY, formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
@@ -37,34 +38,49 @@ const putSeries = (pick: (point: PutWindowPoint) => number) =>
 const offsetTicks = offsets.flatMap((offset, index) =>
   offset % 20 === 0 ? [{ index, label: offset === 0 ? '賣回日' : `${offset}` }] : [],
 );
+
+const longest = horizons.at(-1);
+const overall = study.convergence.find((row) => row.horizon === longest && row.group === 'all');
+// β 是偏離在這段期間改變的比例，負值代表縮小；畫圖時改成「縮小幾成」
+const shrink = (row: (typeof study.convergence)[number]) => ({
+  name: GROUP_LABELS[row.group],
+  value: -row.beta,
+  low: row.high === null ? null : -row.high,
+  high: row.low === null ? null : -row.low,
+});
+const convergenceTitle = !overall
+  ? '還沒有結果'
+  : overall.high !== null && overall.high < 0
+    ? `${longest} 個交易日後，偏離平均縮小約 ${formatPercent(-overall.beta, { digits: 0 })}`
+    : '還不能確定偏離會不會縮小';
+const participation = (variable: string) =>
+  study.regressions.find((row) => row.study === '股債參與程度：日報酬' && row.variable === variable)?.coefficient ?? null;
+const up = participation('上漲');
+const down = participation('下跌');
+const topFactor = factors[0];
 ---
 
 <Layout title="研究結果">
   <div class="page-head">
-    <h1>研究結果<DemoTag /></h1>
-    <p class="muted">市價是否偏離理論價、為什麼偏離，以及偏離會不會消失</p>
-    {studyVersion && <p class="small muted">估計版本：{studyVersion}，資料日期 {meta.dataDate}</p>}
-    {meta.isDemo && <p>研究還沒有開始估計。這一頁用虛構數字展示之後要呈現的內容，不能引用。</p>}
+    <h1>四個問題{meta.isDemo && '，目前都還沒有答案'}</h1>
+    {meta.isDemo && (
+      <p>研究還沒有開始估計。這一頁用虛構數字示範完成後會怎麼呈現，不能引用。每一題先寫一句結果，再放一張圖，完整表格收在下面。</p>
+    )}
+    {!meta.isDemo && studyVersion && <p class="small muted">估計版本：{studyVersion}，資料日期 {meta.dataDate}</p>}
   </div>
 
   {isEmpty && <p class="panel">研究還沒有開始估計，所以這裡沒有結果。需要的資料與進度見<a href="/about#missing">方法與資料</a>。</p>}
 
   {latest && <section class="section">
-    <h2>全市場的定價偏誤<DemoTag /></h2>
-    <div class="panel">
-      <p>
-        {latest.date} 有成交的 {latest.count} 檔可轉債，平均偏誤 {formatPercent(latest.average, { signed: true })}，中位數{' '}
-        {formatPercent(latest.median, { signed: true })}。負值代表市價低於理論價。
-      </p>
-      <LineChart
-        label="全市場每日定價偏誤（%）"
-        labels={market.map((day) => day.date)}
-        emptyText="無成交"
-        series={[
-          { name: '平均偏誤（%）', color: 1, values: market.map((day) => day.average * 100) },
-          { name: '中位數（%）', color: 2, values: market.map((day) => day.median * 100) },
-        ]}
-      />
+    <p class="question">問題一：市價有沒有偏離理論價？</p>
+    <h2>最近一天，市價比理論價{latest.median < 0 ? '低' : '高'} {formatPercent(Math.abs(latest.median))}（中位數）<DemoTag /></h2>
+    <LineChart
+      label="全市場每日定價偏誤的中位數（%）"
+      labels={market.map((day) => day.date)}
+      emptyText="無成交"
+      series={[{ name: '中位數', color: 1, values: market.map((day) => day.median * 100) }]}
+    />
+    <p class="small muted">全市場每日定價偏誤的中位數（%）。0 表示市價等於理論價，負值代表市價較低。{latest.date} 有 {latest.count} 檔成交，平均 {formatPercent(latest.average, { signed: true })}。</p>
       <details>
         <summary>查看每日數字</summary>
         <div class="scroll" tabindex="0" role="region" aria-label="每日數字">
@@ -92,112 +108,107 @@ const offsetTicks = offsets.flatMap((offset, index) =>
           </table>
         </div>
       </details>
-    </div>
   </section>}
 
-  {factors.length > 0 && <section class="section">
-    <h2>哪些因素與偏誤有關<DemoTag /></h2>
-    <div class="panel scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">因素</th>
-            <th scope="col" class="num">平均影響幅度（|SHAP|，百分點）</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            factors.map((factor) => (
+  <div class="two section">
+    {topFactor && <section>
+      <p class="question">問題二：什麼因素和偏離有關？</p>
+      <h2>「{topFactor.feature}」的關聯最大<DemoTag /></h2>
+      <ul class="hbars">
+        {factors.map((factor) => (
+          <li>
+            <span>{factor.feature}</span>
+            <i style={{ width: `${(factor.meanAbsoluteShap / topFactor.meanAbsoluteShap) * 100}%`, background: 'var(--series-2)' }} />
+            <b>{formatNumber(factor.meanAbsoluteShap * 100)}</b>
+          </li>
+        ))}
+      </ul>
+      <p class="small muted">平均影響幅度（|SHAP|，百分點）。只表示模型內的關聯，不代表因果。</p>
+      {study.models.length > 0 && <details>
+        <summary>兩種模型的準確度</summary>
+        <div class="scroll">
+          <table>
+            <thead>
               <tr>
-                <td class="nowrap">{factor.feature}</td>
-                <td class="num">{formatNumber(factor.meanAbsoluteShap * 100)}</td>
+                <th scope="col">模型</th>
+                <th scope="col" class="num">樣本外 R²</th>
+                <th scope="col" class="num">平均絕對誤差</th>
               </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-    <p class="small muted note">只表示模型內的關聯，不代表因果。</p>
-  </section>}
+            </thead>
+            <tbody>
+              {
+                study.models.map((model) => (
+                  <tr>
+                    <td class="nowrap">{model.name}</td>
+                    <td class="num">{formatNumber(model.outOfSampleR2)}</td>
+                    <td class="num">{formatPercent(model.meanAbsoluteError)}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>}
+    </section>}
 
-  {study.models.length > 0 && <section class="section">
-    <h2>模型比較<DemoTag /></h2>
-    <div class="panel scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">模型</th>
-            <th scope="col" class="num">樣本外 R²</th>
-            <th scope="col" class="num">平均絕對誤差</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            study.models.map((model) => (
+    {study.convergence.length > 0 && <section>
+      <p class="question">問題三：偏離會不會消失？</p>
+      <h2>{convergenceTitle}<DemoTag /></h2>
+      <IntervalChart rows={study.convergence.filter((row) => row.horizon === longest).map(shrink)} />
+      <details>
+        <summary>{horizons.join(' 與 ')} 個交易日的完整數字</summary>
+        <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
+        <div class="scroll">
+          <table>
+            <thead>
               <tr>
-                <td class="nowrap">{model.name}</td>
-                <td class="num">{formatNumber(model.outOfSampleR2)}</td>
-                <td class="num">{formatPercent(model.meanAbsoluteError)}</td>
+                <th scope="col">期間</th>
+                <th scope="col">樣本</th>
+                <th scope="col" class="num">β</th>
+                <th scope="col" class="num">95% 信賴區間</th>
+                <th scope="col" class="num">觀察值</th>
               </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>}
-
-  {study.convergence.length > 0 && <section class="section">
-    <h2>偏誤會不會收斂<DemoTag /></h2>
-    <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
-    <div class="panel scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">期間</th>
-            <th scope="col">樣本</th>
-            <th scope="col" class="num">β</th>
-            <th scope="col" class="num">95% 信賴區間</th>
-            <th scope="col" class="num">觀察值</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            study.convergence.map((row) => (
-              <tr>
-                <td class="nowrap">{row.horizon} 個交易日</td>
-                <td class="nowrap">{GROUP_LABELS[row.group]}</td>
-                <td class="num">{formatNumber(row.beta)}</td>
-                <td class="num">
-                  {row.low === null || row.high === null ? EMPTY : `${formatNumber(row.low)} 至 ${formatNumber(row.high)}`}
-                </td>
-                <td class="num">{formatNumber(row.observations, 0)}</td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>}
+            </thead>
+            <tbody>
+              {
+                study.convergence.map((row) => (
+                  <tr>
+                    <td class="nowrap">{row.horizon} 個交易日</td>
+                    <td class="nowrap">{GROUP_LABELS[row.group]}</td>
+                    <td class="num">{formatNumber(row.beta)}</td>
+                    <td class="num">
+                      {row.low === null || row.high === null ? EMPTY : `${formatNumber(row.low)} 至 ${formatNumber(row.high)}`}
+                    </td>
+                    <td class="num">{formatNumber(row.observations, 0)}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>}
+  </div>
 
   {!isEmpty && <section class="section">
-    <h2>賣回日前後的偏誤<DemoTag /></h2>
+    <h2>賣回日前後的偏離<DemoTag /></h2>
     <p>
-      投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。
+      投資人在賣回日可以用約定價格賣回給公司，因此接近賣回日時，市價可能更貼近理論價。平均幅度不分正負，越小代表越接近理論價。單位是 %。
     </p>
     {
       putWindow.length < 2 ? (
         <p class="panel">還沒有足夠的賣回日案例。</p>
       ) : (
-        <div class="panel">
+        <div>
           <LineChart
             label="賣回日前後的定價偏誤（%）"
             labels={offsets.map(offsetLabel)}
             ticks={offsetTicks}
             emptyText="無成交"
             series={[
-              { name: '平均偏誤（%）', color: 1, values: putSeries((point) => point.averageDeviation) },
+              { name: '平均偏誤', color: 1, values: putSeries((point) => point.averageDeviation) },
               {
-                name: '平均幅度（%）',
+                name: '平均幅度',
                 color: 2,
                 values: putSeries((point) => point.averageAbsoluteDeviation),
               },
@@ -234,85 +245,107 @@ const offsetTicks = offsets.flatMap((offset, index) =>
     }
   </section>}
 
-  {study.portfolios.length > 0 && <section class="section">
-    <h2>依偏誤分組的後續報酬<DemoTag /></h2>
-    <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
-    <div class="panel scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">組別</th>
-            {
-              horizons.map((horizon) => (
-                <>
-                  <th scope="col" class="num">{horizon} 日報酬</th>
-                  <th scope="col" class="num">{horizon} 日扣除成本後</th>
-                </>
-              ))
-            }
-          </tr>
-        </thead>
-        <tbody>
-          {
-            [1, 2, 3, 4, 5].map((quintile) => (
-              <tr>
-                <td class="nowrap">
-                  第 {quintile} 組{quintile === 1 && '（偏誤最低）'}
-                  {quintile === 5 && '（偏誤最高）'}
-                </td>
-                {horizons.map((horizon) => {
-                  const row = study.portfolios.find((item) => item.horizon === horizon && item.quintile === quintile);
-                  return (
-                    <>
-                      <td class="num">{formatPercent(row?.grossReturn ?? null, { signed: true })}</td>
-                      <td class="num">{formatPercent(row?.netReturn ?? null, { signed: true })}</td>
-                    </>
-                  );
-                })}
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-    <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
+  {up !== null && down !== null && <section class="section">
+    <p class="question">問題四：和直接持有股票比，差在哪裡？</p>
+    <h2>股票漲時跟 {formatPercent(up, { digits: 0 })}，跌時跟 {formatPercent(down, { digits: 0 })}<DemoTag /></h2>
+    <ul class="hbars narrow">
+      <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, up)) * 100}%`, background: 'var(--series-1)' }} /><b>{formatPercent(up, { digits: 0 })}</b></li>
+      <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, down)) * 100}%`, background: 'var(--series-2)' }} /><b>{formatPercent(down, { digits: 0 })}</b></li>
+    </ul>
+    <p class="small muted">可轉債平均跟著變動幾成，由日報酬估計。</p>
   </section>}
 
-  {study.regressions.length > 0 && <section class="section">
-    <h2>各項檢驗的係數<DemoTag /></h2>
-    <p>影響因素的變數已標準化，係數代表變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。</p>
-    {
-      regressionStudies.map((name) => (
-        <details>
-          <summary>{name}</summary>
-          <div class="scroll" tabindex="0" role="region" aria-label={name}>
+  {(study.portfolios.length > 0 || study.regressions.length > 0) && <section class="section">
+    <h2>其他檢驗</h2>
+    <div class="folds">
+      {study.portfolios.length > 0 && <details class="fold">
+        <summary><strong>分組報酬<DemoTag /></strong><span>依偏誤由低到高分成五組，比較之後的報酬。</span></summary>
+        <div>
+          <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
+          <div class="scroll">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">變數</th>
-                  <th scope="col" class="num">係數</th>
-                  <th scope="col" class="num">95% 信賴區間</th>
-                  <th scope="col" class="num">觀察值</th>
+                  <th scope="col">組別</th>
+                  {
+                    horizons.map((horizon) => (
+                      <>
+                        <th scope="col" class="num">{horizon} 日報酬</th>
+                        <th scope="col" class="num">{horizon} 日扣除成本後</th>
+                      </>
+                    ))
+                  }
                 </tr>
               </thead>
               <tbody>
-                {study.regressions
-                  .filter((row) => row.study === name)
-                  .map((row) => (
+                {
+                  [1, 2, 3, 4, 5].map((quintile) => (
                     <tr>
-                      <td class="nowrap">{row.variable}</td>
-                      <td class="num">{formatNumber(row.coefficient, 4)}</td>
-                      <td class="num">
-                        {formatNumber(row.low, 4)} 至 {formatNumber(row.high, 4)}
+                      <td class="nowrap">
+                        第 {quintile} 組{quintile === 1 && '（偏誤最低）'}
+                        {quintile === 5 && '（偏誤最高）'}
                       </td>
-                      <td class="num">{formatNumber(row.observations, 0)}</td>
+                      {horizons.map((horizon) => {
+                        const row = study.portfolios.find((item) => item.horizon === horizon && item.quintile === quintile);
+                        return (
+                          <>
+                            <td class="num">{formatPercent(row?.grossReturn ?? null, { signed: true })}</td>
+                            <td class="num">{formatPercent(row?.netReturn ?? null, { signed: true })}</td>
+                          </>
+                        );
+                      })}
                     </tr>
-                  ))}
+                  ))
+                }
               </tbody>
             </table>
           </div>
-        </details>
-      ))
-    }
+          <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
+        </div>
+      </details>}
+      {study.regressions.length > 0 && <details class="fold">
+        <summary><strong>全部係數<DemoTag /></strong><span>影響因素與股債參與程度的估計值與誤差範圍。</span></summary>
+        <div>
+          <p>影響因素的變數已標準化，係數代表變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。</p>
+          {
+            regressionStudies.map((name) => (
+              <details>
+                <summary>{name}</summary>
+                <div class="scroll" tabindex="0" role="region" aria-label={name}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">變數</th>
+                        <th scope="col" class="num">係數</th>
+                        <th scope="col" class="num">95% 信賴區間</th>
+                        <th scope="col" class="num">觀察值</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {study.regressions
+                        .filter((row) => row.study === name)
+                        .map((row) => (
+                          <tr>
+                            <td class="nowrap">{row.variable}</td>
+                            <td class="num">{formatNumber(row.coefficient, 4)}</td>
+                            <td class="num">
+                              {formatNumber(row.low, 4)} 至 {formatNumber(row.high, 4)}
+                            </td>
+                            <td class="num">{formatNumber(row.observations, 0)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ))
+          }
+        </div>
+      </details>}
+    </div>
   </section>}
 </Layout>
+
+<style>
+  .narrow { max-width: 640px; }
+</style>

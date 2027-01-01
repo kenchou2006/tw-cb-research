@@ -26,7 +26,7 @@ const rows = stats && [
 
 <Layout title={`${bond.name}與${bond.stockName}比較`}>
   <div class="page-head">
-    <p><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
+    <p class="small"><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
     <h1>{bond.name}與{bond.stockName}</h1>
     {points.length > 0 && <p class="muted">{points[0]!.date} 至 {points.at(-1)!.date}</p>}
   </div>
@@ -52,15 +52,15 @@ const rows = stats && [
       </p>
     ) : (
       <>
-        <section class="panel">
-          <h2>同期走勢（起始日為 100）</h2>
+        <section>
+          <h2>同期走勢（起始日為 100，股票用還原股價）</h2>
           <LineChart
             label={`${bond.name}與${bond.stockName}的同期走勢`}
             labels={points.map((point) => point.date)}
             emptyText="無成交"
             series={[
               { name: '可轉債', color: 1, values: points.map((point) => point.bond) },
-              { name: '股票（還原股價）', color: 3, values: points.map((point) => point.stock) },
+              { name: '股票', color: 3, values: points.map((point) => point.stock) },
             ]}
           />
           <details>

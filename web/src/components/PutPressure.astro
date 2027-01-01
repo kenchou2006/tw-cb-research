@@ -1,7 +1,6 @@
 ---
 import type { PutPressure } from '../lib/checks';
 import { formatHundredMillion, formatNumber, formatPercent } from '../lib/format';
-import DemoTag from './DemoTag.astro';
 
 interface Props {
   result: PutPressure;
@@ -19,15 +18,14 @@ const NOT_CLASSIFIED = result.report !== null && result.currentAssets === null;
 const amount = (value: number | null) => (value === null ? MISSING : formatHundredMillion(value));
 ---
 
-<section class="section">
-  <h2>賣回兌現壓力<DemoTag /></h2>
+<div>
   {
     result.bonds.length === 0 ? (
       <p class="muted">
         未來 12 個月內，這家公司沒有可賣回的可轉債。{nextPutDate ? `這檔債券的下一個賣回日是 ${nextPutDate}。` : '這檔債券沒有未來的賣回日。'}
       </p>
     ) : (
-      <div class="panel">
+      <div>
         {redemptionDate && putDate && redemptionDate < putDate && (
           <p>公司已公告在 {redemptionDate} 贖回這檔債券，早於賣回日，所以屆時不會有賣回。以下仍列出原本的賣回金額。</p>
         )}
@@ -106,4 +104,4 @@ const amount = (value: number | null) => (value === null ? MISSING : formatHundr
       </div>
     )
   }
-</section>
+</div>

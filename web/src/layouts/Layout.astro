@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { staleDays, taipeiToday } from '../lib/deadlines';
 import { repositoryFor } from '../lib/repository';
 
 const repository = repositoryFor(Astro.request);
@@ -10,11 +11,15 @@ interface Props {
 const { title } = Astro.props;
 const meta = await repository.getMeta();
 const nav = [
-  { href: '/', label: '可轉債列表' },
-  { href: '/calendar', label: '事件行事曆' },
+  { href: '/', label: '可轉債' },
+  { href: '/calendar', label: '行事曆' },
   { href: '/research', label: '研究結果' },
   { href: '/about', label: '方法與資料' },
 ];
+const path = Astro.url.pathname;
+const isCurrent = (href: string) => path === href || (href === '/' && path.startsWith('/cb/'));
+// 示範資料的日期是固定的，不算過期
+const late = meta.isDemo ? null : staleDays(meta.dataDate, taipeiToday());
 ---
 
 <!doctype html>
@@ -32,7 +37,16 @@ const nav = [
       meta.isDemo && (
         <div class="notice" role="note">
           <div class="wrap">
-            <strong>示範資料</strong>：全站的公司、債券、價格與模型結果都是虛構的，只用來展示版面。
+            <strong>示範資料</strong>：公司、債券、價格與研究結果都是虛構的，只用來看版面。
+          </div>
+        </div>
+      )
+    }
+    {
+      late !== null && (
+        <div class="notice late" role="note">
+          <div class="wrap">
+            <strong>資料停在 {meta.dataDate}</strong>，已經 {late} 天沒有更新，可能是連假，也可能是更新失敗。期限請以公司公告為準。
           </div>
         </div>
       )
@@ -45,7 +59,7 @@ const nav = [
             {
               nav.map(({ href, label }) => (
                 <li>
-                  <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>
+                  <a href={href} aria-current={isCurrent(href) ? 'page' : undefined}>
                     {label}
                   </a>
                 </li>

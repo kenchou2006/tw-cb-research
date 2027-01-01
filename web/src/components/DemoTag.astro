@@ -6,4 +6,4 @@ const repository = repositoryFor(Astro.request);
 const { isDemo } = await repository.getMeta();
 ---
 
-{isDemo && <span class="tag">虛構示範值</span>}
+{isDemo && <>{' '}<span class="tag">虛構示範值</span></>}

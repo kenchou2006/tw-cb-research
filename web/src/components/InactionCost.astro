@@ -2,7 +2,6 @@
 import type { InactionCost } from '../lib/checks';
 import { daysBetween } from '../lib/dates';
 import { formatNumber, formatPercent } from '../lib/format';
-import DemoTag from './DemoTag.astro';
 import LossText from './LossText.astro';
 
 interface Props {
@@ -38,9 +37,8 @@ const facts: [string, string][] = [
 ];
 ---
 
-<section class="section">
-  <h2>不行動的代價<DemoTag /></h2>
-  <div class="panel">
+<div>
+  <div>
     <p>
       {
         notice ? (
@@ -69,4 +67,4 @@ const facts: [string, string][] = [
     </p>
     <p class="small muted">買進後第二個營業日才完成交割，在最後交易日買進，可能已經來不及轉換。實際期限以公司公告與券商作業時間為準。</p>
   </div>
-</section>
+</div>

@@ -31,10 +31,10 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
 
 <style>
   .bars { margin: 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: 6rem 1fr 8rem; gap: 12px; align-items: center; padding: 5px 0; }
+  li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 8.5rem; gap: 12px; align-items: center; padding: 5px 0; }
   .track { position: relative; height: 18px; }
   .track::before { content: ''; position: absolute; left: 50%; inset-block: -5px; width: 1px; background: var(--axis); }
   .bar { position: absolute; inset-block: 0; }
-  .positive { left: 50%; background: var(--positive); border-radius: 0 4px 4px 0; }
-  .negative { right: 50%; background: var(--negative); border-radius: 4px 0 0 4px; }
+  .positive { left: 50%; background: var(--series-2); }
+  .negative { right: 50%; background: var(--bar); }
 </style>
