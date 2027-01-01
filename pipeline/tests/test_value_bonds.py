@@ -16,6 +16,7 @@ if "TEST_DATABASE_URL" not in os.environ:
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline"))
 import value_bonds  # noqa: E402
+from cb_pricing import DefaultModel  # noqa: E402
 from cb_pricing.daily import CallTerm, StockDay, Terms, value_day  # noqa: E402
 from cb_pricing.estimates import historical_volatility  # noqa: E402
 
@@ -178,6 +179,68 @@ def test_spread_sets_are_valued_separately(conn):
     # 沒有設定的那一組不會拿其他組代替
     run(conn, spread_set="low")
     assert reasons(conn) == ["沒有信用利差"]
+
+
+# 加入第二個公式以前，主要公式在這份編造資料上的版本、參數與結果
+OLD_VERSION = ("tf-1", {"model": "Tsiveriotis-Fernandes", "volatility_days": 120, "ignored_terms": ["small_balance", "conversion_suspension"]})
+OLD_RESULT = (125.4144, 0.602202)
+SECOND = DefaultModel(recovery=0.4, stock_drop=0.3)
+
+
+def everything(conn, run_id):
+    return [
+        conn.execute(f"select * from core.{table} where model_run_id = %s order by 2, 3, 4, 5, 6", (run_id,)).fetchall()
+        for table in ("valuation", "valuation_scenario")
+    ]
+
+
+def test_second_formula_leaves_the_main_results_as_they_were(conn):
+    """已經存在的主要公式版本要繼續使用，結果和加入第二個公式以前相同。"""
+    version, parameters = OLD_VERSION
+    (old,) = conn.execute(
+        "insert into core.model_run (kind, model_version, git_commit, parameters) values ('valuation', %s, 'x', %s) returning model_run_id",
+        (version, psycopg.types.json.Jsonb(parameters)),
+    ).fetchone()
+    run(conn)
+    before = everything(conn, old)
+    assert len(before[0]) == 1 and len(before[1]) == 45
+    found = conn.execute("select theoretical_price::float8, delta::float8 from core.valuation").fetchall()
+    assert found == [pytest.approx(OLD_RESULT, abs=1e-6)]
+    run(conn, model=SECOND)
+    assert everything(conn, old) == before
+    run(conn, recompute=True)
+    assert everything(conn, old) == before
+    assert conn.execute("select count(*) from core.model_run").fetchone() == (2,)
+
+
+def test_second_formula_is_stored_apart_with_its_settings(conn):
+    run(conn)
+    run(conn, model=SECOND)
+    run(conn, model=DefaultModel(0.4, 1.0))
+    run(conn, model=SECOND)
+    found = conn.execute(
+        """select model_version, parameters->>'model', (parameters->>'recovery')::float8, (parameters->>'stock_drop')::float8, v.theoretical_price::float8
+           from core.valuation v join core.model_run using (model_run_id) order by model_run_id"""
+    ).fetchall()
+    assert [row[:4] for row in found] == [
+        ("tf-1", "Tsiveriotis-Fernandes", None, None),
+        ("afv-1", "Ayache-Forsyth-Vetzal", 0.4, 0.3),
+        ("afv-1", "Ayache-Forsyth-Vetzal", 0.4, 1.0),
+    ]
+    assert len({row[4] for row in found}) == 3
+
+
+def test_second_formula_is_also_used_for_its_scenarios(conn):
+    """情境用來判斷偏誤是否穩定，若仍用主要公式，兩個公式就混在一起了。"""
+    run(conn, model=SECOND)
+    run(conn)
+    found = conn.execute(
+        """select s.theoretical_price::float8, v.theoretical_price::float8 from core.valuation_scenario s
+           join core.valuation v using (model_run_id, bond_code, trade_date)
+           where stock_change = 0 and volatility_change = 0 and credit_spread_change = 0 order by model_run_id"""
+    ).fetchall()
+    assert [scenario for scenario, _ in found] == [price for _, price in found]
+    assert found[0] != found[1]
 
 
 def test_scenarios_are_stored_for_the_last_day_only(conn):

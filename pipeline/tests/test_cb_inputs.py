@@ -1,5 +1,6 @@
 """門檻與題目在 benchmarks/input_standards.py。"""
 
+import argparse
 import math
 from dataclasses import replace
 from datetime import timedelta
@@ -9,8 +10,10 @@ import pytest
 pytest.importorskip("numpy")
 
 from benchmarks.input_standards import LIMITS, evaluate, example  # noqa: E402
+from cb_pricing import DefaultModel  # noqa: E402
 from cb_pricing.daily import StockDay, scenarios, value_day  # noqa: E402
 from cb_pricing.estimates import historical_volatility  # noqa: E402
+from formula import PROVISIONAL, add_options, chosen, parameters  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -86,3 +89,36 @@ def test_large_move_beyond_the_price_limit_counts_as_that_days_return():
     calm = [100.0, 101.0] * 5
     assert historical_volatility([*calm, 60.0, 60.5]).returns == 11
     assert historical_volatility([*calm, 111.0, 112.0]).returns == 10
+
+
+# ---------------------------------------------------------------- 選擇公式
+
+
+def choose(*arguments):
+    parser = argparse.ArgumentParser()
+    add_options(parser)
+    return chosen(parser, parser.parse_args(arguments))
+
+
+def test_main_formula_is_the_default_and_its_recorded_name_has_not_changed():
+    """已經存進資料庫的主要公式結果靠這個名稱辨認，改了就會找不到。"""
+    assert choose() is None and choose("--model", "tf") is None
+    assert parameters(None) == {"model": "Tsiveriotis-Fernandes"}
+
+
+def test_second_formula_records_its_two_settings():
+    assert choose("--model", "ayache") == PROVISIONAL
+    model = choose("--model", "ayache", "--recovery", "0", "--stock-drop", "1")
+    assert model == DefaultModel(0.0, 1.0)
+    assert parameters(model) == {"model": "Ayache-Forsyth-Vetzal", "recovery": 0.0, "stock_drop": 1.0}
+
+
+@pytest.mark.parametrize("arguments", [("--recovery", "0.4"), ("--model", "ayache", "--recovery", "1"), ("--model", "ayache", "--stock-drop", "-0.1")])
+def test_settings_that_would_be_ignored_or_are_impossible_are_refused(arguments):
+    with pytest.raises(SystemExit):
+        choose(*arguments)
+
+
+def test_the_two_formulas_agree_when_there_is_no_credit_risk():
+    found = value(credit_spread=0.0, model=DefaultModel(0.4, 0.3)).theoretical_price
+    assert found == pytest.approx(value(credit_spread=0.0).theoretical_price, abs=0.01)

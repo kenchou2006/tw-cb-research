@@ -1,6 +1,6 @@
 """讀取 core 的條款、股價與利率，計算理論價與情境結果並寫回 core。
 
-用法：DATABASE_URL=... python pipeline/value_bonds.py [--start 日期] [--end 日期] [--volatility-days 天數] [--recompute]
+用法：DATABASE_URL=... python pipeline/value_bonds.py [--start 日期] [--end 日期] [--volatility-days 天數] [--model ayache] [--recompute]
 
 缺少任何輸入時不評價，也不用預設值代替，只在 core.valuation_skip 記下原因。
 """
@@ -24,10 +24,13 @@ from datetime import date, timedelta
 import psycopg
 from psycopg.rows import dict_row
 
+import formula
+from cb_pricing import DefaultModel
 from cb_pricing.daily import VOLATILITY_DAYS, CallTerm, StockDay, Terms, scenarios, value_day
 
 # 計算方法改變、結果會不同時要更新，新結果才不會混進舊版本
 MODEL_VERSION = "tf-1"
+SECOND_VERSION = "afv-1"
 STOCK_CHANGES = (-0.2, -0.1, 0.0, 0.1, 0.2)
 VOLATILITY_CHANGES = (-0.05, 0.0, 0.05)
 SPREAD_CHANGES = (-0.01, 0.0, 0.01)
@@ -37,12 +40,11 @@ MAX_RATE_AGE = timedelta(days=62)
 BATCH = 400
 
 
-def parameters(volatility_days: int, volatility_lag: int = 0, spread_set: str = "base") -> dict:
+def parameters(volatility_days: int, volatility_lag: int = 0, spread_set: str = "base", model: DefaultModel | None = None) -> dict:
     """影響結果的設定；設定不同就是不同的 model_run，結果不會混在一起。"""
     lag = {"volatility_lag": volatility_lag} if volatility_lag else {}
     spread = {"spread_set": spread_set} if spread_set != "base" else {}
-    return lag | spread | {
-        "model": "Tsiveriotis-Fernandes",
+    return lag | spread | formula.parameters(model) | {
         "volatility_days": volatility_days,
         "ignored_terms": ["small_balance", "conversion_suspension"],
     }
@@ -63,6 +65,8 @@ class Job:
     volatility_days: int
     with_scenarios: bool
     volatility_lag: int = 0
+    # None 是主要公式
+    model: DefaultModel | None = None
 
 
 @dataclass(frozen=True)
@@ -87,8 +91,16 @@ class Inputs:
     """一次讀入所有輸入；每個方法只回傳指定日期當時已經知道的內容。"""
 
     def __init__(
-        self, conn, start: date, end: date, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0, spread_set: str = "base"
+        self,
+        conn,
+        start: date,
+        end: date,
+        volatility_days: int = VOLATILITY_DAYS,
+        volatility_lag: int = 0,
+        spread_set: str = "base",
+        model: DefaultModel | None = None,
     ):
+        self.model = model
         self.volatility_days, self.volatility_lag = volatility_days, volatility_lag
         self.bonds = conn.execute("select * from core.bond order by bond_code").fetchall()
         self.conversion_prices = group(conn, "select * from core.conversion_price order by bond_code, effective_date")
@@ -210,7 +222,7 @@ class Inputs:
         history = self.history(bond["stock_id"], day)
         rate = self.risk_free_rate(day, (bond["maturity_date"] - day).days / 365)
         spread = self.credit_spread(code, day)
-        return Job(code, day, terms, history, rate, spread, self.volatility_days, with_scenarios, self.volatility_lag)
+        return Job(code, day, terms, history, rate, spread, self.volatility_days, with_scenarios, self.volatility_lag, self.model)
 
     def ends_month(self, day: date) -> bool:
         """已知的交易日中，是不是當月最後一個。"""
@@ -228,10 +240,11 @@ def value(job: Job) -> Result:
             credit_spread=job.credit_spread,
             volatility_days=job.volatility_days,
             volatility_lag=job.volatility_lag,
+            model=job.model,
         )
         grid = ()
         if job.with_scenarios:
-            grid = tuple(scenarios(found, STOCK_CHANGES, VOLATILITY_CHANGES, SPREAD_CHANGES).items())
+            grid = tuple(scenarios(found, STOCK_CHANGES, VOLATILITY_CHANGES, SPREAD_CHANGES, model=job.model).items())
     except ValueError as error:
         return Result(job.bond_code, job.day, reason=str(error))
     except Exception as error:  # 單一債券出錯時，其他債券仍要算完
@@ -250,10 +263,16 @@ def value(job: Job) -> Result:
 
 
 def model_run_id(
-    conn, commit: str, volatility_days: int = VOLATILITY_DAYS, volatility_lag: int = 0, spread_set: str = "base"
+    conn,
+    commit: str,
+    volatility_days: int = VOLATILITY_DAYS,
+    volatility_lag: int = 0,
+    spread_set: str = "base",
+    model: DefaultModel | None = None,
 ) -> int:
     """同一版本與參數共用一筆 model_run，每天的新結果會接在後面。"""
-    key = ("valuation", MODEL_VERSION, json.dumps(parameters(volatility_days, volatility_lag, spread_set)))
+    version = SECOND_VERSION if model else MODEL_VERSION
+    key = ("valuation", version, json.dumps(parameters(volatility_days, volatility_lag, spread_set, model)))
     found = conn.execute(
         """select model_run_id from core.model_run
            where kind = %s and model_version = %s and parameters = %s::jsonb order by 1 limit 1""",
@@ -338,6 +357,7 @@ def run(
     volatility_days: int = VOLATILITY_DAYS,
     volatility_lag: int = 0,
     spread_set: str = "base",
+    model: DefaultModel | None = None,
 ) -> bool:
     """評價 start 到 end 的每個交易日；情境只算每檔的最後一天與每月最後一個交易日。回傳是否沒有計算錯誤。
 
@@ -346,8 +366,8 @@ def run(
     conn.row_factory = dict_row
     pool = None if workers == 1 else ProcessPoolExecutor(workers)
     try:
-        inputs = Inputs(conn, start, end, volatility_days, volatility_lag, spread_set)
-        run_id = model_run_id(conn, commit, volatility_days, volatility_lag, spread_set)
+        inputs = Inputs(conn, start, end, volatility_days, volatility_lag, spread_set, model)
+        run_id = model_run_id(conn, commit, volatility_days, volatility_lag, spread_set, model)
         rows = conn.execute("select bond_code, trade_date from core.valuation where model_run_id = %s", (run_id,))
         done = set() if recompute else {(row["bond_code"], row["trade_date"]) for row in rows}
         valued, reasons, failed = 0, Counter(), False
@@ -392,7 +412,9 @@ def main() -> None:
     parser.add_argument(
         "--spread-set", choices=("base", "low", "high"), default="base", help="使用哪一組信用利差；三組分別執行，結果分開存"
     )
+    formula.add_options(parser)
     options = parser.parse_args()
+    model = formula.chosen(parser, options)
     if not os.environ.get("DATABASE_URL"):
         sys.exit("請設定 DATABASE_URL")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -411,6 +433,7 @@ def main() -> None:
                 volatility_days=options.volatility_days,
                 volatility_lag=options.volatility_lag,
                 spread_set=options.spread_set,
+                model=model,
             )
     except psycopg.Error as error:
         # 資料庫的錯誤訊息可能含主機與帳號，而 Actions 的紀錄是公開的

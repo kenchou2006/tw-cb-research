@@ -1,7 +1,7 @@
 """用 core 的行情與理論價，計算影響因素、收斂、分組報酬與模型比較，並寫回 core。
 
 用法：
-  DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31 [--volatility-days 60] [--spread-set low]
+  DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31 [--volatility-days 60] [--spread-set low] [--model ayache]
 
 每次執行都是新的版本，預設不公開。測試期只能在模型定案後使用一次，所以沒有加 --final 時不計算測試期的結果。
 """
@@ -19,8 +19,10 @@ import numpy as np
 import pandas as pd
 import psycopg
 
+import formula
 from cb_analysis import convergence, learning, panel, participation, portfolio, put_dates
 from cb_analysis.regression import Fit, fit, identified, mean
+from cb_pricing import DefaultModel
 
 STUDY_VERSION = "study-2"
 HORIZONS = (20, 60)
@@ -131,27 +133,34 @@ def add_put_pressure(daily: pd.DataFrame, puts: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def find_run(conn, volatility_days: int, lag: int = 0, spread_set: str = "base") -> int | None:
+def find_run(conn, volatility_days: int, lag: int = 0, spread_set: str = "base", model: DefaultModel | None = None) -> int | None:
+    """設定相同的最新一組理論價。公式與它的設定也要相同，兩個公式才不會混在一起。"""
+    wanted = formula.parameters(model)
+    settings = [json.dumps(wanted[name]) if name in wanted else None for name in ("recovery", "stock_drop")]
     row = conn.execute(
         """select model_run_id from core.model_run where kind = 'valuation' and (parameters->>'volatility_days')::int = %s
-             and coalesce((parameters->>'volatility_lag')::int, 0) = %s and coalesce(parameters->>'spread_set', 'base') = %s order by model_run_id desc limit 1""",
-        (volatility_days, lag, spread_set),
+             and coalesce((parameters->>'volatility_lag')::int, 0) = %s and coalesce(parameters->>'spread_set', 'base') = %s
+             and coalesce(parameters->>'model', %s) = %s
+             and parameters->'recovery' is not distinct from %s::jsonb and parameters->'stock_drop' is not distinct from %s::jsonb
+           order by model_run_id desc limit 1""",
+        (volatility_days, lag, spread_set, formula.MAIN, wanted["model"], *settings),
     ).fetchone()
     return row and row[0]
 
 
-def valuation_run(conn, volatility_days: int, spread_set: str = "base") -> int:
-    found = find_run(conn, volatility_days, spread_set=spread_set)
+def valuation_run(conn, volatility_days: int, spread_set: str = "base", model: DefaultModel | None = None) -> int:
+    found = find_run(conn, volatility_days, spread_set=spread_set, model=model)
     if found is None:
-        sys.exit(f"沒有以 {volatility_days} 日波動度與 {spread_set} 利差計算的理論價，請先執行 value_bonds.py")
+        options = f"--volatility-days {volatility_days} --spread-set {spread_set}{formula.arguments(model)}"
+        sys.exit(f"沒有用這組設定計算的理論價，請先執行 value_bonds.py {options}")
     return found
 
 
-def fixed_prices(conn, volatility_days: int, horizon: int, spread_set: str = "base") -> pd.DataFrame | None:
+def fixed_prices(conn, volatility_days: int, horizon: int, spread_set: str = "base", model: DefaultModel | None = None) -> pd.DataFrame | None:
     """用 horizon 個交易日之前的波動度算出的理論價；還沒計算時回傳 None。"""
-    found = find_run(conn, volatility_days, horizon, spread_set)
+    found = find_run(conn, volatility_days, horizon, spread_set, model)
     if found is None:
-        print(f"{horizon} 日 固定波動度：略過，請先執行 value_bonds.py --volatility-lag {horizon}", flush=True)
+        print(f"{horizon} 日 固定波動度：略過，請先執行 value_bonds.py --volatility-lag {horizon}{formula.arguments(model)}", flush=True)
         return None
     return query(
         conn,
@@ -475,21 +484,29 @@ def explanations(boosted: learning.Boosted, sample: pd.DataFrame, ends: np.ndarr
 
 
 def run(
-    conn, *, train_end: date, validation_end: date, volatility_days: int, commit: str, final: bool = False, spread_set: str = "base"
+    conn,
+    *,
+    train_end: date,
+    validation_end: date,
+    volatility_days: int,
+    commit: str,
+    final: bool = False,
+    spread_set: str = "base",
+    model: DefaultModel | None = None,
 ) -> dict[str, int]:
     """回傳新增的 model_run。全部成功才寫入。"""
-    source = valuation_run(conn, volatility_days, spread_set)
+    source = valuation_run(conn, volatility_days, spread_set, model)
     data, stable, scenarios, puts = load(conn, source)
     sample = panel.main_sample(data)
     features = [*usable(sample, panel.MODEL_INPUTS), *usable(sample, panel.OTHER_FACTORS)]
     regressions = average_deviations(data, sample, scenarios)
     factors, explained = factor_regressions(sample)
     regressions += factors
-    parameters = {"valuation_run": source, "volatility_days": volatility_days, "spread_set": spread_set, "features": features, "final": final,
-                  "validation_end": str(validation_end), "explained": explained}  # fmt: skip
+    parameters = {"valuation_run": source, "volatility_days": volatility_days, "spread_set": spread_set, **formula.parameters(model), "features": features, "final": final,
+                  "train_end": str(train_end), "validation_end": str(validation_end), "explained": explained}  # fmt: skip
     estimates, portfolios = [], []
     for horizon in HORIZONS:
-        found, checks = convergence_results(data, sample, stable, horizon, fixed_prices(conn, volatility_days, horizon, spread_set))
+        found, checks = convergence_results(data, sample, stable, horizon, fixed_prices(conn, volatility_days, horizon, spread_set, model))
         estimates += found
         regressions += checks
         try:
@@ -544,14 +561,16 @@ def main() -> None:
     parser.add_argument("--volatility-days", type=int, choices=(60, 120, 250), default=120)
     parser.add_argument("--spread-set", choices=("base", "low", "high"), default="base", help="使用哪一組信用利差的理論價")
     parser.add_argument("--final", action="store_true", help="模型已定案，計算測試期的比較（只能做一次）")
+    formula.add_options(parser)
     options = parser.parse_args()
+    model = formula.chosen(parser, options)
     if not os.environ.get("DATABASE_URL"):
         sys.exit("請設定 DATABASE_URL")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     try:
         with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, connect_timeout=30) as conn:
             run(conn, train_end=options.train_end, validation_end=options.validation_end,
-                volatility_days=options.volatility_days, commit=commit, final=options.final, spread_set=options.spread_set)  # fmt: skip
+                volatility_days=options.volatility_days, commit=commit, final=options.final, spread_set=options.spread_set, model=model)  # fmt: skip
     except psycopg.Error as error:
         sys.exit(f"資料庫錯誤 {type(error).__name__}")
 
