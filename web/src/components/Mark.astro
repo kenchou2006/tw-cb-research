@@ -1,0 +1,10 @@
+---
+interface Props {
+  /** ring 要自己處理；dot 公司會付錢；square 公司提前收回；small 知道就好 */
+  shape: 'ring' | 'dot' | 'square' | 'small';
+}
+
+const { shape } = Astro.props;
+---
+
+<i class={`mark-${shape}`} aria-hidden="true"></i>

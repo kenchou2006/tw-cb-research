@@ -57,7 +57,7 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
       items.push({
         kind: 'put',
         date: startDate,
-        what: price === null ? '賣回日' : `賣回日，賣回價 ${formatNumber(price)}`,
+        what: price === null ? '賣回日' : `賣回日，一張拿回 ${formatNumber(price * UNITS_PER_BOND, 0)} 元`,
         idle: '公司不會自動還錢，要自己在期限內申請賣回。',
       });
     }
@@ -71,7 +71,7 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
         kind: 'maturity',
         date: startDate,
         what: convertible ? '到期，也是最後轉換日' : '到期',
-        idle: `${bond.maturityPrice === null ? '公司依發行條件還本' : `公司以 ${formatNumber(bond.maturityPrice)} 還本`}${lossText(loss)}。`,
+        idle: `${bond.maturityPrice === null ? '公司依發行條件還本' : `公司還本，一張拿回 ${formatNumber(bond.maturityPrice * UNITS_PER_BOND, 0)} 元`}${lossText(loss)}。`,
       });
     }
     if (type === 'conversion_suspension' && (endDate ?? startDate) >= today) {
@@ -98,7 +98,7 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
 
 function callDeadlines(summary: BondSummary, notice: CallNotice, today: string) {
   const { lossPerBond } = idleOutcome(summary, notice, notice.redemptionPrice, today);
-  const price = notice.redemptionPrice === null ? '公司公告的贖回價' : formatNumber(notice.redemptionPrice);
+  const price = notice.redemptionPrice === null ? '公司公告的贖回價' : ` ${formatNumber(notice.redemptionPrice * UNITS_PER_BOND, 0)} 元`;
   const items: Omit<Deadline, 'code' | 'name' | 'days' | 'called'>[] = [];
   if (notice.lastTradingDate !== null && notice.lastTradingDate >= today) {
     items.push({ kind: 'last_trading', date: notice.lastTradingDate, what: '最後交易日', idle: '之後不能在市場賣出，只剩轉換，或等公司贖回。' });
@@ -108,10 +108,10 @@ function callDeadlines(summary: BondSummary, notice: CallNotice, today: string) 
       kind: 'last_conversion',
       date: notice.lastConversionDate,
       what: '最後轉換日',
-      idle: `以 ${price} 被贖回${lossText(lossPerBond)}。`,
+      idle: `什麼都不做，一張會以${price}被贖回${lossText(lossPerBond)}。`,
     });
   } else if (notice.redemptionDate !== null) {
-    items.push({ kind: 'redemption', date: notice.redemptionDate, what: '贖回日', idle: `以 ${price} 被贖回。` });
+    items.push({ kind: 'redemption', date: notice.redemptionDate, what: '贖回日', idle: `一張會以${price}被贖回。` });
   }
   return items;
 }

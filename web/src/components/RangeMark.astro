@@ -1,0 +1,48 @@
+---
+import { niceTicks } from '../lib/chart-scale';
+import { formatNumber } from '../lib/format';
+
+interface Props {
+  low: number;
+  high: number;
+  /** 目前假設下的理論價 */
+  base: number | null;
+  market: number | null;
+}
+
+const { low, high, base, market } = Astro.props;
+const values = [low, high, ...(market === null ? [] : [market])];
+const ticks = niceTicks(Math.min(...values) - 0.5, Math.max(...values) + 0.5, 4);
+const [min, max] = [ticks[0]!, ticks.at(-1)!];
+const at = (value: number) => `${((value - min) / (max - min)) * 100}%`;
+// 標籤太靠邊時往內側對齊
+const side = (value: number) => ((value - min) / (max - min) > 0.8 ? 'end' : (value - min) / (max - min) < 0.2 ? 'start' : 'middle');
+---
+
+<div class="range" role="img" aria-label={`理論價的範圍是 ${formatNumber(low)} 到 ${formatNumber(high)}${market === null ? '' : `，市價是 ${formatNumber(market)}`}`}>
+  <p class:list={['label', 'theory', side((low + high) / 2)]} style={{ left: at((low + high) / 2) }}>理論價 {formatNumber(low)} 到 {formatNumber(high)}</p>
+  <div class="track">
+    <i class="band" style={{ left: at(low), width: `calc(${at(high)} - ${at(low)})` }}></i>
+    {base !== null && <i class="base" style={{ left: at(base) }}></i>}
+    {market !== null && <i class="market" style={{ left: at(market) }}></i>}
+  </div>
+  {market !== null && <p class:list={['label', 'price', side(market)]} style={{ left: at(market) }}>市價 {formatNumber(market)}</p>}
+  <div class="ticks" aria-hidden="true">{ticks.map((tick) => <span style={{ left: at(tick) }}>{formatNumber(tick, Number.isInteger(tick) ? 0 : 1)}</span>)}</div>
+</div>
+
+<style>
+  .range { max-width: 720px; margin: 8px 16px 20px; }
+  .label { position: relative; width: max-content; margin: 0; transform: translateX(-50%); font-weight: 700; }
+  .label.start { transform: translateX(-12px); }
+  .label.end { transform: translateX(calc(-100% + 12px)); }
+  .theory { color: var(--model-ink); }
+  .price { color: var(--fact); }
+  .track { position: relative; height: 40px; }
+  .track::before { content: ''; position: absolute; top: 19px; left: 0; right: 0; height: 2px; background: var(--rule); }
+  .track i { position: absolute; }
+  .band { top: 15px; height: 10px; min-width: 4px; background: var(--model); opacity: 0.45; }
+  .base { top: 8px; width: 4px; height: 24px; margin-left: -2px; background: var(--model); }
+  .market { top: 9px; width: 22px; height: 22px; margin-left: -11px; border: 5px solid var(--ground); border-radius: 50%; background: var(--fact); box-shadow: 0 0 0 4px var(--fact); }
+  .ticks { position: relative; height: 1.6rem; margin-top: 4px; color: var(--ink-2); font-size: 0.9rem; }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+</style>

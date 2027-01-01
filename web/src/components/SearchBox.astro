@@ -1,0 +1,16 @@
+---
+interface Props {
+  value?: string;
+  big?: boolean;
+}
+
+const { value = '', big = false } = Astro.props;
+---
+
+<form class:list={['search', { big }]} method="get" action="/bonds" role="search">
+  <label for="q">股票代號、債券代號或名稱</label>
+  <div>
+    <input id="q" type="search" name="q" value={value} required />
+    <button type="submit">查詢</button>
+  </div>
+</form>

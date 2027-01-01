@@ -43,11 +43,13 @@ npm run dev
 
 | 頁面 | 網址 |
 | --- | --- |
-| 快到的期限與可轉債列表 | `/` |
-| 個別可轉債 | `/cb/DEMO01` |
-| 股債對比 | `/cb/DEMO01/compare` |
-| 情境試算 | `/cb/DEMO01/scenario` |
-| 行事曆 | `/calendar` |
+| 首頁：查詢、最近要留意的債券 | `/` |
+| 可轉債列表（拿回本金、換成股票、市價和理論價三種檢視） | `/bonds` |
+| 個別可轉債：哪天拿回錢、可以怎麼做 | `/cb/:code` |
+| 個別可轉債的研究：市價和理論價 | `/cb/:code/research` |
+| 改變假設 | `/cb/:code/scenario` |
+| 和股票比 | `/cb/:code/compare` |
+| 日期表 | `/calendar` |
 | 研究結果 | `/research` |
 | 方法與資料 | `/about` |
 
@@ -62,6 +64,8 @@ npm run dev
 | `GET /api/bonds/:code/compare?range=3m\|6m\|1y` | 股債對比 |
 | `GET /api/research` | 全市場偏誤、因素重要性、模型比較、收斂與分組報酬 |
 | `GET /api/events?from=&to=&code=` | 事件 |
+
+頁面的分類、顏色和圖的規則在 [web/DESIGN.md](web/DESIGN.md)。
 
 `/api` 由 Hono 處理，其他網址交給 Astro，入口在 `web/src/fetch.ts`。頁面與 API 都透過 `web/src/lib/repository.ts` 的介面取資料，有示範資料與 PostgreSQL 兩種實作。
 

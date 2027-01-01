@@ -1,9 +1,10 @@
 ---
+import BondHeader from '../../../components/BondHeader.astro';
 import DemoTag from '../../../components/DemoTag.astro';
 import LineChart from '../../../components/LineChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { compareSeries, parseRange, RANGES, sliceRange, type Range } from '../../../lib/compare';
-import { formatNumber, formatPercent } from '../../../lib/format';
+import { formatChange, formatNumber, formatPercent } from '../../../lib/format';
 import { repositoryFor } from '../../../lib/repository';
 
 const repository = repositoryFor(Astro.request);
@@ -17,70 +18,53 @@ const range = parseRange(Astro.url.searchParams.get('range')) ?? '1y';
 const { points, stats } = compareSeries(sliceRange(await repository.getHistory(code), range));
 
 const rows = stats && [
-  { label: '區間報酬', pick: (side: typeof stats.bond) => formatPercent(side.totalReturn, { signed: true }) },
-  { label: '年化波動度', pick: (side: typeof stats.bond) => formatPercent(side.annualizedVolatility) },
-  { label: '下檔標準差（年化）', pick: (side: typeof stats.bond) => formatPercent(side.downsideDeviation) },
-  { label: '最大回落', pick: (side: typeof stats.bond) => formatPercent(side.maxDrawdown) },
+  { label: '跌最深的一次', help: '從高點到之後的低點', pick: (side: typeof stats.bond) => formatPercent(side.maxDrawdown) },
+  { label: '起伏大小', help: '年化波動度', pick: (side: typeof stats.bond) => formatPercent(side.annualizedVolatility) },
+  { label: '下跌時的起伏', help: '年化下檔標準差', pick: (side: typeof stats.bond) => formatPercent(side.downsideDeviation) },
 ];
 ---
 
-<Layout title={`${bond.name}與${bond.stockName}比較`}>
-  <div class="page-head">
-    <p class="small"><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
-    <h1>{bond.name}與{bond.stockName}</h1>
-    {points.length > 0 && <p class="muted">{points[0]!.date} 至 {points.at(-1)!.date}</p>}
-  </div>
+<Layout title={`${bond.name}和${bond.stockName}比較`} research>
+  <BondHeader bond={bond} current="compare" />
 
-  <ul class="links" aria-label="期間">
-    {
-      (Object.keys(RANGES) as Range[]).map((key) => (
-        <li>
-          <a href={`?range=${key}`} aria-current={key === range ? 'true' : undefined}>
-            {RANGES[key]}
-          </a>
-        </li>
-      ))
-    }
-  </ul>
+  <div class="switch-row">
+    <span id="range">比較多久</span>
+    <ul class="switch" aria-labelledby="range">
+      {
+        (Object.keys(RANGES) as Range[]).map((key) => (
+          <li><a href={`?range=${key}`} aria-current={key === range ? 'true' : undefined}>{RANGES[key]}</a></li>
+        ))
+      }
+    </ul>
+  </div>
 
   {
     !stats || !rows ? (
-      <p class="panel">
-        {hasBondQuotes
-          ? '這段期間同時有可轉債成交價與還原股價的日子不足兩天，無法比較。可以改選較長的期間。'
-          : '目前沒有可轉債的市價資料，無法與股票比較。'}
+      <p class="lead">
+        {hasBondQuotes ? '這段期間成交太少，不能比較。可以改選久一點的期間。' : '還沒有可轉債的市價，不能和股票比較。'}
       </p>
     ) : (
       <>
-        <section>
-          <h2>同期走勢（起始日為 100，股票用還原股價）</h2>
+        <section class="result">
+          <h2>這段期間，可轉債{formatChange(stats.bond.totalReturn)}，股票{formatChange(stats.stock.totalReturn)}</h2>
           <LineChart
             label={`${bond.name}與${bond.stockName}的同期走勢`}
             labels={points.map((point) => point.date)}
             emptyText="無成交"
             series={[
-              { name: '可轉債', color: 1, values: points.map((point) => point.bond) },
-              { name: '股票', color: 3, values: points.map((point) => point.stock) },
+              { name: '可轉債', color: 'fact', values: points.map((point) => point.bond) },
+              { name: '股票', color: 'other', values: points.map((point) => point.stock) },
             ]}
           />
+          <p class="small muted">{points[0]!.date} 當作 100。股票用還原股價，已經把配股配息算進去。</p>
           <details>
-            <summary>查看每日數字</summary>
-            <div class="scroll" tabindex="0" role="region" aria-label="每日數字">
+            <summary>每天的數字</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="每天的數字">
               <table>
-                <thead>
-                  <tr>
-                    <th scope="col">日期</th>
-                    <th scope="col" class="num">可轉債</th>
-                    <th scope="col" class="num">股票</th>
-                  </tr>
-                </thead>
+                <thead><tr><th scope="col">日期</th><th scope="col" class="num">可轉債</th><th scope="col" class="num">股票</th></tr></thead>
                 <tbody>
                   {points.toReversed().map((point) => (
-                    <tr>
-                      <td class="nowrap">{point.date}</td>
-                      <td class="num">{point.bond === null ? '無成交' : formatNumber(point.bond)}</td>
-                      <td class="num">{formatNumber(point.stock)}</td>
-                    </tr>
+                    <tr><td class="dates">{point.date}</td><td class="num">{point.bond === null ? '無成交' : formatNumber(point.bond)}</td><td class="num">{formatNumber(point.stock)}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -88,53 +72,37 @@ const rows = stats && [
           </details>
         </section>
 
-        <section class="section">
-          <h2>報酬與風險</h2>
-          <div class="panel scroll">
+        <div class="two section">
+          <section>
+            <h2>{stats.participation ? `股票漲 1%，它平均漲 ${formatNumber(stats.participation.up, 2)}%` : '成交日太少，算不出跟漲跟跌'}</h2>
+            {stats.participation && (
+              <ul class="bars">
+                <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.up)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.participation.up, 2)}%</b></li>
+                <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.down)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.participation.down, 2)}%</b></li>
+                {stats.modelParticipation !== null && <li class="model"><span>模型估計<DemoTag /></span><i style={{ width: `${Math.max(0, Math.min(1, stats.modelParticipation)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.modelParticipation, 2)}%</b></li>}
+              </ul>
+            )}
+            <p class="small muted">可轉債平均跟著變動多少，用迴歸估計。</p>
+          </section>
+          <section>
+            <h2>誰的起伏比較大</h2>
             <table>
-              <thead>
-                <tr>
-                  <th scope="col">指標</th>
-                  <th scope="col" class="num">可轉債</th>
-                  <th scope="col" class="num">股票</th>
-                </tr>
-              </thead>
+              <thead><tr><th scope="col">比什麼</th><th scope="col" class="num">可轉債</th><th scope="col" class="num">股票</th></tr></thead>
               <tbody>
-                {rows.map(({ label, pick }) => (
-                  <tr>
-                    <td>{label}</td>
-                    <td class="num">{pick(stats.bond)}</td>
-                    <td class="num">{pick(stats.stock)}</td>
-                  </tr>
+                {rows.map(({ label, help, pick }) => (
+                  <tr><th scope="row">{label}<div class="small muted">{help}</div></th><td class="num">{pick(stats.bond)}</td><td class="num">{pick(stats.stock)}</td></tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>漲跌參與程度</h2>
-          <dl class="stats panel">
-            <div>
-              <dt>股票上漲時（β⁺）</dt>
-              <dd>{formatPercent(stats.participation?.up ?? null, { digits: 0 })}</dd>
-            </div>
-            <div>
-              <dt>股票下跌時（β⁻）</dt>
-              <dd>{formatPercent(stats.participation?.down ?? null, { digits: 0 })}</dd>
-            </div>
-            <div>
-              <dt>模型隱含的跟隨程度<DemoTag /></dt>
-              <dd>{formatPercent(stats.modelParticipation, { digits: 0 })}</dd>
-            </div>
-          </dl>
-          {!stats.participation && <p class="small muted note">成交日太少，無法估計漲跌參與程度。可以改選較長的期間。</p>}
-          <p class="small muted note">
-            股票漲跌 1% 時，可轉債平均跟著變動幾成，由迴歸估計。β⁺ 大於 β⁻ 代表跟漲多於跟跌。所有報酬與風險指標只用可轉債有成交的{' '}
-            {stats.tradedDays} 天計算（期間共 {stats.totalDays} 個交易日），股票取相同日期。
-          </p>
-        </section>
+            <p class="small muted after">只用可轉債有成交的 {stats.tradedDays} 天計算（全部 {stats.totalDays} 個交易日），股票取同一天。</p>
+          </section>
+        </div>
       </>
     )
   }
 </Layout>
+
+<style>
+  .result { margin-top: 24px; }
+  .after { margin-top: 14px; }
+</style>

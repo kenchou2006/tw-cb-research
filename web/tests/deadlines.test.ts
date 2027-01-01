@@ -46,7 +46,7 @@ describe('期限', () => {
     const idle = (code: string, kind: string) => bondDeadlines(bond(code), events, TODAY).find((item) => item.kind === kind)!.idle;
     expect(idle('DEMO05', 'last_conversion')).toContain('每張約少拿 44,260 元');
     expect(idle('DEMO02', 'maturity')).toContain('每張約少拿 13,890 元');
-    expect(idle('DEMO10', 'maturity')).toBe('公司以 100.00 還本。');
+    expect(idle('DEMO10', 'maturity')).toBe('公司還本，一張拿回 100,000 元。');
     expect(idle('DEMO01', 'put')).toContain('公司不會自動還錢');
   });
 

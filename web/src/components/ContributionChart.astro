@@ -11,7 +11,7 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
 ---
 
 {/* 每個數值都直接標在旁邊，所以不需要另外的提示框或表格 */}
-<ul class="bars">
+<ul class="items">
   {
     contributions.map((item) => {
       const width = `${(Math.abs(item.shapValue) / max) * 50}%`;
@@ -22,7 +22,7 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
           <span class="track" aria-hidden="true">
             <span class:list={['bar', positive ? 'positive' : 'negative']} style={{ width }} />
           </span>
-          <span class="num">{formatPoints(item.shapValue)}</span>
+          <span class="num">{formatPoints(item.shapValue).replace('個百分點', '點')}</span>
         </li>
       );
     })
@@ -30,11 +30,11 @@ const max = Math.max(...contributions.map((item) => Math.abs(item.shapValue)), 1
 </ul>
 
 <style>
-  .bars { margin: 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 8.5rem; gap: 12px; align-items: center; padding: 5px 0; }
-  .track { position: relative; height: 18px; }
-  .track::before { content: ''; position: absolute; left: 50%; inset-block: -5px; width: 1px; background: var(--axis); }
+  .items { display: block; margin: 0 0 12px; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 5rem; gap: 16px; align-items: center; max-width: 720px; padding: 6px 0; }
+  .track { position: relative; height: 10px; }
+  .track::before { content: ''; position: absolute; left: 50%; inset-block: -14px; width: 2px; background: var(--edge); }
   .bar { position: absolute; inset-block: 0; }
-  .positive { left: 50%; background: var(--series-2); }
-  .negative { right: 50%; background: var(--bar); }
+  .positive { left: 50%; background: var(--model); }
+  .negative { right: 50%; background: var(--model); }
 </style>

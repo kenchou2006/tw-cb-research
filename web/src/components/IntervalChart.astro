@@ -40,25 +40,25 @@ const at = (value: number) => `${((value - min) / (max - min)) * 100}%`;
       ))
     }
   </ul>
-  <p class="small muted">圓點是估計值，藍色是誤差範圍：重複研究 100 次，大約有 95 次會涵蓋真正的數字。</p>
+  <p class="small muted">圓點是估計值，淺色是 95% 信賴區間，越長代表越不確定。</p>
 </div>
 
 <style>
   .intervals { --name: 8.5rem; --value: 6.5rem; }
   ul { margin: 0 0 12px; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: var(--name) minmax(0, 1fr) var(--value); gap: 20px; align-items: center; padding: 6px 0; }
-  .axis { position: relative; height: 1.4rem; margin: 0 calc(var(--value) + 20px) 0 calc(var(--name) + 20px); color: var(--ink-2); font-size: 0.8rem; }
+  li { display: grid; max-width: 860px; grid-template-columns: var(--name) minmax(0, 1fr) var(--value); gap: 20px; align-items: center; padding: 6px 0; }
+  .axis { position: relative; max-width: calc(860px - var(--name) - var(--value) - 40px); height: 1.4rem; margin: 0 calc(var(--value) + 20px) 0 calc(var(--name) + 20px); color: var(--ink-2); font-size: 0.9rem; }
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .track { position: relative; align-self: stretch; min-height: 2rem; }
-  .track i { position: absolute; inset-block: -6px; width: 1px; background: var(--grid); }
-  .track i:first-child { background: var(--axis); }
-  .track em { position: absolute; top: calc(50% - 5px); height: 10px; background: var(--range); }
-  .track b { position: absolute; top: calc(50% - 7px); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink); }
+  .track i { position: absolute; inset-block: -6px; width: 1px; background: var(--rule); }
+  .track i:first-child { background: var(--edge); }
+  .track em { position: absolute; top: calc(50% - 5px); height: 10px; background: var(--model-soft); }
+  .track b { position: absolute; top: calc(50% - 7px); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--model); }
   small { display: block; }
-  @media (max-width: 640px) {
+  @media (max-width: 760px) {
     .intervals { --name: 6rem; --value: 5.4rem; }
     li, .axis { font-size: 0.9rem; }
     li { gap: 16px; }
-    .axis { margin: 0 calc(var(--value) + 16px) 0 calc(var(--name) + 16px); font-size: 0.75rem; }
+    .axis { margin: 0 calc(var(--value) + 16px) 0 calc(var(--name) + 16px); font-size: 0.875rem; }
   }
 </style>
