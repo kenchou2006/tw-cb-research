@@ -124,7 +124,7 @@ const COLUMNS: Record<View, Column[]> = {
         ] satisfies Column[])
       : ([
           { key: 'conversion', label: '發行時轉換價', unit: '元', numeric: true, phone: true, value: ({ bond }) => bond.issueConversionPrice, text: ({ bond }) => formatNumber(bond.issueConversionPrice) },
-          { key: 'parity', label: '股價是它的幾成', numeric: true, phone: true, value: issueParity, text: (item) => formatPercent(issueParity(item), { digits: 0 }) },
+          { key: 'parity', label: '股價 ÷ 發行時轉換價', numeric: true, phone: true, value: issueParity, text: (item) => formatPercent(issueParity(item), { digits: 0 }) },
         ] satisfies Column[])),
     { key: 'state', label: '現在能不能換', value: convertState, text: convertState },
   ],
@@ -187,8 +187,10 @@ const delistedMatches = query.q !== '' && tab === 'all' ? count('delisted') : 0;
 const longest = Math.max(...rows.map((item) => of(item).days ?? 0), 1);
 const widest = Math.max(...rows.map(({ latest }) => Math.abs(latest.deviation ?? 0)), 0.01);
 const NOTES: Record<View, string> = {
-  payback: '金額以一張計，面額 10 萬元。能不能拿回來，要看公司付不付得出錢。「照市價買進放到那天」沒有扣掉手續費和稅。',
-  convert: '一張換成股票的價值會跟著股價變動。溢價率是負的，代表市價比換成股票的價值低。',
+  payback: `金額以一張計，面額 10 萬元。能不能拿回來，要看公司付不付得出錢。${meta.hasBondQuotes ? '「照市價買進放到那天」沒有扣掉手續費和稅。' : ''}`,
+  convert: meta.hasBondQuotes
+    ? '一張換成股票的價值會跟著股價變動。溢價率是負的，代表市價比換成股票的價值低。'
+    : '轉換價在發行後可能調整過，所以這裡只是粗略比較，不能當成現在換股的價值。',
   theory: '理論價是模型算的，不是公平價格，也可能是模型錯了。中間的直線是理論價，藍線往左代表市價較低。',
 };
 ---
@@ -200,7 +202,7 @@ const NOTES: Record<View, string> = {
 
   {
     !meta.hasBondQuotes && (
-      <p class="lead">
+      <p class="lead missing">
         目前還沒有可轉債的市價和理論價，也沒有轉換價的調整紀錄。<a href="/about#missing">為什麼沒有</a>
       </p>
     )
@@ -307,6 +309,7 @@ const NOTES: Record<View, string> = {
   .choose li { display: flex; align-items: baseline; gap: 20px; }
   .group { margin-left: 12px; color: var(--model-ink); font-size: 0.9rem; }
   th.num + th:not(.num), td.num + td:not(.num) { padding-left: 24px; }
+  .missing { margin-top: 24px; }
   .choose { margin-block: 32px 20px; }
   .choose .switch { margin-bottom: 0; }
   thead a { color: inherit; text-decoration-color: var(--edge); }

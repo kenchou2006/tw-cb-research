@@ -92,7 +92,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
               <h3>{action}</h3>
               <p class="when">{when}</p>
               <p class="amount">
-                {amount === null ? <b class="unknown">{key === 'sell' && latest.volume === 0 ? '當天沒有成交' : '算不出來'}</b> : <><span class="bar" style={{ '--face': `${(FACE / most) * 100}%` }} aria-hidden="true"><i style={{ width: `${(amount / most) * 100}%` }} /></span><b>{formatNumber(amount, 0)} 元</b></>}
+                {amount === null ? <b class="unknown">{key === 'sell' ? (latest.volume === 0 ? '當天沒有成交' : '還沒有市價') : key === 'convert' ? '還算不出來' : '金額還沒有資料'}</b> : <><span class="bar" style={{ '--face': `${(FACE / most) * 100}%` }} aria-hidden="true"><i style={{ width: `${(amount / most) * 100}%` }} /></span><b>{formatNumber(amount, 0)} 元</b></>}
               </p>
               <p class="small muted">{note}</p>
             </li>
@@ -221,7 +221,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
               <div><dt>發行時轉換價</dt><dd>{formatNumber(bond.issueConversionPrice)} 元。之後可能調整過，目前查不到紀錄，請看公司公告</dd></div>
             )
           }
-          <div><dt>可以換的期間</dt><dd class="dates">{bond.conversionStartDate ?? '不知道'} 到 {bond.conversionEndDate ?? '不知道'}</dd></div>
+          <div><dt>可換期間</dt><dd>{bond.conversionStartDate ?? '不知道'} 到 {(notice ? notice.lastConversionDate : bond.conversionEndDate) ?? '不知道'}{notice?.lastConversionDate && '，因為公司贖回而提早結束'}</dd></div>
         </dl>
         {
           conversionPrices.length > 1 && (
@@ -266,7 +266,7 @@ const streak = trigger ? callTriggerStreak(history, trigger) : null;
         <h3>發行資料</h3>
         <dl class="pairs">
           <div><dt>發行日</dt><dd class="dates">{bond.issueDate}</dd></div>
-          <div><dt>到期日</dt><dd class="dates">{bond.maturityDate}{!bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
+          <div><dt>到期日</dt><dd class="dates">{bond.maturityDate}{notice ? '（會提前贖回）' : !bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
           <div><dt>發行總額</dt><dd>{formatHundredMillion(bond.issueAmount)}</dd></div>
           <div><dt>還沒還的</dt><dd>{bond.outstandingAmount === null ? EMPTY : formatHundredMillion(bond.outstandingAmount)}</dd></div>
           <div><dt>利息</dt><dd>{bond.couponRate === 0 ? '沒有利息' : `每年 ${formatPercent(bond.couponRate)}`}</dd></div>

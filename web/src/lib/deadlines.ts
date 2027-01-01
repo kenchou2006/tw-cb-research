@@ -80,7 +80,7 @@ export function bondDeadlines(summary: BondSummary, events: BondEvent[], today: 
         kind: 'suspension',
         date: started ? (endDate ?? startDate) : startDate,
         what: started ? '停止轉換的最後一天' : endDate ? `停止轉換，到 ${shortDate(endDate)}` : '停止轉換',
-        idle: '這段期間不能申請轉換。',
+        idle: '這段期間不能換成股票。',
       });
     }
   }
@@ -101,7 +101,7 @@ function callDeadlines(summary: BondSummary, notice: CallNotice, today: string) 
   const price = notice.redemptionPrice === null ? '公司公告的贖回價' : ` ${formatNumber(notice.redemptionPrice * UNITS_PER_BOND, 0)} 元`;
   const items: Omit<Deadline, 'code' | 'name' | 'days' | 'called'>[] = [];
   if (notice.lastTradingDate !== null && notice.lastTradingDate >= today) {
-    items.push({ kind: 'last_trading', date: notice.lastTradingDate, what: '最後交易日', idle: '之後不能在市場賣出，只剩轉換，或等公司贖回。' });
+    items.push({ kind: 'last_trading', date: notice.lastTradingDate, what: '最後交易日', idle: '之後不能在市場賣出，只能換成股票，或等公司贖回。' });
   }
   if (notice.lastConversionDate !== null && notice.lastConversionDate >= today) {
     items.push({

@@ -62,7 +62,7 @@ export function choicesOf(summary: BondSummary, events: BondEvent[], today: stri
     amount: perBond(latest.conversionValue),
     note:
       latest.conversionValue === null
-        ? '不知道目前的轉換價，所以算不出來。'
+        ? '轉換價可能調整過，目前還沒有紀錄。'
         : `用 ${day(latest.date)}的股價 ${formatNumber(latest.stockClose)} 元計算，會跟著股價變動。${pause}`,
     open: conversion === 'open' && !suspended,
   });
@@ -77,7 +77,7 @@ export function choicesOf(summary: BondSummary, events: BondEvent[], today: stri
       latest.close !== null
         ? `${day(latest.date)}的收盤價。`
         : latest.volume === null
-          ? '還沒有市價資料。'
+          ? '可以向券商查詢目前的價格。'
           : `${day(latest.date)}沒有成交。${lastTrade ? `最近一次是 ${day(lastTrade.date)}，一張 ${formatNumber(perBond(lastTrade.close), 0)} 元。` : ''}`,
     open: !tradingEnded,
   });
