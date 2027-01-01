@@ -1,9 +1,0 @@
----
-import { repositoryFor } from '../lib/repository';
-
-const repository = repositoryFor(Astro.request);
-// 放在模型結果的標題旁，避免截圖或引用時被當成真的計算結果
-const { isDemo } = await repository.getMeta();
----
-
-{isDemo && <span class="tag">虛構示範值</span>}
