@@ -126,29 +126,28 @@ const topFactor = factors[0];
       <p class="small muted">平均影響幅度（|SHAP|，百分點）。只表示模型內的關聯，不代表因果。</p>
       {study.models.length > 0 && <details>
         <summary>兩種模型的準確度</summary>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">模型</th>
-            <th scope="col" class="num">樣本外 R²</th>
-            <th scope="col" class="num">平均絕對誤差</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            study.models.map((model) => (
+        <div class="scroll">
+          <table>
+            <thead>
               <tr>
-                <td class="nowrap">{model.name}</td>
-                <td class="num">{formatNumber(model.outOfSampleR2)}</td>
-                <td class="num">{formatPercent(model.meanAbsoluteError)}</td>
+                <th scope="col">模型</th>
+                <th scope="col" class="num">樣本外 R²</th>
+                <th scope="col" class="num">平均絕對誤差</th>
               </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-  
+            </thead>
+            <tbody>
+              {
+                study.models.map((model) => (
+                  <tr>
+                    <td class="nowrap">{model.name}</td>
+                    <td class="num">{formatNumber(model.outOfSampleR2)}</td>
+                    <td class="num">{formatPercent(model.meanAbsoluteError)}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
       </details>}
     </section>}
 
@@ -158,36 +157,35 @@ const topFactor = factors[0];
       <IntervalChart rows={study.convergence.filter((row) => row.horizon === longest).map(shrink)} />
       <details>
         <summary>{horizons.join(' 與 ')} 個交易日的完整數字</summary>
-    <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">期間</th>
-            <th scope="col">樣本</th>
-            <th scope="col" class="num">β</th>
-            <th scope="col" class="num">95% 信賴區間</th>
-            <th scope="col" class="num">觀察值</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            study.convergence.map((row) => (
+        <p>用當日偏誤解釋之後 20 與 60 個交易日的偏誤變動。係數 β 小於 0，且信賴區間不含 0，表示偏誤傾向縮小。</p>
+        <div class="scroll">
+          <table>
+            <thead>
               <tr>
-                <td class="nowrap">{row.horizon} 個交易日</td>
-                <td class="nowrap">{GROUP_LABELS[row.group]}</td>
-                <td class="num">{formatNumber(row.beta)}</td>
-                <td class="num">
-                  {row.low === null || row.high === null ? EMPTY : `${formatNumber(row.low)} 至 ${formatNumber(row.high)}`}
-                </td>
-                <td class="num">{formatNumber(row.observations, 0)}</td>
+                <th scope="col">期間</th>
+                <th scope="col">樣本</th>
+                <th scope="col" class="num">β</th>
+                <th scope="col" class="num">95% 信賴區間</th>
+                <th scope="col" class="num">觀察值</th>
               </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-  
+            </thead>
+            <tbody>
+              {
+                study.convergence.map((row) => (
+                  <tr>
+                    <td class="nowrap">{row.horizon} 個交易日</td>
+                    <td class="nowrap">{GROUP_LABELS[row.group]}</td>
+                    <td class="num">{formatNumber(row.beta)}</td>
+                    <td class="num">
+                      {row.low === null || row.high === null ? EMPTY : `${formatNumber(row.low)} 至 ${formatNumber(row.high)}`}
+                    </td>
+                    <td class="num">{formatNumber(row.observations, 0)}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
       </details>
     </section>}
   </div>
@@ -245,7 +243,6 @@ const topFactor = factors[0];
         </div>
       )
     }
-  
   </section>}
 
   {up !== null && down !== null && <section class="section">
@@ -264,87 +261,85 @@ const topFactor = factors[0];
       {study.portfolios.length > 0 && <details class="fold">
         <summary><strong>分組報酬<DemoTag /></strong><span>依偏誤由低到高分成五組，比較之後的報酬。</span></summary>
         <div>
-    <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">組別</th>
-            {
-              horizons.map((horizon) => (
-                <>
-                  <th scope="col" class="num">{horizon} 日報酬</th>
-                  <th scope="col" class="num">{horizon} 日扣除成本後</th>
-                </>
-              ))
-            }
-          </tr>
-        </thead>
-        <tbody>
-          {
-            [1, 2, 3, 4, 5].map((quintile) => (
-              <tr>
-                <td class="nowrap">
-                  第 {quintile} 組{quintile === 1 && '（偏誤最低）'}
-                  {quintile === 5 && '（偏誤最高）'}
-                </td>
-                {horizons.map((horizon) => {
-                  const row = study.portfolios.find((item) => item.horizon === horizon && item.quintile === quintile);
-                  return (
-                    <>
-                      <td class="num">{formatPercent(row?.grossReturn ?? null, { signed: true })}</td>
-                      <td class="num">{formatPercent(row?.netReturn ?? null, { signed: true })}</td>
-                    </>
-                  );
-                })}
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </div>
-    <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
-  
+          <p>每月依偏誤由低到高分成五組，比較後續報酬。扣除成本包含手續費與估計的買賣價差。</p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">組別</th>
+                  {
+                    horizons.map((horizon) => (
+                      <>
+                        <th scope="col" class="num">{horizon} 日報酬</th>
+                        <th scope="col" class="num">{horizon} 日扣除成本後</th>
+                      </>
+                    ))
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  [1, 2, 3, 4, 5].map((quintile) => (
+                    <tr>
+                      <td class="nowrap">
+                        第 {quintile} 組{quintile === 1 && '（偏誤最低）'}
+                        {quintile === 5 && '（偏誤最高）'}
+                      </td>
+                      {horizons.map((horizon) => {
+                        const row = study.portfolios.find((item) => item.horizon === horizon && item.quintile === quintile);
+                        return (
+                          <>
+                            <td class="num">{formatPercent(row?.grossReturn ?? null, { signed: true })}</td>
+                            <td class="num">{formatPercent(row?.netReturn ?? null, { signed: true })}</td>
+                          </>
+                        );
+                      })}
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted note">過去的分組報酬不代表未來表現，也不是投資建議。</p>
         </div>
       </details>}
       {study.regressions.length > 0 && <details class="fold">
         <summary><strong>全部係數<DemoTag /></strong><span>影響因素與股債參與程度的估計值與誤差範圍。</span></summary>
         <div>
-    <p>影響因素的變數已標準化，係數代表變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。</p>
-    {
-      regressionStudies.map((name) => (
-        <details>
-          <summary>{name}</summary>
-          <div class="scroll" tabindex="0" role="region" aria-label={name}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">變數</th>
-                  <th scope="col" class="num">係數</th>
-                  <th scope="col" class="num">95% 信賴區間</th>
-                  <th scope="col" class="num">觀察值</th>
-                </tr>
-              </thead>
-              <tbody>
-                {study.regressions
-                  .filter((row) => row.study === name)
-                  .map((row) => (
-                    <tr>
-                      <td class="nowrap">{row.variable}</td>
-                      <td class="num">{formatNumber(row.coefficient, 4)}</td>
-                      <td class="num">
-                        {formatNumber(row.low, 4)} 至 {formatNumber(row.high, 4)}
-                      </td>
-                      <td class="num">{formatNumber(row.observations, 0)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      ))
-    }
-  
+          <p>影響因素的變數已標準化，係數代表變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。</p>
+          {
+            regressionStudies.map((name) => (
+              <details>
+                <summary>{name}</summary>
+                <div class="scroll" tabindex="0" role="region" aria-label={name}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">變數</th>
+                        <th scope="col" class="num">係數</th>
+                        <th scope="col" class="num">95% 信賴區間</th>
+                        <th scope="col" class="num">觀察值</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {study.regressions
+                        .filter((row) => row.study === name)
+                        .map((row) => (
+                          <tr>
+                            <td class="nowrap">{row.variable}</td>
+                            <td class="num">{formatNumber(row.coefficient, 4)}</td>
+                            <td class="num">
+                              {formatNumber(row.low, 4)} 至 {formatNumber(row.high, 4)}
+                            </td>
+                            <td class="num">{formatNumber(row.observations, 0)}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            ))
+          }
         </div>
       </details>}
     </div>

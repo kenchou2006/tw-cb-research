@@ -253,7 +253,10 @@ const tabCount = (tab: Tab) => applyListQuery(all, { ...parseListQuery(new URLSe
 
     {
       rows.length === 0 ? (
-        <p class="panel">沒有符合條件的債券。可以放寬條件，或<a href="/#list">清除全部條件</a>。</p>
+        <p class="panel">
+          沒有符合條件的債券。可以放寬條件，或<a href="/#list">清除全部條件</a>。
+          {query.q !== '' && '這裡只收公開發行的可轉債，不含私募債與交換公司債（可以換成其他公司股票的公司債）。'}
+        </p>
       ) : (
         <div class:list={['scroll', { pin: showAll }]} tabindex={showAll ? 0 : undefined} role="region" aria-label="可轉債列表">
           <table>
