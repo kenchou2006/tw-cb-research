@@ -42,6 +42,8 @@ describe('手上有一張，可以怎麼做', () => {
     const [convert, sell] = choicesOf(unknown, events, TODAY);
     expect(convert).toMatchObject({ amount: null, note: '不知道目前的轉換價，所以算不出來。' });
     expect(sell).toMatchObject({ amount: null, note: '還沒有市價資料。' });
+    const ending = { ...bond('DEMO02'), latest: { ...bond('DEMO02').latest, conversionValue: null } };
+    expect(choicesOf(ending, events, TODAY).at(-1)!.note).toContain('之後不能再換成股票');
   });
 
   it('已下櫃的沒有選項，文字不建議買賣', () => {
