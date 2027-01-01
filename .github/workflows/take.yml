@@ -41,6 +41,7 @@ jobs:
           take new 4321 & a=$!
           if [ ! -d shots/before ]; then take old 4322; fi
           wait $a
+          sleep 3
           node new/web/scripts/screenshots.mjs http://localhost:4321 shots/after
           if [ ! -d shots/before ]; then node new/web/scripts/screenshots.mjs http://localhost:4322 shots/before; fi
           git -C new rev-parse HEAD > shots/commit.txt

@@ -1,0 +1,56 @@
+---
+import type { Credibility } from '../lib/checks';
+import { formatNumber, formatPercent } from '../lib/format';
+import DemoTag from './DemoTag.astro';
+
+interface Props {
+  result: Credibility | null;
+}
+
+const { result } = Astro.props;
+const LABELS = { below: '穩定', above: '穩定', mixed: '不穩定' } as const;
+const REASONS = {
+  below: '市價低於所有組合的理論價',
+  above: '市價高於所有組合的理論價',
+  mixed: '市價落在理論價範圍內，換一組假設方向可能相反',
+} as const;
+---
+
+<section class="section">
+  <h2>錯價可信度<DemoTag /></h2>
+  {
+    result === null ? (
+      <p class="muted">無資料。還沒有算出不同假設下的理論價。</p>
+    ) : (
+      <div class="panel">
+        <dl class="stats">
+          <div>
+            <dt>理論價範圍</dt>
+            <dd>
+              <span class="nowrap">{formatNumber(result.low)}</span> 至 <span class="nowrap">{formatNumber(result.high)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>偏誤方向</dt>
+            <dd>
+              {result.direction === null ? '無法判斷' : LABELS[result.direction]}
+              <small>{result.direction === null ? '當天沒有市價可以比較' : REASONS[result.direction]}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>當天是否成交</dt>
+            <dd>
+              {result.traded === null ? '無資料' : result.traded ? '有成交' : '無成交'}
+              <small>{result.date}</small>
+            </dd>
+          </div>
+        </dl>
+        <p class="small muted note">
+          股價不變，把波動度增減 {formatPercent(result.maxVolatilityChange, { digits: 0 }).replace('%', '')} 個百分點、信用利差增減{' '}
+          {formatPercent(result.maxSpreadChange, { digits: 0 }).replace('%', '')} 個百分點，共 {result.count} 種組合；利差最低降到 0。方向全部相同才標為穩定。
+          穩定不代表真的錯價，因為所有組合都用同一個模型。
+        </p>
+      </div>
+    )
+  }
+</section>

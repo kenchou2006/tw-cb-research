@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+.cloudflare/
+
+# 金鑰與連線字串
+.env
+.env.*
+!.env.example
+.dev.vars*
+
+# 原始資料不進公開存放庫
+data/
+*.csv
+*.xlsx
+*.parquet
+
+__pycache__/
+.venv/
+.DS_Store

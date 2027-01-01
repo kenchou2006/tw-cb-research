@@ -1,0 +1,20 @@
+---
+import type { InactionCost } from '../lib/checks';
+import { formatNumber } from '../lib/format';
+
+type Props = Pick<InactionCost, 'conversion' | 'lossPerBond'>;
+
+const { conversion, lossPerBond: loss } = Astro.props;
+---
+
+{
+  conversion === 'ended'
+    ? '已過最後轉換日，不能再轉換。'
+    : conversion === 'not_started'
+      ? '轉換期間還沒開始，目前不能轉換。'
+      : loss === null
+      ? '每張少拿的金額：無資料。'
+      : loss > 0
+        ? `不轉換，每張約少拿 ${formatNumber(loss, 0)} 元。`
+        : '目前轉換價值沒有高於贖回價，不轉換不會少拿。'
+}
