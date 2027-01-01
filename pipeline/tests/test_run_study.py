@@ -17,11 +17,15 @@ if "TEST_DATABASE_URL" not in os.environ:
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline"))
 sys.path.insert(0, str(ROOT / "pipeline/tests"))
+import compare_formulas  # noqa: E402
 import run_study  # noqa: E402
+from cb_pricing import DefaultModel  # noqa: E402
 from test_cb_analysis import market  # noqa: E402
 
 # 一半的債券有賣回日，分在兩個月；資料到 11 月初，前後各有 60 個交易日
 PUTS = (date(2027, 7, 15), date(2027, 9, 30))
+# 第二個公式的編造理論價一律比主要公式高 1%。它的版本編號比較新，用來確認不會被誤當成主要公式
+SECOND, HIGHER = DefaultModel(recovery=0.4, stock_drop=0.3), 1.01
 DATES = {"train_end": date(2027, 6, 30), "validation_end": date(2027, 7, 30), "volatility_days": 60, "commit": "test"}
 
 
@@ -53,7 +57,8 @@ def fill(conn, data):
     conn.execute(
         """insert into core.model_run (kind, model_version, git_commit, parameters) values
              ('valuation', 'v', 'x', '{"volatility_days": 120}'), ('valuation', 'v', 'x', '{"volatility_days": 60}'),
-             ('valuation', 'v', 'x', '{"volatility_days": 60, "volatility_lag": 20}')"""
+             ('valuation', 'v', 'x', '{"volatility_days": 60, "volatility_lag": 20}'),
+             ('valuation', 'v', 'x', '{"volatility_days": 60, "model": "Ayache-Forsyth-Vetzal", "recovery": 0.4, "stock_drop": 0.3}')"""
     )
     first = data.drop_duplicates("bond_code")
     codes = [(row.bond_code, row.stock_id, i) for i, row in enumerate(first.itertuples())]
@@ -91,14 +96,15 @@ def fill(conn, data):
             """insert into core.valuation (model_run_id, bond_code, trade_date, theoretical_price, stock_price, conversion_price,
                  volatility, credit_spread, risk_free_rate, call_condition_met, delta)
                values (%s, %s, %s, %s, %s, 50, %s, %s, 0.015, %s, 0.4)""",
-            [(run, r.bond_code, r.trade_date, r.theoretical_price, r.stock_price, r.volatility, r.credit_spread, r.bond_code == "B039") for run in (2, 3) for r in rows],
+            [(run, r.bond_code, r.trade_date, r.theoretical_price * (HIGHER if run == 4 else 1), r.stock_price, r.volatility, r.credit_spread,
+              r.bond_code == "B039") for run in (2, 3, 4) for r in rows],
         )
         days = pd.Series(sorted(set(data["trade_date"])))
         ends = set(days.groupby(pd.to_datetime(days).dt.to_period("M")).max())
         cursor.executemany(
-            "insert into core.valuation_scenario values (2, %s, %s, 0, %s, %s, %s)",
-            [(r.bond_code, r.trade_date, v / 20, c / 100, r.theoretical_price * (1 + 0.01 * v - 0.01 * c))
-             for r in rows if r.trade_date in ends for v in (-1, 0, 1) for c in (-1, 0, 1)],
+            "insert into core.valuation_scenario values (%s, %s, %s, 0, %s, %s, %s)",
+            [(run, r.bond_code, r.trade_date, v / 20, c / 100, r.theoretical_price * (HIGHER if run == 4 else 1) * (1 + 0.01 * v - 0.01 * c))
+             for run in (2, 4) for r in rows if r.trade_date in ends for v in (-1, 0, 1) for c in (-1, 0, 1)],
         )  # fmt: skip
 
 
@@ -195,3 +201,48 @@ def test_missing_valuation_stops_with_an_explanation(conn):
         run_study.run(conn, **(DATES | {"volatility_days": 250}))
     with pytest.raises(SystemExit, match="理論價"):
         run_study.run(conn, **(DATES | {"volatility_days": 120}))
+
+
+def average(conn, study):
+    row = conn.execute("select coefficient from core.regression_estimate where model_run_id = %s and study = '平均偏誤'", (study,)).fetchone()
+    return float(row[0])
+
+
+def test_two_formulas_are_estimated_separately_and_compared(conn, capsys):
+    main, second = run(conn, final=True)["study"], run(conn, final=True, model=SECOND)["study"]
+    used = [conn.execute("select parameters from core.model_run where model_run_id = %s", (study,)).fetchone()[0] for study in (main, second)]
+    assert [(p["valuation_run"], p["model"], p.get("recovery"), p.get("stock_drop")) for p in used] == [
+        (2, "Tsiveriotis-Fernandes", None, None), (4, "Ayache-Forsyth-Vetzal", 0.4, 0.3)]
+    assert average(conn, second) == pytest.approx((1 + average(conn, main)) / HIGHER - 1, abs=1e-6)
+    # 第二個公式沒有固定波動度的理論價，要略過，不能拿主要公式的代替
+    fixed = "select model_run_id from core.regression_estimate where study = '20 日收斂：波動度固定在期初'"
+    assert {row[0] for row in conn.execute(fixed)} == {main}
+
+    # 程式產生的檢定名稱改了，對照表就會找不到
+    for study in (main, second):
+        found = compare_formulas.estimates(conn, study)
+        assert [check for check in compare_formulas.CHECKS if check[2:] not in found] == []
+
+    capsys.readouterr()
+    conn.execute("set role valuation_writer")
+    compare_formulas.run(conn, volatility_days=60, spread_set="base", model=SECOND)
+    conn.execute("reset role")
+    printed = capsys.readouterr().out
+    assert "回收率 0.4" in printed and "方向一致" in printed and "尚未估計" not in printed and "筆數不同" not in printed
+
+
+def test_comparison_uses_only_days_with_the_same_inputs(conn):
+    with conn.transaction(force_rollback=True):
+        conn.execute("update core.valuation set volatility = volatility + 0.1 where model_run_id = 4 and bond_code = 'B001'")
+        conn.execute("delete from core.valuation where model_run_id = 4 and bond_code = 'B002'")
+        pairs, counts = compare_formulas.load(conn, 2, 4)
+        assert set(pairs["bond_code"]) == {f"B{i:03}" for i in range(40)} - {"B001", "B002"}
+        assert counts == {"one_side": 220, "different_inputs": 220}
+        assert (pairs["second"] / pairs["main"]).to_numpy() == pytest.approx(HIGHER, abs=1e-5)
+
+
+def test_comparison_says_what_is_still_missing(conn, capsys):
+    compare_formulas.run(conn, volatility_days=60, spread_set="base", model=SECOND)
+    assert "尚未估計" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--model ayache --recovery 0.0 --stock-drop 1.0"):
+        compare_formulas.run(conn, volatility_days=60, spread_set="base", model=DefaultModel(0.0, 1.0))

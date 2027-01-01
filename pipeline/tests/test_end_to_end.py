@@ -21,12 +21,14 @@ if "TEST_DATABASE_URL" not in os.environ:
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "pipeline"))
 import archive_open_data as archive  # noqa: E402
+import compare_formulas  # noqa: E402
 import import_market  # noqa: E402
 import import_terms  # noqa: E402
 import load_events  # noqa: E402
 import load_open_data  # noqa: E402
 import run_study  # noqa: E402
 import value_bonds  # noqa: E402
+from formula import PROVISIONAL  # noqa: E402
 
 ISSUERS = [f"90{i:02}" for i in range(12)]
 START = date(2027, 1, 4)
@@ -200,8 +202,22 @@ def test_the_documented_steps_lead_from_an_empty_database_to_results(database, t
                             ).fetchone()[0] >= 1, printed
         assert conn.execute("select count(*) from core.model_comparison").fetchone() == (5,)
 
-        # 發布後網站看得到理論價，但看不到沒有授權公開的行情與偏誤
-        conn.execute("update core.model_run set is_published = true")
+    # 用第二個公式重算與重做，再比較兩個公式
+    with role(database, "valuation_writer") as conn:
+        assert value_bonds.run(conn, FIRST, DAYS[-1], commit="test", volatility_days=60, model=PROVISIONAL)
+        run_study.run(conn, train_end=DAYS[110], validation_end=DAYS[125], volatility_days=60, commit="test", final=True, model=PROVISIONAL)
+        capsys.readouterr()
+        compare_formulas.run(conn, volatility_days=60, spread_set="base", model=PROVISIONAL)
+    comparison = capsys.readouterr().out
+    with capsys.disabled():
+        print(f"\n以下全部是編造的資料，不是研究結果\n{comparison}")
+    assert f"{len(values):,} 筆" in comparison
+    assert next(line for line in comparison.splitlines() if "H1 " in line).endswith("方向一致")
+    with psycopg.connect(database, autocommit=True) as conn:
+        assert conn.execute("select bond_code, trade_date, theoretical_price::float8 from core.valuation where model_run_id = 1 order by 1, 2").fetchall() == values
+
+        # 每次只能發布一個版本。發布後網站看得到理論價，但看不到沒有授權公開的行情與偏誤
+        conn.execute("update core.model_run set is_published = true where model_run_id in (select min(model_run_id) from core.model_run group by kind)")
         shown = "select count(theoretical_price), count(close), count(deviation) from web.bond_daily_metric"
         # 人工查證的條款預設不公開，所以調整過轉換價的那一檔，從調整日起不顯示
         assert conn.execute(shown).fetchone() == (len(values) - 60, 0, 0)
