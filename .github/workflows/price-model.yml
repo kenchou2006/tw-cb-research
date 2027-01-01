@@ -1,0 +1,29 @@
+name: 理論價預測模型（試驗）
+
+on:
+  pull_request:
+    paths: ['pipeline/price_model/**', 'pipeline/cb_pricing/**', '.github/workflows/price-model.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r price_model/requirements.txt -r requirements-pricing-dev.txt
+      - run: python -m pytest -q price_model/tests
+      - name: 用少量教材把四個指令跑一次
+        run: |
+          python -m price_model.make_data --contracts 300 --test-contracts 100
+          python -m price_model.train --compare
+          python -m price_model.evaluate
+          python -m price_model.price_one --stock 47.5 --conversion-price 50 --volatility 35 --spread 2 --years 2.5 --put-years 1 --put-price 101
