@@ -1,6 +1,5 @@
 ---
 import ContributionChart from '../../../components/ContributionChart.astro';
-import Credibility from '../../../components/Credibility.astro';
 import DemoTag from '../../../components/DemoTag.astro';
 import EventTable from '../../../components/EventTable.astro';
 import InactionCost from '../../../components/InactionCost.astro';
@@ -9,7 +8,8 @@ import PutPressure from '../../../components/PutPressure.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { credibility, inactionCost, putPressure } from '../../../lib/checks';
 import { daysBetween, yearsBetween } from '../../../lib/dates';
-import { EMPTY, formatBondPrice, formatHundredMillion, formatNumber, formatPercent, MODEL_LABELS, REASON_LABELS } from '../../../lib/format';
+import { bondStatus } from '../../../lib/deadlines';
+import { EMPTY, formatBondPrice, formatHundredMillion, formatNumber, formatPercent, formatPoints, MODEL_LABELS, REASON_LABELS } from '../../../lib/format';
 import { putReturn } from '../../../lib/list-query';
 import {
   callTriggerStreak,
@@ -41,7 +41,6 @@ const [meta, history, conversionPrices, callTerms, explanation, financials, all,
   repository.getScenarios(code),
   repository.getMeta().then(({ dataDate }) => repository.listEvents({ code, from: dataDate })),
 ]);
-const nextEvents = upcoming.slice(0, 3);
 const inaction = inactionCost(summary, history, callTerms, upcoming, meta.dataDate);
 const narrative = describeBond(summary, explanation);
 const changes = [20, 60].map((days) => ({ days, change: deviationChange(history, days) }));
@@ -110,22 +109,102 @@ const facts: [string, string][] = [
       ]
     : []) as [string, string][]),
 ];
+
+const status = bondStatus(summary, upcoming, meta.dataDate);
+const notice = inaction?.notice ?? null;
+const reliable = credibility(history, scenarios);
+const pressure = putPressure(summary, all, financials, meta.dataDate);
+
+// 價格比較：只畫有數字的
+const comparison = [
+  notice ? { name: '贖回價', value: notice.redemptionPrice, color: '--bar' } : { name: '賣回價', value: bond.nextPutPrice, color: '--bar' },
+  { name: '轉換價值', value: latest.conversionValue, color: '--bar' },
+  { name: '理論價', value: latest.theoreticalPrice, color: '--series-2' },
+  { name: '市價', value: latest.close, color: '--series-1' },
+].flatMap(({ value, ...rest }) => (value === null ? [] : [{ ...rest, value }]));
+const longest = Math.max(...comparison.map(({ value }) => value));
+const priceTitle =
+  latest.deviation !== null
+    ? `市價比理論價${latest.deviation < 0 ? '低' : '高'} ${formatPercent(Math.abs(latest.deviation))}`
+    : latest.close === null
+      ? '當天沒有成交，不比較市價與理論價'
+      : '目前的價格';
+const range = reliable && `${formatNumber(reliable.low)} 到 ${formatNumber(reliable.high)}`;
+
+// 用自己的買價算持有到賣回或到期的報酬，不需要市價
+const cost = Number(Astro.url.searchParams.get('cost'));
+const validCost = Number.isFinite(cost) && cost > 0 && cost < 1000 ? cost : null;
+const payback = notice
+  ? { label: '贖回日', date: notice.redemptionDate, price: notice.redemptionPrice }
+  : bond.nextPutDate
+    ? { label: '下一個賣回日', date: bond.nextPutDate, price: bond.nextPutPrice }
+    : { label: '到期日', date: bond.maturityDate, price: bond.maturityPrice };
+const ownReturn =
+  validCost !== null && payback.date !== null && payback.price !== null
+    ? holdingReturn(validCost, { date: payback.date, price: payback.price }, meta.dataDate, bond.couponRate)
+    : null;
+
+const traded = history.filter((day) => day.deviation !== null);
+const above = traded.filter((day) => day.deviation! > 0).length;
+const main = explanation?.contributions[0];
+const lastReport = financials.at(-1);
+const streak = inaction?.trigger;
+const currentPrice = conversionPrices.findLast((change) => change.effectiveDate <= meta.dataDate);
+const nextPrice = conversionPrices.find((change) => change.effectiveDate > meta.dataDate);
+const untraded = untradedRatio(history, 60);
 ---
 
 <Layout title={bond.name}>
   <div class="page-head">
-    <h1>{bond.name} <span class="muted">{bond.code}</span></h1>
-    <p class="muted">資料日期 {latest.date}，價格以每 100 元面額計</p>
+    <p class="small"><a href="/#list">全部可轉債</a></p>
+    <h1>{bond.name}</h1>
+    <p class="muted">{bond.code}，可換成{bond.stockName}（{bond.stockId}）。資料日期 {latest.date}</p>
     {bond.delistedDate && <p><strong>已於 {bond.delistedDate} 下櫃</strong>，以下是下櫃前最後一個交易日的資料。</p>}
-    <ul class="links" aria-label="更多分析">
-      {hasQuotes && <li><a href={`/cb/${bond.code}/compare`}>與標的股票比較</a></li>}
-      {hasTheory && !bond.delistedDate && <li><a href={`/cb/${bond.code}/scenario`}>情境試算</a></li>}
-    </ul>
   </div>
 
   {
+    status?.alert && (
+      <div class="due">
+        <strong>{status.alert}</strong>
+        <p>不處理的話，{status.idle}</p>
+      </div>
+    )
+  }
+
+  <div class="two">
+    {
+      status && (
+        <section>
+          <h2>現在的情況</h2>
+          <dl class="answers">
+            <div>
+              <dt>現在怎麼了</dt>
+              <dd>{status.now}</dd>
+            </div>
+            <div>
+              <dt>誰可以做什麼</dt>
+              <dd>{status.who}</dd>
+            </div>
+            {!status.alert && (
+              <div>
+                <dt>不處理會怎樣</dt>
+                <dd>{status.idle}</dd>
+              </div>
+            )}
+            <div>
+              <dt>去哪裡確認</dt>
+              <dd>公開資訊觀測站的公司公告，以及你的券商。券商的收件時間可能更早。持有 CBAS 的人要看自己的契約。</dd>
+            </div>
+          </dl>
+        </section>
+      )
+    }
+
+    <section>
+      <h2>{priceTitle}<DemoTag /></h2>
+  {
     !hasQuotes && (
-      <dl class="stats panel">
+      <dl class="stats">
         <div>
           <dt>股價</dt>
           <dd>
@@ -148,74 +227,83 @@ const facts: [string, string][] = [
       </dl>
     )
   }
-  {(hasQuotes || hasTheory) && <dl class="stats panel">
-    <div>
-      <dt>市價</dt>
-      <dd>
-        {formatBondPrice(latest)}
-        {priceChange !== null && <small>較前次成交 {formatPercent(priceChange, { signed: true })}</small>}
-        {latest.close === null && lastTrade && <small>最近成交 {lastTrade.date}：{formatNumber(lastTrade.close)}</small>}
-      </dd>
-    </div>
-    <div>
-      <dt>理論價<DemoTag /></dt>
-      <dd>{formatNumber(latest.theoreticalPrice)}</dd>
-    </div>
-    <div>
-      <dt>定價偏誤<DemoTag /></dt>
-      <dd>
-        {formatPercent(latest.deviation, { signed: true })}
-        {
-          latest.deviation !== null && latest.deviation !== 0 && (
-            <small>市價{latest.deviation < 0 ? '低於' : '高於'}模型理論價</small>
-          )
-        }
-      </dd>
-    </div>
-    <div>
-      <dt>轉換溢價率</dt>
-      <dd>{formatPercent(latest.premium, { signed: true })}</dd>
-    </div>
-  </dl>}
+      {
+        hasQuotes && (
+          <p>
+            市價 {formatBondPrice(latest)}
+            {latest.close !== null && `，一張 ${formatNumber(latest.close * 1000, 0)} 元`}
+            {priceChange !== null && (
+              <>
+                ，較前次成交{' '}
+                <span class:list={{ up: priceChange > 0, down: priceChange < 0 }}>{formatPercent(priceChange, { signed: true })}</span>
+              </>
+            )}
+            {latest.close === null && lastTrade && `。最近成交是 ${lastTrade.date} 的 ${formatNumber(lastTrade.close)}`}。
+            {latest.premium !== null && `溢價率 ${formatPercent(latest.premium, { signed: true })}。`}
+          </p>
+        )
+      }
+      {
+        comparison.length > 1 && (
+          <ul class="hbars">
+            {comparison.map(({ name, value, color }) => (
+              <li>
+                <span>{name}</span>
+                <i style={{ width: `${(value / longest) * 100}%`, background: `var(${color})` }} />
+                <b>{formatNumber(value)}</b>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      {
+        reliable && !bond.delistedDate && (
+          <p>
+            換 {reliable.count} 組假設重算，理論價在 {range} 之間，
+            {reliable.direction === 'below' && '市價都比較低。這不代表一定是錯價，因為用的是同一個模型。'}
+            {reliable.direction === 'above' && '市價都比較高。這不代表一定是錯價，因為用的是同一個模型。'}
+            {reliable.direction === 'mixed' && '市價落在這個範圍裡，所以看不出偏高或偏低。'}
+            {reliable.direction === null && '當天沒有市價可以比較。'}
+          </p>
+        )
+      }
+      <ul class="plain-links">
+        {hasTheory && !bond.delistedDate && <li><a href={`/cb/${bond.code}/scenario`}>改變股價或假設，重算理論價</a></li>}
+        {hasQuotes && <li><a href={`/cb/${bond.code}/compare`}>和股票比較</a></li>}
+      </ul>
 
-  {hasTheory && !bond.delistedDate && <Credibility result={credibility(history, scenarios)} />}
-
-  <section class="section">
-    <h2>白話說明<DemoTag /></h2>
-    <div class="panel">
-      <p>{narrative.sentences.join('')}</p>
-      <p class="small muted">由固定句型填入上方數字，不是 AI 產生。</p>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2>接下來的事件</h2>
-    {
-      nextEvents.length === 0 ? (
-        <p class="muted">目前沒有已知的事件。</p>
-      ) : (
-        <div class="panel">
-          <EventTable events={nextEvents} />
-        </div>
-      )
-    }
-  </section>
-
-  {inaction && <InactionCost result={inaction} priceDate={latest.date} today={meta.dataDate} hasCallTerms={callTerms.length > 0} />}
+      {
+        !bond.delistedDate && bond.couponRate === 0 && payback.date !== null && payback.price !== null && (
+          <form class="search cost" method="get">
+            <label for="cost">輸入你的買價，算持有到{payback.label}的報酬（每 100 元面額）</label>
+            <div>
+              <input id="cost" name="cost" type="number" inputmode="decimal" min="1" max="999" step="any" value={validCost} required />
+              <button type="submit">計算</button>
+            </div>
+            {ownReturn && validCost !== null && (
+              <p class="note">
+                以 {formatNumber(validCost)} 買進，到 {payback.date} 拿回 {formatNumber(payback.price)}，報酬是{' '}
+                <strong>{formatReturn(ownReturn)}</strong>。未扣稅費，也假設公司如期付款。
+              </p>
+            )}
+          </form>
+        )
+      }
+    </section>
+  </div>
 
   {(hasQuotes || hasTheory) && <section class="section">
-    <h2>市價與理論價<DemoTag /></h2>
-    <div class="panel">
-      <LineChart
-        label={`${bond.name}的市價與理論價走勢`}
-        labels={history.map((day) => day.date)}
-        emptyText="無成交"
-        series={[
-          { name: '市價', color: 1, values: history.map((day) => day.close) },
-          { name: '理論價', color: 2, values: history.map((day) => day.theoreticalPrice) },
-        ]}
-      />
-      <p class="small muted">無成交的日子沒有市價，線段會直接連到下一個成交日。</p>
+    <h2>{traded.length > 0 ? `有成交的 ${traded.length} 天裡，市價高於理論價的有 ${above} 天` : '市價與理論價'}<DemoTag /></h2>
+    <LineChart
+      label={`${bond.name}的市價與理論價走勢`}
+      labels={history.map((day) => day.date)}
+      emptyText="無成交"
+      series={[
+        { name: '市價', color: 1, values: history.map((day) => day.close) },
+        { name: '理論價', color: 2, values: history.map((day) => day.theoreticalPrice) },
+      ]}
+    />
+    <p class="small muted">每 100 元面額的價格。無成交的日子沒有市價，線段會直接連到下一個成交日。點圖上任一天可以看數字。</p>
       <details>
         <summary>查看每日數字</summary>
         <div class="scroll" tabindex="0" role="region" aria-label="每日數字">
@@ -247,163 +335,28 @@ const facts: [string, string][] = [
           </table>
         </div>
       </details>
-    </div>
   </section>}
 
-  {hasDeviation && <section class="section">
-    <h2>偏誤走勢與收斂<DemoTag /></h2>
-    <div class="panel">
-      <LineChart
-        label={`${bond.name}的定價偏誤走勢（%）`}
-        labels={history.map((day) => day.date)}
-        emptyText="無成交"
-        series={[
-          {
-            name: '定價偏誤（%）',
-            color: 1,
-            values: history.map((day) => (day.deviation === null ? null : day.deviation * 100)),
-          },
-        ]}
-      />
-      <ul>
-        {
-          changes.map(({ days, change }) => (
-            <li>
-              {change
-                ? `${days} 個交易日：由 ${change.fromDate} 的 ${formatPercent(change.from, { signed: true })} 變為 ${change.toDate} 的 ${formatPercent(change.to, { signed: true })}，偏離幅度${Math.abs(change.to) < Math.abs(change.from) ? '縮小' : '沒有縮小'}。`
-                : `${days} 個交易日：資料不足。`}
-            </li>
-          ))
-        }
-      </ul>
-      <p class="small muted">單一債券的變化不能說明整體是否收斂，整體檢定見<a href="/research">研究結果</a>。</p>
-    </div>
-  </section>}
-
-  {group !== null && <section class="section">
-    <h2>同類債券比較<DemoTag /></h2>
-    {
-      peers.length === 0 ? (
-        <p class="muted">目前沒有其他{MONEYNESS_LABELS[group]}的可轉債。</p>
-      ) : (
-        <>
-          <p>
-            這檔屬於{MONEYNESS_LABELS[group]}。其他{MONEYNESS_LABELS[group]}可轉債
-            {peerAverage === null
-              ? '當日都沒有成交，無法比較偏誤。'
-              : `的平均偏誤為 ${formatPercent(peerAverage, { signed: true })}，這檔${latest.deviation === null ? '當日無成交' : `為 ${formatPercent(latest.deviation, { signed: true })}`}。`}
-          </p>
-          <div class="panel scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">債券</th>
-                  <th scope="col" class="num">轉換價值</th>
-                  <th scope="col" class="num">溢價率</th>
-                  <th scope="col" class="num">定價偏誤</th>
-                </tr>
-              </thead>
-              <tbody>
-                {peers.map((peer) => (
-                  <tr>
-                    <td class="nowrap">
-                      <a href={`/cb/${peer.bond.code}`}>{peer.bond.name}</a>
-                    </td>
-                    <td class="num">{formatNumber(peer.latest.conversionValue)}</td>
-                    <td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td>
-                    <td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p class="small muted note">轉換價值 110 以上為價內，90 以下為價外，其餘為價平。無成交者不計入平均。</p>
-        </>
-      )
-    }
-  </section>}
-
-  {
-    explanation && (
-      <section class="section">
-        <h2>偏誤原因<DemoTag /></h2>
-        <div class="panel">
-          <p>
-            {explanation.date} 的模型預測偏誤為 {formatPercent(explanation.predictedDeviation, { digits: 2, signed: true })}
-            ，由平均水準 {formatPercent(explanation.baseValue, { digits: 2, signed: true })} 加上各項貢獻（SHAP 值）而來。
-          </p>
-          <ContributionChart explanation={explanation} />
-          <p class="small muted">正值把市價推向高於理論價，負值相反。貢獻表示模型的關聯，不代表因果。</p>
-        </div>
-      </section>
-    )
-  }
-
   <section class="section">
-    <h2>基本資料與條款</h2>
-    <div class="panel">
-      <dl class="facts">
-        {
-          facts.map(([name, value]) => (
-            <div>
-              <dt>
-                {name}
-                {modelFacts.has(name) && <DemoTag />}
-              </dt>
-              <dd>{value}</dd>
-            </div>
-          ))
-        }
-      </dl>
-    </div>
-  </section>
-
-  <section class="section">
-    <h2>發行公司財務體質</h2>
-    {
-      financials.length === 0 ? (
-        <p class="muted">目前沒有這家公司的財報資料。</p>
-      ) : (
-        <>
-          <div class="panel scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">季別</th>
-                  <th scope="col">最早可用日</th>
-                  <th scope="col" class="num">負債比</th>
-                  <th scope="col" class="num">流動比</th>
-                  <th scope="col" class="num">營業利益率</th>
-                  <th scope="col" class="num">淨利率</th>
-                </tr>
-              </thead>
-              <tbody>
-                {financials.toReversed().map((report) => (
-                  <tr>
-                    <td class="nowrap">
-                      {report.year} 年第 {report.quarter} 季
-                    </td>
-                    <td class="nowrap">{report.publishedDate}</td>
-                    <td class="num">{formatPercent(report.debtRatio)}</td>
-                    <td class="num">{formatPercent(report.currentRatio)}</td>
-                    <td class="num">{formatPercent(report.operatingMargin)}</td>
-                    <td class="num">{formatPercent(report.netMargin)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p class="small muted note">營業利益率與淨利率用當年度累計數計算，不同季別不宜直接相比。最早可用日是公布日；不知道公布日時，是本站第一次取得這些數字的日期。</p>
-        </>
-      )
-    }
-  </section>
-
-  {!bond.delistedDate && <PutPressure result={putPressure(summary, all, financials, meta.dataDate)!} redemptionDate={inaction?.notice?.redemptionDate ?? null} code={bond.code} nextPutDate={bond.nextPutDate} />}
-
-  <section class="section">
-    <h2>贖回條件</h2>
-    {callTerms.length === 0 ? <p class="muted">來源沒有提供贖回條件，請查閱發行辦法。</p> : <div class="panel scroll">
+    <h2>其他資料</h2>
+    <div class="folds">
+    <details class="fold">
+      <summary><strong>接下來的日期</strong><span>{upcoming.length === 0 ? '目前沒有已知的事件。' : `${upcoming.length} 個已知的事件，包含轉換價調整與到期。`}</span></summary>
+      <div>
+        {upcoming.length > 0 && <EventTable events={upcoming} />}
+      </div>
+    </details>
+    {!bond.delistedDate && <details class="fold">
+      <summary><strong>公司付得出來嗎<DemoTag /></strong><span>{!pressure || pressure.bonds.length === 0 ? '未來 12 個月沒有可以賣回的可轉債。' : pressure.total === null ? '未來 12 個月有賣回，但金額資料不完整。' : `未來 12 個月賣回最多需付 ${formatHundredMillion(pressure.total)}${pressure.shareOfCurrentAssets === null ? '' : `，占流動資產 ${formatPercent(pressure.shareOfCurrentAssets)}`}。`}</span></summary>
+      <div>
+        {pressure && <PutPressure result={pressure} redemptionDate={notice?.redemptionDate ?? null} code={bond.code} nextPutDate={bond.nextPutDate} />}
+      </div>
+    </details>}
+    <details class="fold">
+      <summary><strong>贖回條件</strong><span>{streak?.days != null ? `股價已連續 ${streak.days} 個交易日達轉換價的 ${formatPercent(streak.ratio, { digits: 0 })}，條件是 ${streak.required} 天。` : callTerms.length === 0 ? '來源沒有提供。' : '目前不在適用期間，或無法判斷。'}</span></summary>
+      <div>
+        {inaction && <InactionCost result={inaction} priceDate={latest.date} today={meta.dataDate} hasCallTerms={callTerms.length > 0} />}
+    {callTerms.length === 0 ? <p class="muted">來源沒有提供贖回條件，請查閱發行辦法。</p> : <div class="scroll">
       <table>
         <thead>
           <tr>
@@ -441,12 +394,13 @@ const facts: [string, string][] = [
         </tbody>
       </table>
     </div>}
-  </section>
-
-  <section class="section">
-    <h2>轉換價紀錄</h2>
+      </div>
+    </details>
+    <details class="fold">
+      <summary><strong>轉換價</strong><span>{onlyIssuePrice ? `發行時是 ${formatNumber(bond.issueConversionPrice)}，之後有沒有調整還查不到。` : currentPrice ? `${formatNumber(currentPrice.price)}，從 ${currentPrice.effectiveDate} 起適用。${nextPrice ? `${nextPrice.effectiveDate} 起改為 ${formatNumber(nextPrice.price)}。` : ''}` : EMPTY}</span></summary>
+      <div>
     {onlyIssuePrice && <p>目前只有發行時的轉換價。之後可能因除權息等原因調整過，請以公開資訊觀測站的公告為準。</p>}
-    <div class="panel scroll">
+    <div class="scroll">
       <table>
         <thead>
           <tr>
@@ -471,11 +425,162 @@ const facts: [string, string][] = [
         </tbody>
       </table>
     </div>
-  </section>
-
-  <section class="section">
-    <h2>資料品質與模型版本</h2>
-    <div class="panel">
+      </div>
+    </details>
+    {explanation && main && <details class="fold">
+      <summary><strong>為什麼偏離<DemoTag /></strong><span>影響最大的是{main.feature}，貢獻 {formatPoints(main.shapValue)}。</span></summary>
+      <div>
+        <div>
+          <p>
+            {explanation.date} 的模型預測偏誤為 {formatPercent(explanation.predictedDeviation, { digits: 2, signed: true })}
+            ，由平均水準 {formatPercent(explanation.baseValue, { digits: 2, signed: true })} 加上各項貢獻（SHAP 值）而來。
+          </p>
+          <ContributionChart explanation={explanation} />
+          <p class="small muted">正值把市價推向高於理論價，負值相反。貢獻表示模型的關聯，不代表因果。</p>
+        </div>
+      </div>
+    </details>}
+    {hasDeviation && <details class="fold">
+      <summary><strong>偏誤走勢<DemoTag /></strong><span>{changes[0]?.change ? `${changes[0].days} 個交易日前是 ${formatPercent(changes[0].change.from, { signed: true })}，最近是 ${formatPercent(changes[0].change.to, { signed: true })}。` : '成交資料不足。'}</span></summary>
+      <div>
+    <div>
+      <LineChart
+        label={`${bond.name}的定價偏誤走勢（%）`}
+        labels={history.map((day) => day.date)}
+        emptyText="無成交"
+        series={[
+          {
+            name: '定價偏誤（%）',
+            color: 1,
+            values: history.map((day) => (day.deviation === null ? null : day.deviation * 100)),
+          },
+        ]}
+      />
+      <ul>
+        {
+          changes.map(({ days, change }) => (
+            <li>
+              {change
+                ? `${days} 個交易日：由 ${change.fromDate} 的 ${formatPercent(change.from, { signed: true })} 變為 ${change.toDate} 的 ${formatPercent(change.to, { signed: true })}，偏離幅度${Math.abs(change.to) < Math.abs(change.from) ? '縮小' : '沒有縮小'}。`
+                : `${days} 個交易日：資料不足。`}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="small muted">單一債券的變化不能說明整體是否收斂，整體檢定見<a href="/research">研究結果</a>。</p>
+    </div>
+      </div>
+    </details>}
+    {group !== null && <details class="fold">
+      <summary><strong>同類債券<DemoTag /></strong><span>{`${MONEYNESS_LABELS[group]}，另外有 ${peers.length} 檔。`}</span></summary>
+      <div>
+    {
+      peers.length === 0 ? (
+        <p class="muted">目前沒有其他{MONEYNESS_LABELS[group]}的可轉債。</p>
+      ) : (
+        <>
+          <p>
+            這檔屬於{MONEYNESS_LABELS[group]}。其他{MONEYNESS_LABELS[group]}可轉債
+            {peerAverage === null
+              ? '當日都沒有成交，無法比較偏誤。'
+              : `的平均偏誤為 ${formatPercent(peerAverage, { signed: true })}，這檔${latest.deviation === null ? '當日無成交' : `為 ${formatPercent(latest.deviation, { signed: true })}`}。`}
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">債券</th>
+                  <th scope="col" class="num">轉換價值</th>
+                  <th scope="col" class="num">溢價率</th>
+                  <th scope="col" class="num">定價偏誤</th>
+                </tr>
+              </thead>
+              <tbody>
+                {peers.map((peer) => (
+                  <tr>
+                    <td class="nowrap">
+                      <a href={`/cb/${peer.bond.code}`}>{peer.bond.name}</a>
+                    </td>
+                    <td class="num">{formatNumber(peer.latest.conversionValue)}</td>
+                    <td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td>
+                    <td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted note">轉換價值 110 以上為價內，90 以下為價外，其餘為價平。無成交者不計入平均。</p>
+        </>
+      )
+    }
+      </div>
+    </details>}
+    <details class="fold">
+      <summary><strong>公司財報</strong><span>{lastReport ? `${lastReport.year} 年第 ${lastReport.quarter} 季，負債比 ${formatPercent(lastReport.debtRatio)}，流動比 ${formatPercent(lastReport.currentRatio)}。` : '目前沒有財報資料。'}</span></summary>
+      <div>
+    {
+      financials.length === 0 ? (
+        <p class="muted">目前沒有這家公司的財報資料。</p>
+      ) : (
+        <>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">季別</th>
+                  <th scope="col">最早可用日</th>
+                  <th scope="col" class="num">負債比</th>
+                  <th scope="col" class="num">流動比</th>
+                  <th scope="col" class="num">營業利益率</th>
+                  <th scope="col" class="num">淨利率</th>
+                </tr>
+              </thead>
+              <tbody>
+                {financials.toReversed().map((report) => (
+                  <tr>
+                    <td class="nowrap">
+                      {report.year} 年第 {report.quarter} 季
+                    </td>
+                    <td class="nowrap">{report.publishedDate}</td>
+                    <td class="num">{formatPercent(report.debtRatio)}</td>
+                    <td class="num">{formatPercent(report.currentRatio)}</td>
+                    <td class="num">{formatPercent(report.operatingMargin)}</td>
+                    <td class="num">{formatPercent(report.netMargin)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted note">營業利益率與淨利率用當年度累計數計算，不同季別不宜直接相比。最早可用日是公布日；不知道公布日時，是本站第一次取得這些數字的日期。</p>
+        </>
+      )
+    }
+      </div>
+    </details>
+    <details class="fold">
+      <summary><strong>發行條款</strong><span>{`${bond.issueDate} 發行，${bond.maturityDate} 到期，${bond.isSecured ? '有擔保' : '無擔保'}。`}</span></summary>
+      <div>
+    <div>
+      <dl class="facts">
+        {
+          facts.map(([name, value]) => (
+            <div>
+              <dt>
+                {name}
+                {modelFacts.has(name) && <DemoTag />}
+              </dt>
+              <dd>{value}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+      </div>
+    </details>
+    <details class="fold">
+      <summary><strong>資料品質</strong><span>{untraded === null ? '還沒有可轉債行情。' : `近 60 個交易日有 ${formatPercent(untraded, { digits: 0 })} 沒有成交。`}</span></summary>
+      <div>
+    <div>
       <dl class="facts">
         <div>
           <dt>股價日期</dt>
@@ -524,5 +629,13 @@ const facts: [string, string][] = [
       {!hasTheory && <p class="small muted note">評價模型尚未完成，所以沒有理論價與定價偏誤。</p>}
       {hasQuotes && <p class="small muted note">無成交比例越高，市價越可能過時，偏誤也越不可靠。</p>}
     </div>
+      </div>
+    </details>
+    </div>
+    <p class="small muted note">{narrative.sentences.join('')}（由固定句型填入數字，不是 AI 產生。）</p>
   </section>
 </Layout>
+
+<style>
+  .cost { margin-top: 20px; }
+</style>

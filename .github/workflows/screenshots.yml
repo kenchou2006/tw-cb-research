@@ -1,0 +1,52 @@
+# 用虛構的示範資料執行網站並截圖，方便在合併前看畫面。不連資料庫，也不部署。
+name: 網站截圖
+
+on:
+  pull_request:
+    paths: ['web/**', '.github/workflows/screenshots.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: new
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.base_ref }}
+          path: old
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '*/web/package-lock.json'
+      - name: 安裝中文字型
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - name: 改版後
+        run: |
+          (cd new/web && npm ci && npm run build)
+          (cd new/web && npx astro preview --port 4321 > /tmp/new.log 2>&1 &)
+          timeout 60 sh -c 'until curl -sf http://localhost:4321/ > /dev/null; do sleep 1; done' || { cat /tmp/new.log; exit 1; }
+          node new/web/scripts/screenshots.mjs http://localhost:4321 shots/改版後
+      - name: 改版前
+        if: github.event_name == 'pull_request'
+        env:
+          ALLOW_PROBLEMS: '1'
+        run: |
+          (cd old/web && npm ci && npm run build)
+          (cd old/web && npx astro preview --port 4322 > /tmp/old.log 2>&1 &)
+          timeout 60 sh -c 'until curl -sf http://localhost:4322/ > /dev/null; do sleep 1; done' || { cat /tmp/old.log; exit 1; }
+          node new/web/scripts/screenshots.mjs http://localhost:4322 shots/改版前
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 14

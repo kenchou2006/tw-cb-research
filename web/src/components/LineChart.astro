@@ -1,6 +1,7 @@
 ---
 import { niceTicks } from '../lib/chart-scale';
 import { formatNumber } from '../lib/format';
+import { repositoryFor } from '../lib/repository';
 
 interface Props {
   label: string;
@@ -16,102 +17,131 @@ interface Props {
 
 const { label, labels, series, emptyText, ticks: givenTicks } = Astro.props;
 
-const WIDTH = 860;
-const HEIGHT = 320;
-const LEFT = 48;
-const RIGHT = 12;
-const TOP = 12;
-const BOTTOM = 28;
-
+const { isDemo } = await repositoryFor(Astro.request).getMeta();
 const values = series.flatMap((item) => item.values).filter((value) => value !== null);
 const ticks = niceTicks(Math.min(...values), Math.max(...values));
 const low = ticks[0]!;
 const high = ticks.at(-1)!;
-const x = (index: number) => LEFT + (index / Math.max(labels.length - 1, 1)) * (WIDTH - LEFT - RIGHT);
-const y = (value: number) => TOP + ((high - value) / (high - low)) * (HEIGHT - TOP - BOTTOM);
 
-const path = (points: (number | null)[]) =>
-  points
-    .flatMap((value, index) => (value === null ? [] : [`${x(index).toFixed(1)},${y(value).toFixed(1)}`]))
-    .map((point, i) => `${i === 0 ? 'M' : 'L'}${point}`)
-    .join('');
-
-// 每個月的第一個交易日，最多標六個
+// 每個月的第一個交易日
 const monthStarts = labels.flatMap((date, index) =>
-  index > 0 && date.slice(0, 7) !== labels[index - 1]!.slice(0, 7) ? [{ index, label: date.slice(0, 7) }] : [],
+  index > 0 && date.slice(0, 7) !== labels[index - 1]!.slice(0, 7) ? [{ index, label: date.slice(0, 7).replace('-', '/') }] : [],
 );
-const every = Math.ceil(monthStarts.length / 6);
-const xTicks = givenTicks ?? monthStarts.filter((_, i) => i % every === 0);
 
-const payload = JSON.stringify({
-  labels,
-  emptyText,
-  xs: labels.map((_, index) => Number(x(index).toFixed(1))),
-  series: series.map((item) => ({ name: item.name, color: item.color, values: item.values })),
+// 電腦與手機各畫一張，文字才不會跟著縮小；CSS 只顯示其中一張
+const SIZES = [
+  { name: 'wide', width: 1112, height: 320, left: 48, right: 150, top: 14, maxTicks: 6 },
+  { name: 'phone', width: 358, height: 240, left: 36, right: 84, top: 12, maxTicks: 3 },
+];
+const BOTTOM = 28;
+const LABEL_GAP = 34;
+
+const charts = SIZES.map(({ name, width, height, left, right, top, maxTicks }) => {
+  const x = (index: number) => left + (index / Math.max(labels.length - 1, 1)) * (width - left - right);
+  const y = (value: number) => top + ((high - value) / (high - low)) * (height - top - BOTTOM);
+  const path = (points: (number | null)[]) =>
+    points
+      .flatMap((value, index) => (value === null ? [] : [`${x(index).toFixed(1)},${y(value).toFixed(1)}`]))
+      .map((point, i) => `${i === 0 ? 'M' : 'L'}${point}`)
+      .join('');
+  const all = givenTicks ?? monthStarts;
+  const every = Math.ceil(all.length / maxTicks);
+  // 線的名稱直接寫在線尾，太近時往下錯開
+  const ends = series
+    .map((item) => ({ ...item, last: item.values.findLast((value) => value !== null) ?? null }))
+    .filter((item) => item.last !== null)
+    .map((item) => ({ ...item, at: y(item.last!) }))
+    .sort((a, b) => a.at - b.at);
+  ends.forEach((item, i) => {
+    if (i > 0) item.at = Math.max(item.at, ends[i - 1]!.at + LABEL_GAP);
+  });
+  const overflow = (ends.at(-1)?.at ?? 0) + 18 - (height - BOTTOM);
+  if (overflow > 0) for (const item of ends) item.at -= overflow;
+  return {
+    name, width, height, left, right, top, x, y, path, ends,
+    xTicks: all.filter((_, i) => i % every === 0),
+    payload: JSON.stringify({
+      labels,
+      emptyText,
+      xs: labels.map((_, index) => Number(x(index).toFixed(1))),
+      series: series.map((item) => ({ name: item.name, color: item.color, values: item.values })),
+    }),
+  };
 });
 ---
 
-<line-chart class="line-chart" data-chart={payload}>
-  <ul class="legend">
-    {
-      series.map((item) => (
-        <li>
-          <span class="key" style={`background: var(--series-${item.color})`} />
-          {item.name}
-        </li>
-      ))
-    }
-  </ul>
-  <div class="scroll">
-    <div class="plot">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${label}。可用左右鍵逐點查看。`} tabindex="0">
-        {
-          ticks.map((tick) => (
+{
+  charts.map((chart) => (
+    <line-chart class={`line-chart ${chart.name}`} data-chart={chart.payload}>
+      <div class="plot">
+        <svg viewBox={`0 0 ${chart.width} ${chart.height}`} role="img" aria-label={`${label}。可用左右鍵逐點查看。`} tabindex="0">
+          {isDemo && (
+            <text class="watermark" x={(chart.left + chart.width - chart.right) / 2} y={chart.height / 2 + 8} text-anchor="middle">
+              虛構示範
+            </text>
+          )}
+          {ticks.map((tick) => (
             <g>
-              <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} stroke={tick === low ? 'var(--axis)' : 'var(--grid)'} />
-              <text x={LEFT - 8} y={y(tick)} dy="0.35em" text-anchor="end">
+              <line
+                x1={chart.left}
+                x2={chart.width - chart.right}
+                y1={chart.y(tick)}
+                y2={chart.y(tick)}
+                stroke={tick === 0 || (tick === low && low >= 0) ? 'var(--axis)' : 'var(--grid)'}
+              />
+              <text x={chart.left - 8} y={chart.y(tick)} dy="0.35em" text-anchor="end">
                 {formatNumber(tick, Number.isInteger(tick) ? 0 : 1)}
               </text>
             </g>
-          ))
-        }
-        {
-          xTicks.map(({ index, label: tickLabel }) => (
-            <text x={x(index)} y={HEIGHT - 8} text-anchor="middle">
+          ))}
+          {chart.xTicks.map(({ index, label: tickLabel }) => (
+            <text x={chart.x(index)} y={chart.height - 8} text-anchor="middle">
               {tickLabel}
             </text>
-          ))
-        }
-        {
-          series.map((item) => (
+          ))}
+          {series.toReversed().map((item) => (
             <path
-              d={path(item.values)}
+              d={chart.path(item.values)}
               fill="none"
               stroke={`var(--series-${item.color})`}
               stroke-width="2"
               stroke-linejoin="round"
               stroke-linecap="round"
             />
-          ))
-        }
-        <line class="crosshair" y1={TOP} y2={HEIGHT - BOTTOM} stroke="var(--ink-2)" visibility="hidden"></line>
-      </svg>
-      <div class="tooltip" role="status" hidden></div>
-    </div>
-  </div>
-</line-chart>
+          ))}
+          {chart.ends.map((item) => (
+            <text class="end" x={chart.width - chart.right + 10} y={item.at} style={`fill: var(--series-${item.color})`}>
+              <tspan font-weight="700">{item.name}</tspan>
+              <tspan x={chart.width - chart.right + 10} dy="1.25em">
+                {formatNumber(item.last)}
+              </tspan>
+            </text>
+          ))}
+          <line class="crosshair" y1={chart.top} y2={chart.height - BOTTOM} stroke="var(--ink-2)" visibility="hidden" />
+        </svg>
+        <div class="tooltip" role="status" hidden />
+      </div>
+    </line-chart>
+  ))
+}
 
 <style>
   .line-chart { display: block; }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; padding: 0; list-style: none; font-size: 0.875rem; }
-  .legend li { display: flex; align-items: center; gap: 8px; }
-  .key { width: 16px; height: 3px; border-radius: 2px; }
-  .plot { position: relative; min-width: 620px; }
-  svg { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; }
-  text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .phone { display: none; }
+  .plot { position: relative; }
+  svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  text { fill: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .end { font-size: 14px; }
+  .phone text { font-size: 12px; }
+  text.watermark { fill: var(--watermark); font-size: 40px; font-weight: 700; }
+  .phone text.watermark { font-size: 28px; }
   .tooltip {
     position: absolute; top: 8px; padding: 8px 12px; pointer-events: none; white-space: nowrap;
-    background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; font-size: 0.85rem;
+    background: var(--surface); border: 1px solid var(--ink); font-size: 0.85rem;
+  }
+  @media (max-width: 640px) {
+    .wide { display: none; }
+    .phone { display: block; }
   }
 </style>
 
@@ -136,9 +166,6 @@ const payload = JSON.stringify({
       const crosshair = this.querySelector('.crosshair')!;
       const tooltip = this.querySelector<HTMLElement>('.tooltip')!;
       const viewWidth = svg.viewBox.baseVal.width;
-      // 窄螢幕要左右捲動，先停在最新的日期
-      const scroller = this.querySelector('.scroll')!;
-      scroller.scrollLeft = scroller.scrollWidth;
       let current = data.labels.length - 1;
 
       const show = (index: number) => {
@@ -166,22 +193,29 @@ const payload = JSON.stringify({
 
         const left = (x / viewWidth) * svg.clientWidth;
         const flip = left + tooltip.offsetWidth + 16 > svg.clientWidth;
-        tooltip.style.left = `${flip ? left - tooltip.offsetWidth - 12 : left + 12}px`;
+        tooltip.style.left = `${Math.max(0, flip ? left - tooltip.offsetWidth - 12 : left + 12)}px`;
       };
       const hide = () => {
         crosshair.setAttribute('visibility', 'hidden');
         tooltip.hidden = true;
       };
 
-      svg.addEventListener('pointermove', (event) => {
+      const point = (event: PointerEvent) => {
         const box = svg.getBoundingClientRect();
         const x = ((event.clientX - box.left) / box.width) * viewWidth;
         const first = data.xs[0]!;
         const last = data.xs.at(-1)!;
         show(Math.round(((x - first) / (last - first)) * (data.xs.length - 1)));
+      };
+      svg.addEventListener('pointermove', point);
+      // 手機點一下就顯示那一天，手指離開後留著；點別處才收起來
+      svg.addEventListener('pointerdown', point);
+      svg.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'mouse') hide();
       });
-      svg.addEventListener('pointerleave', hide);
-      svg.addEventListener('focus', () => show(current));
+      svg.addEventListener('focus', () => {
+        if (tooltip.hidden) show(current);
+      });
       svg.addEventListener('blur', hide);
       svg.addEventListener('keydown', (event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
