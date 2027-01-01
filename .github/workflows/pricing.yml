@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install -r requirements-pricing-dev.txt
-      - run: python -m pytest -q tests/test_cb_pricing.py tests/test_cb_inputs.py
+      - run: python -m pytest -q tests/test_cb_pricing.py tests/test_cb_inputs.py tests/test_cb_angles.py
 
   analysis:
     runs-on: ubuntu-latest
