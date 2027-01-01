@@ -9,12 +9,20 @@ permissions:
 
 jobs:
   take:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [v2, v2-dark, v2-nodata]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           path: shots
+          sparse-checkout: |
+            extra.mjs
+            nodata.py
+          sparse-checkout-cone-mode: false
       - uses: actions/checkout@v6
         with:
           ref: claude/one-bond-one-line
@@ -24,35 +32,43 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: new/web/package-lock.json
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: 執行並截圖
         env:
           ALLOW_PROBLEMS: '1'
+          MODE: ${{ matrix.mode }}
         run: |
-          mkdir -p shots/v2
+          mkdir -p out/$MODE
+          log=$PWD/out/$MODE
+          (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk) > /tmp/apt.log 2>&1 &
+          apt=$!
+          if [ $MODE = v2-nodata ]; then python3 -I shots/nodata.py new/web; fi
           (cd new/web && npm ci) > /tmp/ci.log 2>&1 || { tail -50 /tmp/ci.log; exit 1; }
-          (cd new/web && npm run check) > shots/v2/check.txt 2>&1 || true
-          (cd new/web && npm test) > shots/v2/test.txt 2>&1 || true
-          if (cd new/web && npm run build) > shots/v2/build.txt 2>&1; then
-            (cd new/web && npx astro preview --port 4321 > /tmp/serve.log 2>&1 &)
-            timeout 60 sh -c 'until curl -sf http://localhost:4321/ > /dev/null; do sleep 1; done' || cp /tmp/serve.log shots/v2/serve.txt
-            rm -f shots/v2/*.png
-            node new/web/scripts/screenshots.mjs http://localhost:4321 shots/v2 > shots/v2/shots.txt 2>&1 || true
-            rm -rf shots/v2-dark shots/v2-nodata
-            node shots/extra.mjs http://localhost:4321 shots/v2-dark dark > shots/v2/extra-dark.txt 2>&1 || true
-            cp -a new nodata && python3 -I shots/nodata.py nodata/web
-            if (cd nodata/web && npm run check && npm run build) > shots/v2/build-nodata.txt 2>&1; then
-              (cd nodata/web && npx astro preview --port 4322 > /tmp/serve2.log 2>&1 &)
-              timeout 40 sh -c 'until curl -s -o /dev/null http://localhost:4322/favicon.svg; do sleep 1; done' || true
-              node shots/extra.mjs http://localhost:4322 shots/v2-nodata nodata > shots/v2/extra-nodata.txt 2>&1 || true
-              cp /tmp/serve2.log shots/v2/serve-nodata.txt
-            fi
-          fi
-          git -C new rev-parse HEAD > shots/v2/commit.txt
-      - name: 存到分支
+          if [ $MODE != v2-dark ]; then (cd new/web && npm run check) > $log/check.txt 2>&1 || true; fi
+          if [ $MODE = v2 ]; then (cd new/web && npm test) > $log/test.txt 2>&1 || true; fi
+          (cd new/web && npm run build) > $log/build.txt 2>&1 || exit 0
+          wait $apt
+          (cd new/web && npx astro preview --port 4321 > $log/serve.txt 2>&1 &)
+          timeout 40 sh -c 'until curl -s -o /dev/null http://localhost:4321/favicon.svg; do sleep 1; done' || true
+          if [ $MODE = v2 ]; then node new/web/scripts/screenshots.mjs http://localhost:4321 $log > $log/shots.txt 2>&1 || true
+          else node shots/extra.mjs http://localhost:4321 $log ${MODE#v2-} > $log/shots.txt 2>&1 || true; fi
+          git -C new rev-parse HEAD > $log/commit.txt
+      - uses: actions/upload-artifact@v6
         if: always()
-        run: |
-          cd shots
+        with:
+          name: ${{ matrix.mode }}
+          path: out
+          retention-days: 1
+  save:
+    needs: take
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rm -rf v2 v2-dark v2-nodata
+      - uses: actions/download-artifact@v6
+        with:
+          merge-multiple: true
+      - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
