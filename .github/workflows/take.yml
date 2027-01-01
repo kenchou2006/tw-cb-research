@@ -38,7 +38,14 @@ jobs:
             timeout 60 sh -c 'until curl -sf http://localhost:4321/ > /dev/null; do sleep 1; done' || cp /tmp/serve.log shots/v2/serve.txt
             rm -f shots/v2/*.png
             node new/web/scripts/screenshots.mjs http://localhost:4321 shots/v2 > shots/v2/shots.txt 2>&1 || true
-            if [ -f shots/extra.mjs ]; then node shots/extra.mjs http://localhost:4321 shots/v2 new/web > shots/v2/extra.txt 2>&1 || true; fi
+            rm -rf shots/v2-dark shots/v2-nodata
+            node shots/extra.mjs http://localhost:4321 shots/v2-dark dark > shots/v2/extra-dark.txt 2>&1 || true
+            cp -a new nodata && python3 -I shots/nodata.py nodata/web
+            if (cd nodata/web && npm run check && npm run build) > shots/v2/build-nodata.txt 2>&1; then
+              (cd nodata/web && npx astro preview --port 4322 > /tmp/serve2.log 2>&1 &)
+              timeout 60 sh -c 'until curl -sf http://localhost:4322/ > /dev/null; do sleep 1; done'
+              node shots/extra.mjs http://localhost:4322 shots/v2-nodata nodata > shots/v2/extra-nodata.txt 2>&1 || true
+            fi
           fi
           git -C new rev-parse HEAD > shots/v2/commit.txt
       - name: 存到分支
