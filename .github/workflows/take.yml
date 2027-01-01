@@ -17,34 +17,30 @@ jobs:
           path: shots
       - uses: actions/checkout@v6
         with:
-          ref: claude/ui-deadlines-first
+          ref: claude/one-bond-one-line
           path: new
-      - uses: actions/checkout@v6
-        with:
-          ref: main
-          path: old
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: '*/web/package-lock.json'
+          cache-dependency-path: new/web/package-lock.json
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
-      - name: 執行兩個版本並截圖
+      - name: 執行並截圖
         env:
           ALLOW_PROBLEMS: '1'
         run: |
-          take() {
-            (cd $1/web && npm ci && npm run build) > /tmp/$1.log 2>&1 || { cat /tmp/$1.log; return 1; }
-            (cd $1/web && npx astro preview --port $2 > /tmp/$1-serve.log 2>&1 &)
-            timeout 60 sh -c "until curl -sf http://localhost:$2/ > /dev/null; do sleep 1; done" || { cat /tmp/$1-serve.log; return 1; }
-          }
-          take new 4321 & a=$!
-          if [ ! -d shots/before ]; then take old 4322; fi
-          wait $a
-          sleep 3
-          node new/web/scripts/screenshots.mjs http://localhost:4321 shots/after
-          if [ ! -d shots/before ]; then node new/web/scripts/screenshots.mjs http://localhost:4322 shots/before; fi
-          git -C new rev-parse HEAD > shots/commit.txt
+          mkdir -p shots/v2
+          (cd new/web && npm ci) > /tmp/ci.log 2>&1 || { tail -50 /tmp/ci.log; exit 1; }
+          (cd new/web && npm run check) > shots/v2/check.txt 2>&1 || true
+          (cd new/web && npm test) > shots/v2/test.txt 2>&1 || true
+          if (cd new/web && npm run build) > shots/v2/build.txt 2>&1; then
+            (cd new/web && npx astro preview --port 4321 > /tmp/serve.log 2>&1 &)
+            timeout 60 sh -c 'until curl -sf http://localhost:4321/ > /dev/null; do sleep 1; done' || cp /tmp/serve.log shots/v2/serve.txt
+            rm -f shots/v2/*.png
+            node new/web/scripts/screenshots.mjs http://localhost:4321 shots/v2 > shots/v2/shots.txt 2>&1 || true
+            if [ -f shots/extra.mjs ]; then node shots/extra.mjs http://localhost:4321 shots/v2 new/web > shots/v2/extra.txt 2>&1 || true; fi
+          fi
+          git -C new rev-parse HEAD > shots/v2/commit.txt
       - name: 存到分支
         run: |
           cd shots
