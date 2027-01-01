@@ -43,12 +43,14 @@ jobs:
             cp -a new nodata && python3 -I shots/nodata.py nodata/web
             if (cd nodata/web && npm run check && npm run build) > shots/v2/build-nodata.txt 2>&1; then
               (cd nodata/web && npx astro preview --port 4322 > /tmp/serve2.log 2>&1 &)
-              timeout 60 sh -c 'until curl -sf http://localhost:4322/ > /dev/null; do sleep 1; done'
+              timeout 40 sh -c 'until curl -s -o /dev/null http://localhost:4322/favicon.svg; do sleep 1; done' || true
               node shots/extra.mjs http://localhost:4322 shots/v2-nodata nodata > shots/v2/extra-nodata.txt 2>&1 || true
+              cp /tmp/serve2.log shots/v2/serve-nodata.txt
             fi
           fi
           git -C new rev-parse HEAD > shots/v2/commit.txt
       - name: 存到分支
+        if: always()
         run: |
           cd shots
           git config user.name 'github-actions[bot]'
