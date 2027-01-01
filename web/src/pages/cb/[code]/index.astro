@@ -9,7 +9,7 @@ import Layout from '../../../layouts/Layout.astro';
 import { credibility, inactionCost, putPressure } from '../../../lib/checks';
 import { daysBetween, yearsBetween } from '../../../lib/dates';
 import { bondStatus } from '../../../lib/deadlines';
-import { EMPTY, formatBondPrice, formatHundredMillion, formatNumber, formatPercent, formatPoints, MODEL_LABELS, REASON_LABELS } from '../../../lib/format';
+import { EMPTY, EVENT_LABELS, formatBondPrice, formatHundredMillion, formatNumber, formatPercent, formatPoints, MODEL_LABELS, REASON_LABELS } from '../../../lib/format';
 import { putReturn } from '../../../lib/list-query';
 import {
   callTriggerStreak,
@@ -364,7 +364,7 @@ const untraded = untradedRatio(history, 60);
     <h2>其他資料</h2>
     <div class="folds">
     <details class="fold">
-      <summary><strong>接下來的日期</strong><span>{upcoming.length === 0 ? '目前沒有已知的事件。' : `${upcoming.length} 個已知的事件，包含轉換價調整與到期。`}</span></summary>
+      <summary><strong>接下來的日期</strong><span>{upcoming.length === 0 ? '目前沒有已知的事件。' : `${[...new Set(upcoming.map(({ type }) => EVENT_LABELS[type]))].join('、')}。`}</span></summary>
       <div>
         {upcoming.length > 0 && <EventTable events={upcoming} />}
       </div>

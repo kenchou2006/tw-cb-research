@@ -10,7 +10,7 @@ const [site, output] = process.argv.slice(2);
 const PAGES = {
   首頁: '/',
   個別可轉債_贖回中: '/cb/DEMO05?cost=98.5',
-  個別可轉債_一般: '/cb/DEMO09',
+  個別可轉債_賣回前: '/cb/DEMO01?cost=98.5',
   情境試算: '/cb/DEMO04/scenario?stock=0.1',
   和股票比較: '/cb/DEMO04/compare',
   行事曆: '/calendar',
