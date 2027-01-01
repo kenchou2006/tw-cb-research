@@ -248,6 +248,7 @@ DATABASE_URL=... python pipeline/compare_formulas.py --volatility-days 60
 
 - 兩個公式用同一個信用利差。第二個公式把它換算成違約的機率：利差 ÷（1 − 回收率），所以回收率愈高，換算出的違約機率也愈高。利差是 0 時兩個公式相同。
 - 設定要在看到正式結果以前決定，不能挑差距小或結論好看的那一組。
+- `compare_formulas.py` 的執行帳號請用資料庫擁有者，因為 `valuation_writer` 不能讀取迴歸結果；程式會把連線設成唯讀。
 - 只比較兩個公式都有結果、而且輸入相同的日子；更正資料後兩組都要用 `--recompute` 重算。
 - 主要公式定案以前，兩個公式都不要加 `--final`。
 - 網站只放主要公式的版本，不要把第二個公式的 `is_published` 設為 true。

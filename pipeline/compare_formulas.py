@@ -2,6 +2,7 @@
 
 用法：DATABASE_URL=... python pipeline/compare_formulas.py [--volatility-days 60] [--spread-set low] [--recovery 0.4 --stock-drop 0.3]
 
+執行帳號請用資料庫擁有者：valuation_writer 只能寫入迴歸結果，不能讀取。
 要先用 value_bonds.py 算好兩組理論價；結論的部分另外要先用 run_study.py 各估計一次。還沒有的部分會說明缺什麼。
 """
 
@@ -131,7 +132,7 @@ def show_conclusions(conn, runs: tuple[int, int], commands: tuple[str, str]) -> 
     for hypothesis, label, *key in CHECKS:
         found = [results.get(tuple(key)) for results in (main, second)]
         if None in found:
-            print(f"  {hypothesis} {label}：沒有結果（樣本不足，或沒有加 --final）")
+            print(f"  {hypothesis} {label}：沒有結果（樣本不足、變數沒有變動，或沒有加 --final）")
             continue
         (first, first_count), (other, other_count) = found
         note = "" if first_count == other_count else f"；筆數不同（{first_count:,} 與 {other_count:,}）"
@@ -171,6 +172,8 @@ def main() -> None:
         sys.exit("請設定 DATABASE_URL")
     try:
         with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, connect_timeout=30) as conn:
+            # 用擁有者帳號執行，所以限制成唯讀
+            conn.execute("set default_transaction_read_only = on")
             run(conn, volatility_days=options.volatility_days, spread_set=options.spread_set, model=model)
     except psycopg.Error as error:
         sys.exit(f"資料庫錯誤 {type(error).__name__}")

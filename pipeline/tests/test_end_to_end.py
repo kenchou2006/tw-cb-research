@@ -206,8 +206,9 @@ def test_the_documented_steps_lead_from_an_empty_database_to_results(database, t
     with role(database, "valuation_writer") as conn:
         assert value_bonds.run(conn, FIRST, DAYS[-1], commit="test", volatility_days=60, model=PROVISIONAL)
         run_study.run(conn, train_end=DAYS[110], validation_end=DAYS[125], volatility_days=60, commit="test", final=True, model=PROVISIONAL)
-        capsys.readouterr()
-        compare_formulas.run(conn, volatility_days=60, spread_set="base", model=PROVISIONAL)
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["x", "--volatility-days", "60"])
+    compare_formulas.main()
     comparison = capsys.readouterr().out
     with capsys.disabled():
         print(f"\n以下全部是編造的資料，不是研究結果\n{comparison}")

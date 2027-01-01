@@ -221,12 +221,12 @@ def test_two_formulas_are_estimated_separately_and_compared(conn, capsys):
     # 程式產生的檢定名稱改了，對照表就會找不到
     for study in (main, second):
         found = compare_formulas.estimates(conn, study)
-        assert [check for check in compare_formulas.CHECKS if check[2:] not in found] == []
+        # 模擬資料裡可能被賣回的公司壓力都相同，迴歸會略過這個變數，所以只有 H2b 沒有結果
+        assert [check[3] for check in compare_formulas.CHECKS if check[2:] not in found] == [run_study.LABELS["put_pressure"]]
+        assert "賣回兌現壓力：只看可能被賣回的債券" in {name for name, _ in found}
 
     capsys.readouterr()
-    conn.execute("set role valuation_writer")
     compare_formulas.run(conn, volatility_days=60, spread_set="base", model=SECOND)
-    conn.execute("reset role")
     printed = capsys.readouterr().out
     assert "回收率 0.4" in printed and "方向一致" in printed and "尚未估計" not in printed and "筆數不同" not in printed
 
