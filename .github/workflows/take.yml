@@ -1,0 +1,53 @@
+name: 拍截圖並存到這個分支
+
+on:
+  push:
+    branches: [claude/ui-screenshots]
+
+permissions:
+  contents: write
+
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: shots
+      - uses: actions/checkout@v6
+        with:
+          ref: claude/ui-deadlines-first
+          path: new
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: old
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '*/web/package-lock.json'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - name: 執行兩個版本並截圖
+        env:
+          ALLOW_PROBLEMS: '1'
+        run: |
+          take() {
+            (cd $1/web && npm ci && npm run build) > /tmp/$1.log 2>&1 || { cat /tmp/$1.log; return 1; }
+            (cd $1/web && npx astro preview --port $2 > /tmp/$1-serve.log 2>&1 &)
+            timeout 60 sh -c "until curl -sf http://localhost:$2/ > /dev/null; do sleep 1; done" || { cat /tmp/$1-serve.log; return 1; }
+          }
+          take new 4321 & a=$!
+          if [ ! -d shots/before ]; then take old 4322; fi
+          wait $a
+          node new/web/scripts/screenshots.mjs http://localhost:4321 shots/after
+          if [ ! -d shots/before ]; then node new/web/scripts/screenshots.mjs http://localhost:4322 shots/before; fi
+          git -C new rev-parse HEAD > shots/commit.txt
+      - name: 存到分支
+        run: |
+          cd shots
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m '更新截圖' && git push

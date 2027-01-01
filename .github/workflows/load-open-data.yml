@@ -1,0 +1,62 @@
+name: 整理開放資料
+
+# 每次存檔後，把新的內容整理進網站用的資料表。
+# 少數來源失敗時，存檔會回報失敗，但已存下的資料仍要整理
+on:
+  workflow_run:
+    workflows: [保存開放資料]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: 全部重新處理（改過轉換規則後使用）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: load-open-data
+
+jobs:
+  load:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r pipeline/requirements.txt
+      - name: 確認金鑰
+        id: secret
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+          ARCHIVE: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$ARCHIVE" = failure ]; then
+            echo "::notice::還沒有設定 OPEN_DATA_LOADER_URL；存檔已經回報失敗，這裡不重複通知"
+          else
+            echo "::error::還沒有設定 OPEN_DATA_LOADER_URL，步驟見 pipeline/README.md"
+            exit 1
+          fi
+      - name: 整理進資料表
+        if: steps.secret.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+        run: python pipeline/load_open_data.py ${{ inputs.all && '--all' || '' }}
+      - name: 整理事件並計算還原係數
+        # 上一步有部分存檔不能匯入時，其他資料仍要更新
+        if: ${{ !cancelled() && steps.secret.outputs.ready == 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+        run: python pipeline/load_events.py ${{ inputs.all && '--all' || '' }}
+      - name: 確認每個 migration 都執行過
+        if: ${{ !cancelled() && steps.secret.outputs.ready == 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.OPEN_DATA_LOADER_URL }}
+        run: python pipeline/check_schema.py
