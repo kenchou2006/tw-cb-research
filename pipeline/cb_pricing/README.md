@@ -36,9 +36,9 @@ deviation(market_price, value.theoretical_price)      # 無成交時市價傳 No
 scenarios(value, (-0.1, 0, 0.1), (-0.05, 0, 0.05), (-0.01, 0, 0.01))
 ```
 
-`value_day` 只使用評價日以前的資料，欄位對應資料表 `core.valuation`；`scenarios` 對應 `core.valuation_scenario`。目前還沒有寫入資料庫。
+`value_day` 只使用評價日以前的資料，欄位對應資料表 `core.valuation`；`scenarios` 對應 `core.valuation_scenario`，由 `value_bonds.py` 寫入資料庫。
 
-傳入 `model=DefaultModel(recovery=0.4, stock_drop=0.3)`，就改用 Ayache–Forsyth–Vetzal（2003）違約模型作對照。
+傳入 `model=DefaultModel(recovery=0.4, stock_drop=0.3)`，就改用 Ayache–Forsyth–Vetzal（2003）違約模型作對照。整批計算用 `value_bonds.py --model ayache`，見[資料處理說明](../README.md#比較兩個理論價公式)。
 
 ## 執行檢驗
 
