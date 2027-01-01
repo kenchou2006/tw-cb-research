@@ -24,11 +24,12 @@ const port = 9333;
 const chrome = spawn(
   process.env.CHROME ?? 'google-chrome',
   ['--headless=new', '--no-sandbox', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'chrome-'))}`, 'about:blank'],
-  { stdio: 'ignore' },
+  { stdio: ['ignore', 'ignore', 'inherit'] },
 );
+chrome.on('exit', (code) => code && console.error(`Chrome 結束，代碼 ${code}`));
 
 async function connect() {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     try {
       const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       const page = pages.find(({ type }) => type === 'page');
