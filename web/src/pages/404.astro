@@ -1,11 +1,12 @@
 ---
 import SearchBox from '../components/SearchBox.astro';
 import ErrorLayout from '../layouts/ErrorLayout.astro';
+import { to } from '../lib/paths';
 ---
 
 <ErrorLayout title="找不到頁面">
   <h1>找不到這一頁</h1>
   <p>網址可能打錯了，或這檔債券不在資料裡。這裡不收私募債和交換公司債。</p>
   <SearchBox />
-  <p><a href="/bonds">看全部可轉債</a></p>
+  <p><a href={to('/bonds')}>看全部可轉債</a></p>
 </ErrorLayout>

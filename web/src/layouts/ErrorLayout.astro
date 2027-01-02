@@ -1,6 +1,7 @@
 ---
-// 給錯誤頁使用。資料庫可能無法連線，所以不讀任何資料
+// 給 404 頁使用，不讀任何資料
 import '../styles/global.css';
+import { to } from '../lib/paths';
 
 interface Props {
   title: string;
@@ -19,7 +20,7 @@ const { title } = Astro.props;
   </head>
   <body>
     <header class="site-header">
-      <div class="wrap"><a class="brand" href="/">臺灣可轉債定價研究</a></div>
+      <div class="wrap"><a class="brand" href={to('/')}>臺灣可轉債定價研究</a></div>
     </header>
     <main class="wrap">
       <slot />

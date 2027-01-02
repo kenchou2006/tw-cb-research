@@ -1,7 +1,8 @@
 ---
+// 靜態的外框。示範或過期說明（#notice）與資料日期（#data-date）由 src/app/page.tsx 讀到資料後填入
 import '../styles/global.css';
-import { staleDays, taipeiToday } from '../lib/deadlines';
-import { repositoryFor } from '../lib/repository';
+import '../styles/app.css';
+import { to } from '../lib/paths';
 
 interface Props {
   title: string;
@@ -10,7 +11,6 @@ interface Props {
 }
 
 const { title, research = false } = Astro.props;
-const meta = await repositoryFor(Astro.request).getMeta();
 const holder = [
   { href: '/', label: '查債券' },
   { href: '/calendar', label: '日期表' },
@@ -19,14 +19,12 @@ const study = [
   { href: '/research', label: '研究結果' },
   { href: '/about', label: '方法與資料' },
 ];
-const path = Astro.url.pathname;
+const path = Astro.routePattern;
 const isCurrent = (href: string) => {
   if (path === href) return true;
   const inBonds = path === '/bonds' || path.startsWith('/cb/');
   return inBonds && href === (research ? '/research' : '/');
 };
-// 示範資料的日期是固定的，不算過期
-const late = meta.isDemo ? null : staleDays(meta.dataDate, taipeiToday());
 ---
 
 <!doctype html>
@@ -35,37 +33,21 @@ const late = meta.isDemo ? null : staleDays(meta.dataDate, taipeiToday());
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}｜臺灣可轉債定價研究</title>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/barlow-semi-condensed-500.woff2" as="font" type="font/woff2" crossorigin />
-    {meta.isDemo && <meta name="robots" content="noindex" />}
+    <link rel="icon" href={to('/favicon.svg')} type="image/svg+xml" />
+    <link rel="preload" href={to('/fonts/barlow-semi-condensed-500.woff2')} as="font" type="font/woff2" crossorigin />
   </head>
   <body class:list={{ research }}>
     <a class="skip" href="#main">跳到主要內容</a>
-    {
-      meta.isDemo && (
-        <p class="demo-bar" role="note">
-          <span class="wrap">示範資料：公司、價格和研究結果全部是虛構的</span>
-        </p>
-      )
-    }
-    {
-      late !== null && (
-        <p class="late" role="note">
-          <span class="wrap">
-            <strong>資料停在 {meta.dataDate}</strong>，已經 {late} 天沒有更新，可能是連假，也可能是更新失敗。期限請以公司公告為準。
-          </span>
-        </p>
-      )
-    }
+    <div id="notice"></div>
     <header class="site-header">
       <div class="wrap">
-        <a class="brand" href="/">臺灣可轉債定價研究</a>
+        <a class="brand" href={to('/')}>臺灣可轉債定價研究</a>
         <nav aria-label="主選單">
           <ul class="holder">
-            {holder.map(({ href, label }) => <li><a href={href} aria-current={isCurrent(href) ? 'page' : undefined}>{label}</a></li>)}
+            {holder.map(({ href, label }) => <li><a href={to(href)} aria-current={isCurrent(href) ? 'page' : undefined}>{label}</a></li>)}
           </ul>
           <ul class="study">
-            {study.map(({ href, label }) => <li><a href={href} aria-current={isCurrent(href) ? 'page' : undefined}>{label}</a></li>)}
+            {study.map(({ href, label }) => <li><a href={to(href)} aria-current={isCurrent(href) ? 'page' : undefined}>{label}</a></li>)}
           </ul>
         </nav>
       </div>
@@ -75,7 +57,7 @@ const late = meta.isDemo ? null : staleDays(meta.dataDate, taipeiToday());
     </main>
     <footer>
       <div class="wrap small">
-        <p>資料日期 {meta.dataDate}。來源：{meta.sources.map((source) => source.name).join('、')}。</p>
+        <p id="data-date"></p>
         <p>這是學術研究網站，不提供投資建議。期限與金額請以公司公告和你的券商為準。</p>
       </div>
     </footer>

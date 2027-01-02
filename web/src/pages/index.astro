@@ -1,25 +1,7 @@
 ---
-import Mark from '../components/Mark.astro';
+import Loading from '../components/Loading.astro';
 import SearchBox from '../components/SearchBox.astro';
-import SoonChart from '../components/SoonChart.astro';
 import Layout from '../layouts/Layout.astro';
-import { DEADLINE_DAYS, PUT_DEADLINE_DAYS } from '../lib/deadlines';
-import { applyListQuery, parseListQuery, TABS, type Tab } from '../lib/list-query';
-import { repositoryFor } from '../lib/repository';
-import { soonBonds } from '../lib/soon';
-
-const repository = repositoryFor(Astro.request);
-const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
-const today = meta.dataDate;
-const soon = soonBonds(all, await repository.listEvents({ from: today }), today);
-
-const everything = parseListQuery(new URLSearchParams()).query;
-const count = (tab: Tab) => applyListQuery(all, { ...everything, tab }, today).length;
-const groups = (['put', 'maturing', 'new', 'all'] as const).map((tab) => ({
-  href: tab === 'all' ? '/bonds' : `/bonds?tab=${tab}`,
-  label: tab === 'all' ? '全部還在流通的' : TABS[tab].label,
-  count: count(tab),
-}));
 ---
 
 <Layout title="查可轉債哪天拿回錢">
@@ -31,30 +13,22 @@ const groups = (['put', 'maturing', 'new', 'all'] as const).map((tab) => ({
     <div class="ends">
       <p>一檔可轉債是一條線，走到盡頭就拿回錢。盡頭有三種：</p>
       <ul>
-        <li><span class="line"><Mark shape="ring" due /></span><p><strong>賣回日</strong>可以要公司提前還錢，但是要自己申請。</p></li>
-        <li><span class="line"><Mark shape="dot" /></span><p><strong>到期日</strong>公司還本，不用申請。</p></li>
-        <li><span class="line"><Mark shape="square" /></span><p><strong>提前贖回</strong>公司公告後提早收回，放著不管可能少拿很多。</p></li>
+        <li><span class="line"><i class="mark-ring on" aria-hidden="true"></i></span><p><strong>賣回日</strong>可以要公司提前還錢，但是要自己申請。</p></li>
+        <li><span class="line"><i class="mark-dot" aria-hidden="true"></i></span><p><strong>到期日</strong>公司還本，不用申請。</p></li>
+        <li><span class="line"><i class="mark-square" aria-hidden="true"></i></span><p><strong>提前贖回</strong>公司公告後提早收回，放著不管可能少拿很多。</p></li>
       </ul>
     </div>
   </div>
 
-  <section class="section">
-    <h2>{soon.length === 0 ? '最近沒有已知的期限' : `最近有 ${soon.length} 檔要留意`}</h2>
-    {soon.length > 0 && <SoonChart bonds={soon} today={today} />}
-    <p class="small muted">
-      賣回日 {PUT_DEADLINE_DAYS} 天前列出，其他期限 {DEADLINE_DAYS} 天前列出。如果你持有的是 CBAS（可轉債選擇權），期限通常更早，要看自己的契約。
-      {!meta.isDemo && '贖回公告與停止轉換要逐檔查證，這裡可能不完整。'}
-    </p>
-  </section>
-
-  <section class="section">
-    <h2>不知道名稱，從這裡找</h2>
-    <ul class="groups">
-      {groups.map(({ href, label, count }) => <li><a href={href}>{label}</a><span>{count} 檔</span></li>)}
-      <li><a href="/calendar">照日期看</a><span>哪天有什麼事</span></li>
-    </ul>
-  </section>
+  <div id="app" class="page-home"><div class="section"><Loading /></div></div>
 </Layout>
+
+<script>
+  import { Home } from '../app/home';
+  import { loadMarket, start } from '../app/page';
+
+  start(loadMarket, { '#app': Home });
+</script>
 
 <style>
   .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); gap: 40px 72px; align-items: end; }
@@ -67,11 +41,7 @@ const groups = (['put', 'maturing', 'new', 'all'] as const).map((tab) => ({
   /* 線從左邊進來，停在站上 */
   .line { position: relative; display: flex; justify-content: flex-end; margin-top: 10px; }
   .line::before { content: ''; position: absolute; top: calc(50% - 5px); left: 0; right: 12px; height: 10px; background: var(--fact); }
-  .line :global(i) { position: relative; }
-  .groups { max-width: 40rem; margin: 0; padding: 0; list-style: none; }
-  .groups li { display: flex; justify-content: space-between; gap: 20px; padding: 11px 0; border-top: 1px solid var(--rule); font-size: 1.1rem; }
-  .groups li:last-child { border-bottom: 1px solid var(--rule); }
-  .groups span { color: var(--ink-2); }
+  .line i { position: relative; }
   @media (max-width: 860px) {
     .top { grid-template-columns: minmax(0, 1fr); align-items: start; }
     h1 { margin-bottom: 20px; font-size: 2.15rem; }

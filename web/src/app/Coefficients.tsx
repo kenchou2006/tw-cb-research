@@ -1,4 +1,3 @@
----
 import { formatNumber } from '../lib/format';
 import type { StudyResults } from '../lib/types';
 
@@ -8,19 +7,19 @@ interface Props {
   help: string;
 }
 
-const { rows, title, help } = Astro.props;
-const studies = [...Map.groupBy(rows, ({ study }) => study)];
----
+export function Coefficients({ rows, title, help }: Props) {
+  const studies = [...Map.groupBy(rows, ({ study }) => study)];
 
-{
-  rows.length > 0 && (
+  if (rows.length === 0) return null;
+
+  return (
     <details>
       <summary>{title}</summary>
       <p>{help}</p>
       {studies.map(([study, items]) => (
         <>
           {studies.length > 1 && <h3>{study}</h3>}
-          <div class="scroll" tabindex="0" role="region" aria-label={study}>
+          <div class="scroll" tabindex={0} role="region" aria-label={study}>
             <table>
               <thead><tr><th scope="col">變數</th><th scope="col" class="num">係數</th><th scope="col" class="num">95% 信賴區間</th><th scope="col" class="num">觀察值</th></tr></thead>
               <tbody>
@@ -33,5 +32,5 @@ const studies = [...Map.groupBy(rows, ({ study }) => study)];
         </>
       ))}
     </details>
-  )
+  );
 }

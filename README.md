@@ -8,7 +8,7 @@
 
 | 路徑 | 內容 |
 | --- | --- |
-| `web/` | 網站與 API（Astro + Hono，目標平台為 Cloudflare Workers） |
+| `web/` | 網站與 API（Astro 靜態頁面 + Hono，部署在 Cloudflare Workers 的 `zhiu.dev/twcb`） |
 | `db/` | PostgreSQL 資料表與測試（目標平台為 Neon），說明見 [db/README.md](db/README.md) |
 | `pipeline/cb_pricing/` | 理論價、波動度、定價偏誤與情境計算（Python），說明見 [pipeline/cb_pricing/README.md](pipeline/cb_pricing/README.md) |
 | `pipeline/cb_analysis/` | 影響因素、收斂、分組報酬與股債比較（Python），說明見 [pipeline/cb_analysis/README.md](pipeline/cb_analysis/README.md) |
@@ -24,23 +24,51 @@
 ```sh
 cd web
 npm ci
-npm run dev
+npm run build
+npm run preview
 ```
 
-預設使用虛構的示範資料。要讀資料庫時，先套用 `db/migrations/`，再設定連線字串：
+打開 <http://localhost:8787/twcb/>。這是和正式環境相同的 Workers 執行環境，預設使用虛構的示範資料。
+
+修改畫面時，另開一個終端機執行 `npm run dev`，打開 <http://localhost:4321/twcb/>，存檔後會立刻更新。資料仍由 `npm run preview` 提供，所以兩個要同時開著。
+
+要讀資料庫時，先套用 `db/migrations/`，再設定連線字串：
 
 ```sh
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://web_reader:<密碼>@localhost:5432/<資料庫>'
-npm run dev
 ```
 
-部署時改用 Hyperdrive，建置前以環境變數 `HYPERDRIVE_ID` 指定。資料庫出錯時網站會顯示錯誤頁，不會改用示範資料。
+並取消 `web/wrangler.jsonc` 裡 `hyperdrive` 那一行的註解，再執行 `npm run preview`。在本機執行時 id 可以隨便填。
 
-其他指令：`npm test`（測試；設定 `TEST_DATABASE_URL` 為本機 PostgreSQL 時會加上資料庫測試）、`npm run check`（型別檢查）、`npm run build` 後 `npm run preview`（在 Workers 執行環境預覽）。
+其他指令：`npm test`（測試；設定 `TEST_DATABASE_URL` 為本機 PostgreSQL 時會加上資料庫測試）、`npm run check`（型別檢查）。
 
-改到 `web/` 的 PR 會自動用示範資料執行網站，截下電腦與手機的畫面，放在「網站截圖」工作的附件（保留 14 天）。
+改到 `web/` 的 PR 會自動用示範資料執行網站，走過每一個站內連結，實際操作篩選、試算和走勢圖，並截下電腦與手機的畫面，放在「網站截圖」工作的附件（保留 14 天）。
+
+## 部署
+
+設定都在 [web/wrangler.jsonc](web/wrangler.jsonc)。Worker 只接 `zhiu.dev/twcb` 和它底下的網址，`zhiu.dev` 的其他網址仍由原本的 Worker 處理。沒有設定自動部署。
+
+```sh
+cd web
+npm ci
+npm run build
+npx wrangler login
+npx wrangler deploy
+```
+
+沒有設定資料庫時，網站顯示虛構的示範資料，每一頁上方都會標明。要顯示真實資料：
+
+1. 在 Cloudflare 建立 Hyperdrive，連線字串用只能讀取的 `web_reader` 角色。密碼只存在 Cloudflare。
+2. 把 Hyperdrive 的 id 填進 `web/wrangler.jsonc` 的 `hyperdrive` 並取消註解。id 不是密碼，可以提交。
+3. 再部署一次。
+
+之後資料庫有新資料，網站幾分鐘後就會顯示，不用重新建置或部署。資料庫出錯時，網站會說明讀不到並提供重試，不會改用示範資料。
+
+首頁的網址是 `zhiu.dev/twcb/`，結尾有斜線；`zhiu.dev/twcb` 會自動轉過去。Cloudflare 的路由規則對不到沒有斜線又帶參數的 `zhiu.dev/twcb?a=b`，分享首頁時請用有斜線的網址。
 
 ## 頁面與 API
+
+以下網址都接在 `zhiu.dev/twcb` 後面，例如 `/bonds` 是 `zhiu.dev/twcb/bonds`。
 
 | 頁面 | 網址 |
 | --- | --- |
@@ -56,8 +84,9 @@ npm run dev
 
 | API | 說明 |
 | --- | --- |
+| `GET /api/market` | 首頁、列表與日期表用的資料：全部債券（含已下櫃）與之後的事件 |
 | `GET /api/bonds` | 列表，篩選參數與列表頁相同 |
-| `GET /api/bonds/:code` | 單一債券、條款、轉換價紀錄、偏誤原因與白話說明 |
+| `GET /api/bonds/:code` | 單一債券、條款、轉換價紀錄、財報、賣回兌現壓力、事件、偏誤原因與白話說明 |
 | `GET /api/bonds/:code/history` | 每日指標 |
 | `GET /api/bonds/:code/scenarios` | 事先算好的情境理論價 |
 | `GET /api/bonds/:code/financials` | 發行公司的財務比率 |
@@ -68,7 +97,11 @@ npm run dev
 
 頁面的分類、顏色和圖的規則在 [web/DESIGN.md](web/DESIGN.md)。
 
-`/api` 由 Hono 處理，其他網址交給 Astro，入口在 `web/src/fetch.ts`。頁面與 API 都透過 `web/src/lib/repository.ts` 的介面取資料，有示範資料與 PostgreSQL 兩種實作。
+頁面和 API 在同一個 Worker：
+
+- **頁面**：Astro 在建置時產生（`web/src/pages/`），當成靜態資產直接送出。打開後由瀏覽器向 API 讀資料，再用 `web/src/app/` 的元件畫出來；篩選、排序和試算也在瀏覽器裡進行。
+- **API**：由 Hono 處理（`web/src/api.ts`），透過 `web/src/lib/repository.ts` 的介面取資料，有示範資料與 PostgreSQL 兩種實作。
+- **入口**：`web/src/worker.ts`。所有債券共用同一份頁面，所以建置之後才發行的債券也打得開。
 
 ## 目前的完成度
 
@@ -91,7 +124,7 @@ npm run dev
 - 贖回公告與贖回條款沒有開放資料，要逐檔查證後用 `pipeline/import_terms.py` 匯入。
 - 用真實資料計算理論價、偏誤與情境結果。程式已能讀寫資料庫，但還缺歷史轉換價、贖回條款與信用利差；除權息從開始存檔那天累積。
 - 偏誤模型、收斂檢定與分組回測的真實結果：程式已能讀寫資料庫並在網站顯示，目前只用模擬資料檢驗過。
-- 連接 Neon 與部署。
+- 連接 Neon 與部署（設定已經寫好，見「部署」）。
 - 法人買賣與集保戶數。
 - 選配：以 AI 改寫白話說明，並逐一比對數字。
 

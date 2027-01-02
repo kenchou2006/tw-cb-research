@@ -1,9 +1,7 @@
 ---
+import Loading from '../components/Loading.astro';
 import Layout from '../layouts/Layout.astro';
-import { MODEL_LABELS } from '../lib/format';
-import { repositoryFor } from '../lib/repository';
 
-const meta = await repositoryFor(Astro.request).getMeta();
 const sections = [
   { id: 'holder', label: '拿回本金的數字怎麼算' },
   { id: 'research', label: '研究的數字怎麼算' },
@@ -15,7 +13,7 @@ const sections = [
 
 <Layout title="方法與資料" research>
   <h1>數字怎麼來的</h1>
-  <div class="columns">
+  <div class="page-about columns">
     <nav aria-label="這一頁的內容">
       <ul>{sections.map(({ id, label }) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
     </nav>
@@ -52,19 +50,14 @@ const sections = [
         <h2>{sections[2]!.label}</h2>
         <p>
           計畫用兩個模型。第一個把公司付不出錢的風險算進去，算出理論價。第二個找出市價為什麼和理論價不同。
-          {meta.isDemo && <strong>兩個都還沒有正式結果，網站上的理論價和原因是虛構的。</strong>}
-          {!meta.isDemo && meta.models.length === 0 && <strong>兩個都還沒有發布結果，所以網站上沒有理論價和偏誤。</strong>}
         </p>
-        <dl>{meta.models.map((model) => <div><dt>{MODEL_LABELS[model.kind]}</dt><dd>{model.version}</dd></div>)}</dl>
+        <div id="models"><Loading /></div>
         <p>理論價會隨波動度、信用利差等假設改變。市價和它不同，可能是市場的問題，也可能是模型的問題。</p>
       </section>
 
       <section id="sources">
         <h2>{sections[3]!.label}</h2>
-        <dl>
-          {meta.sources.map((source) => <div><dt>{source.url ? <a href={source.url}>{source.name}</a> : source.name}</dt><dd>{source.attribution}{source.dataDate && `資料到 ${source.dataDate}。`}</dd></div>)}
-        </dl>
-        {!meta.isDemo && <p>只收公開發行的可轉債，不收私募債和交換公司債。</p>}
+        <div id="source-list"><Loading /></div>
       </section>
 
       <section id="missing">
@@ -81,20 +74,9 @@ const sections = [
   </div>
 </Layout>
 
-<style>
-  .columns { display: grid; grid-template-columns: 15rem minmax(0, 46rem); gap: 40px 64px; margin-top: 36px; align-items: start; }
-  nav { position: sticky; top: 64px; }
-  nav ul { margin: 0; padding: 0; list-style: none; }
-  nav li { padding-block: 5px; }
-  section { scroll-margin-top: 48px; }
-  section + section { margin-top: 60px; }
-  dl { margin: 0 0 16px; }
-  dl div { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 0 24px; padding: 11px 0; border-top: 1px solid var(--rule); }
-  dt { font-weight: 700; }
-  dd { margin: 0; }
-  @media (max-width: 860px) {
-    .columns { grid-template-columns: minmax(0, 1fr); }
-    nav { position: static; }
-    dl div { grid-template-columns: minmax(0, 1fr); }
-  }
-</style>
+<script>
+  import { Models, Sources } from '../app/about';
+  import { loadMeta, start } from '../app/page';
+
+  start(loadMeta, { '#models': Models, '#source-list': Sources });
+</script>
