@@ -23,6 +23,11 @@ jobs:
         with:
           ref: ${{ matrix.ref }}
           path: new
+      - uses: actions/checkout@v6
+        with:
+          path: shots
+          sparse-checkout: wide.mjs
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -49,7 +54,7 @@ jobs:
           fc-list | grep -c CJK > $log/fonts.txt || true
           (cd new/web && npx wrangler dev --port 4321 > $log/serve.txt 2>&1 &)
           timeout 40 sh -c 'until curl -sf -o /dev/null http://localhost:4321/twcb/demo/api/health; do sleep 1; done' || true
-          if [ $MODE = 檢查 ]; then node new/web/scripts/check-site.mjs http://localhost:4321/twcb/demo > $log/site.txt 2>&1 || true
+          if [ $MODE = 檢查 ]; then node new/web/scripts/check-site.mjs http://localhost:4321/twcb/demo > $log/site.txt 2>&1 || true; cp shots/wide.mjs . ; node wide.mjs > $log/wide.txt 2>&1 || true
           else node new/web/scripts/screenshots.mjs http://localhost:4321/twcb/demo $log > $log/shots.txt 2>&1 || true; fi
       - uses: actions/upload-artifact@v6
         if: always()
