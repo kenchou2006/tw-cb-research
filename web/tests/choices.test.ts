@@ -40,8 +40,10 @@ describe('手上有一張，可以怎麼做', () => {
     expect(pick('DEMO06', 'sell').amount).toBeNull();
     const unknown = { ...bond('DEMO06'), latest: { ...bond('DEMO06').latest, conversionValue: null, volume: null } };
     const [convert, sell] = choicesOf(unknown, events, TODAY);
-    expect(convert).toMatchObject({ amount: null, note: '不知道目前的轉換價，所以算不出來。' });
-    expect(sell).toMatchObject({ amount: null, note: '還沒有市價資料。' });
+    expect(convert).toMatchObject({ amount: null, note: '轉換價可能調整過，目前還沒有紀錄。' });
+    expect(sell).toMatchObject({ amount: null, note: '可以向券商查詢目前的價格。' });
+    const ending = { ...bond('DEMO02'), latest: { ...bond('DEMO02').latest, conversionValue: null } };
+    expect(choicesOf(ending, events, TODAY).at(-1)!.note).toContain('之後不能再換成股票');
   });
 
   it('已下櫃的沒有選項，文字不建議買賣', () => {

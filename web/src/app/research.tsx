@@ -1,4 +1,4 @@
-import { EMPTY, formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
+import { EMPTY, formatMove, formatNumber, formatPercent, GROUP_LABELS } from '../lib/format';
 import type { PutWindowPoint } from '../lib/types';
 import type { ResearchData } from '../api';
 import { to } from '../lib/paths';
@@ -61,7 +61,7 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
     { id: 'q1', question: '市價有沒有偏離理論價？', answer: latest ? `最近一天，市價比理論價${latest.median < 0 ? '低' : '高'} ${formatPercent(Math.abs(latest.median))}（中位數）` : null },
     { id: 'q2', question: '什麼因素和偏離有關？', answer: topFactor ? `關聯最大的是「${topFactor.feature}」` : null },
     { id: 'q3', question: '偏離之後會不會消失？', answer: study.convergence.length > 0 ? convergenceTitle : null },
-    { id: 'q4', question: '和直接買股票差在哪裡？', answer: up !== null && down !== null ? `股票漲 1% 平均跟漲 ${formatNumber(up, 2)}%，跌 1% 平均跟跌 ${formatNumber(down, 2)}%` : null },
+    { id: 'q4', question: '和直接買股票差在哪裡？', answer: up !== null && down !== null ? `股票漲 1%，可轉債平均${formatMove(up)}；股票跌 1%，平均${formatMove(-down)}` : null },
   ];
   const [first, second, third, fourth] = answers;
 
@@ -79,7 +79,7 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         {answers.map(({ id, question, answer }) => (
           <li>
             {answer ? <a href={`#${id}`}>{question}</a> : <span>{question}</span>}
-            <p>{answer ?? '還沒有答案'}{answer && <DemoTag />}</p>
+            <p>{answer ?? '還沒有答案'}</p>
           </li>
         ))}
       </ol>
@@ -153,7 +153,7 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         </details>
 
         {putWindow.length > 1 && <div class="more">
-          <h3>越接近賣回日，差距有沒有變小<DemoTag /></h3>
+          <h3>越接近賣回日，差距有沒有變小</h3>
           <p>持有人在賣回日可以用約定的價格賣回給公司，所以越接近那天，市價可能越貼近理論價。</p>
           <LineChart
             label="賣回日前後，市價和理論價平均差多少（%）"
@@ -210,8 +210,8 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         <h2>4. {fourth!.question}</h2>
         <p class="lead">{fourth!.answer}。<DemoTag /></p>
         <ul class="bars follow">
-          <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, up)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(up, 2)}%</b></li>
-          <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, down)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(down, 2)}%</b></li>
+          <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, up)) * 100}%` }} aria-hidden="true" /><b>{formatMove(up)}</b></li>
+          <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, down)) * 100}%` }} aria-hidden="true" /><b>{formatMove(-down)}</b></li>
         </ul>
         <p class="small muted">線畫滿代表和股票一樣。用日報酬估計。</p>
         <Coefficients rows={study.regressions.filter(({ study }) => study.startsWith(FOLLOW))} title="估計值和誤差範圍" help="係數是股票變動 1% 時，可轉債平均變動多少 %。" />

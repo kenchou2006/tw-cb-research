@@ -1,6 +1,6 @@
 import { niceTicks } from '../lib/chart-scale';
 import { formatNumber, formatPercent } from '../lib/format';
-import { useIsDemo } from './page';
+import { useMeta } from './page';
 
 interface Props {
   label: string;
@@ -11,11 +11,11 @@ interface Props {
 }
 
 export function ScenarioChart({ label, points, market, selected }: Props) {
-  const isDemo = useIsDemo();
+  const { isDemo } = useMeta();
   const values = points.flatMap(({ price, low, high }) => [price, low, high]).concat(market ?? []);
   const ticks = niceTicks(Math.min(...values), Math.max(...values));
   const [min, max] = [ticks[0]!, ticks.at(-1)!];
-  const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [520, 320, 44, 84, 14, 32];
+  const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [600, 360, 44, 70, 14, 34];
   const first = points[0]!.stockChange;
   const span = points.at(-1)!.stockChange - first || 1;
   const x = (change: number) => LEFT + ((change - first) / span) * (WIDTH - LEFT - RIGHT);
@@ -30,7 +30,7 @@ export function ScenarioChart({ label, points, market, selected }: Props) {
 
   return (
     <svg class="scenario-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
-      {isDemo && <text class="watermark" x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT / 2} text-anchor="middle">虛構示範</text>}
+      {isDemo && <text class="watermark" x={LEFT + 16} y={TOP + 54}>虛構示範</text>}
       {
         ticks.map((tick) => (
           <g>

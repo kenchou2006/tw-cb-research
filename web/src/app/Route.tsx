@@ -1,4 +1,5 @@
 import { dayText, spanText } from '../lib/payback';
+import { PUT_DEADLINE_DAYS } from '../lib/deadlines';
 import type { Stop, StopKind } from '../lib/route';
 import { Mark } from './Mark';
 import { cx } from './page';
@@ -19,7 +20,7 @@ export function Route({ stops, today }: Props) {
           const next = stops[index + 1];
           return (
             <li class={cx([stop.kind, { past: stop.days < 0 && next !== undefined && next.days <= 0 }])}>
-              {stop.kind !== 'now' && <Mark shape={SHAPES[stop.kind]} />}
+              {stop.kind !== 'now' && <Mark shape={SHAPES[stop.kind]} due={stop.days <= PUT_DEADLINE_DAYS} />}
               {next && next.days > 0 && <span class="gap">{spanText(next.days - Math.max(stop.days, 0))}</span>}
               <strong>{stop.title}</strong>
               <span class="date">{dayText(stop.date, today)}</span>

@@ -2,7 +2,7 @@ import { useEffect } from 'hono/jsx/dom';
 import type { Market } from '../api';
 import { activeNotice, UNITS_PER_BOND } from '../lib/checks';
 import { daysBetween } from '../lib/dates';
-import { bondDeadlines, DEADLINE_DAYS, isNear } from '../lib/deadlines';
+import { bondDeadlines, DEADLINE_DAYS, isNear, PUT_DEADLINE_DAYS } from '../lib/deadlines';
 import { EMPTY, formatBondPrice, formatNumber, formatPercent } from '../lib/format';
 import { applyListQuery, parseListQuery, parseView, QUOTE_TABS, TABS, VIEWS, type Tab, type View } from '../lib/list-query';
 import { holdingReturn, issueParity } from '../lib/metrics';
@@ -126,7 +126,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
           ] satisfies Column[])
         : ([
             { key: 'conversion', label: '發行時轉換價', unit: '元', numeric: true, phone: true, value: ({ bond }) => bond.issueConversionPrice, text: ({ bond }) => formatNumber(bond.issueConversionPrice) },
-            { key: 'parity', label: '股價是它的幾成', numeric: true, phone: true, value: issueParity, text: (item) => formatPercent(issueParity(item), { digits: 0 }) },
+            { key: 'parity', label: '股價 ÷ 發行時轉換價', numeric: true, phone: true, value: issueParity, text: (item) => formatPercent(issueParity(item), { digits: 0 }) },
           ] satisfies Column[])),
       { key: 'state', label: '現在能不能換', value: convertState, text: convertState },
     ],
@@ -137,19 +137,21 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
     ],
   };
   const columns = COLUMNS[view];
+  const nameOf = ({ bond }: BondSummary) => bond.code;
 
-  // 沒有指定排序時，快拿回錢的排前面
-  const sortKey = columns.find(({ key }) => key === params.get('sort'))?.key ?? null;
+  // 沒有指定排序時，快拿回錢的排前面；其他檢視照代號排
+  const sortKey = [...columns.map(({ key }) => key), 'code'].find((key) => key === params.get('sort')) ?? (view === 'payback' ? 'date' : 'code');
   const descending = params.get('dir') === 'desc';
-  const sortValue = columns.find(({ key }) => key === sortKey)?.value ?? ((item: BondSummary) => of(item).back.date);
+  const sortValue = columns.find(({ key }) => key === sortKey)?.value ?? nameOf;
   rows.sort((a, b) => {
     const [left, right] = [sortValue(a), sortValue(b)];
     if (left === right) return a.bond.code.localeCompare(b.bond.code);
     if (left === null) return 1;
     if (right === null) return -1;
-    return (left < right ? -1 : 1) * (sortKey !== null && descending ? -1 : 1);
+    return (left < right ? -1 : 1) * (descending ? -1 : 1);
   });
-  const arrow = (key: string) => (key !== (sortKey ?? 'date') ? null : sortKey !== null && descending ? 'descending' : 'ascending');
+  const arrow = (key: string) => (key !== sortKey ? null : descending ? 'descending' : 'ascending');
+  const nameOrder = arrow('code');
 
   const linkWith = (changes: Record<string, string>) => {
     const next = new URLSearchParams([...params].filter(([, value]) => value !== ''));
@@ -174,7 +176,9 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
   };
   const title =
     query.q === ''
-      ? TITLES[tab]
+      ? view === 'theory' && tab === 'all'
+        ? '每一檔，市價和理論價差多少'
+        : TITLES[tab]
       : first === undefined
         ? `找不到「${query.q}」`
         : oneStock
@@ -185,7 +189,11 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
   useEffect(() => {
     document.querySelector('h1')!.textContent = title;
     document.querySelector<HTMLInputElement>('#q')!.value = query.q;
-    document.body.classList.toggle('research', view === 'theory');
+    // 「市價和理論價」屬於研究區，底色和選單跟著換
+    const research = view === 'theory';
+    document.body.classList.toggle('research', research);
+    document.querySelector(research ? '.holder a' : '.study a')!.removeAttribute('aria-current');
+    document.querySelector(research ? '.study a' : '.holder a')!.setAttribute('aria-current', 'page');
   }, [title, query.q, view]);
   if (exactCode) return null;
 
@@ -194,8 +202,10 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
   const longest = Math.max(...rows.map((item) => of(item).days ?? 0), 1);
   const widest = Math.max(...rows.map(({ latest }) => Math.abs(latest.deviation ?? 0)), 0.01);
   const NOTES: Record<View, string> = {
-    payback: '金額以一張計，面額 10 萬元。能不能拿回來，要看公司付不付得出錢。「照市價買進放到那天」沒有扣掉手續費和稅。',
-    convert: '一張換成股票的價值會跟著股價變動。溢價率是負的，代表市價比換成股票的價值低。',
+    payback: '金額以一張計，面額 10 萬元。能不能拿回來，要看公司付不付得出錢。',
+    convert: meta.hasBondQuotes
+      ? '一張換成股票的價值會跟著股價變動。溢價率是負的，代表市價比換成股票的價值低。'
+      : '轉換價在發行後可能調整過，所以這裡只是粗略比較，不能當成現在換股的價值。',
     theory: '理論價是模型算的，不是公平價格，也可能是模型錯了。中間的直線是理論價，藍線往左代表市價較低。',
   };
 
@@ -205,7 +215,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
 
       {
         !meta.hasBondQuotes && (
-          <p class="lead">
+          <p class="lead missing">
             目前還沒有可轉債的市價和理論價，也沒有轉換價的調整紀錄。<a href={to('/about#missing')}>為什麼沒有</a>
           </p>
         )
@@ -215,13 +225,13 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
         <div class="switch-row">
           <span id="view">想知道</span>
           <ul class="switch" aria-labelledby="view">
-            {views.map((name) => <li><a href={linkWith({ view: name === 'payback' ? '' : name, sort: '', dir: '', tab: (VIEWS[name].tabs as readonly Tab[]).includes(tab) && tab !== 'all' ? tab : '' })} aria-current={name === view ? 'true' : undefined}>{VIEWS[name].label}</a></li>)}
+            {views.map((name) => <li>{name === 'theory' && <span class="group">研究</span>}<a href={linkWith({ view: name === 'payback' ? '' : name, sort: '', dir: '', tab: (VIEWS[name].tabs as readonly Tab[]).includes(tab) && tab !== 'all' ? tab : '' })} aria-current={name === view ? 'true' : undefined}>{VIEWS[name].label}</a></li>)}
           </ul>
         </div>
         <div class="switch-row">
           <span id="tab">只看</span>
           <ul class="switch" aria-labelledby="tab">
-            {tabs.map((name) => <li><a href={linkWith({ tab: name === 'all' ? '' : name })} aria-current={name === tab ? 'true' : undefined}>{TABS[name].label} {count(name)}</a></li>)}
+            {tabs.filter((name) => name === tab || name === 'all' || count(name) > 0).map((name) => <li><a href={linkWith({ tab: name === 'all' ? '' : name })} aria-current={name === tab ? 'true' : undefined}>{TABS[name].label} {count(name)}</a></li>)}
           </ul>
         </div>
       </div>
@@ -245,7 +255,10 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
               <table class={`view-${view}`}>
                 <thead>
                   <tr>
-                    <th scope="col">債券</th>
+                    <th scope="col" aria-sort={nameOrder ?? undefined}>
+                      <a href={linkWith({ sort: 'code', dir: nameOrder === 'ascending' ? 'desc' : '' })}>債券</a>
+                      {nameOrder && <span aria-hidden="true">{nameOrder === 'ascending' ? '↑' : '↓'}</span>}
+                    </th>
                     {columns.map(({ key, label, unit, numeric, phone, model }) => {
                       const order = arrow(key);
                       return (
@@ -275,8 +288,8 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                             <td class={cx([{ num: column.numeric, 'wide-only': !column.phone }, `col-${column.key}`])}>
                               {column.draw === 'span' && (
                                 <span class="span" aria-hidden="true">
-                                  {!bond.delistedDate && <i style={{ width: `${(Math.max(days ?? 0, 0) / longest) * 100}%` }} />}
-                                  {!bond.delistedDate && <Mark shape={back.kind === 'put' ? 'ring' : back.kind === 'call' ? 'square' : 'dot'} />}
+                                  {!bond.delistedDate && <i style={{ width: `calc((100% - 14px) * ${(Math.max(days ?? 0, 0) / longest).toFixed(4)})` }} />}
+                                  {!bond.delistedDate && <Mark shape={back.kind === 'put' ? 'ring' : back.kind === 'call' ? 'square' : 'dot'} due={days !== null && days <= PUT_DEADLINE_DAYS} />}
                                 </span>
                               )}
                               {column.draw === 'gap' && latest.deviation !== null && (
@@ -297,7 +310,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                 </tbody>
               </table>
             </div>
-            <p class="small muted note">{NOTES[view]}<a href={view === 'theory' ? '/about#research' : '/about#holder'}>怎麼算</a></p>
+            <p class="small muted note">{NOTES[view]}{view === 'payback' && meta.hasBondQuotes && <span class="wide-only">「照市價買進放到那天」沒有扣掉手續費和稅。</span>}<a href={view === 'theory' ? '/about#research' : '/about#holder'}>怎麼算</a></p>
           </>
         )
       }

@@ -1,4 +1,6 @@
 import type { Bond } from '../lib/types';
+import { useMeta } from './page';
+import { to } from '../lib/paths';
 
 interface Props {
   bond: Bond;
@@ -6,12 +8,14 @@ interface Props {
 }
 
 export function BondHeader({ bond, current }: Props) {
-  const base = `/cb/${bond.code}`;
+  const base = to(`/cb/${bond.code}`);
+  const { hasBondQuotes } = useMeta();
+  // 還沒有市價時，試算和比較都是空的，先不放連結
   const research = [
     { key: 'research', href: `${base}/research`, label: '市價和理論價' },
     { key: 'scenario', href: `${base}/scenario`, label: '改變假設' },
     { key: 'compare', href: `${base}/compare`, label: '和股票比' },
-  ];
+  ].filter(({ key }) => hasBondQuotes || key === 'research' || key === current);
 
   return (
     <header class="bond-head">

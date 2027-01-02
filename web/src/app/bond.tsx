@@ -1,4 +1,4 @@
-import { activeNotice } from '../lib/checks';
+import { activeNotice, UNITS_PER_BOND } from '../lib/checks';
 import { choicesOf } from '../lib/choices';
 import { yearsBetween } from '../lib/dates';
 import { bondDeadlines, bondStatus } from '../lib/deadlines';
@@ -21,7 +21,9 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
   const status = bondStatus(summary, events, today);
   const payback = paybackOf(summary, notice);
   const choices = choicesOf(summary, events, today);
-  const most = Math.max(...choices.map(({ amount }) => amount ?? 0), 1);
+  // 一張的面額，畫成直線當比較基準
+  const FACE = 100 * UNITS_PER_BOND;
+  const most = Math.max(...choices.map(({ amount }) => amount ?? 0), FACE);
 
   // 最上面的一句話：哪天、拿回多少
   const amountText = payback.price === null ? '金額還沒有資料' : `一張拿回 ${formatPerBond(payback.price)}`;
@@ -79,13 +81,13 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                   <h3>{action}</h3>
                   <p class="when">{when}</p>
                   <p class="amount">
-                    {amount === null ? <b class="unknown">{key === 'sell' && latest.volume === 0 ? '當天沒有成交' : '算不出來'}</b> : <><i style={{ width: `${(amount / most) * 100}%` }} aria-hidden="true" /><b>{formatNumber(amount, 0)} 元</b></>}
+                    {amount === null ? <b class="unknown">{key === 'sell' ? (latest.volume === 0 ? '當天沒有成交' : '還沒有市價') : key === 'convert' ? '還算不出來' : '金額還沒有資料'}</b> : <><span class="bar" style={{ '--face': `${(FACE / most) * 100}%` }} aria-hidden="true"><i style={{ width: `${(amount / most) * 100}%` }} /></span><b>{formatNumber(amount, 0)} 元</b></>}
                   </p>
                   <p class="small muted">{note}</p>
                 </li>
               ))}
             </ul>
-            <p class="small muted">金額是一張（面額 10 萬元）拿到的錢，沒有扣手續費和稅。實際日期以公開資訊觀測站的公司公告和你的券商為準。持有 CBAS 的人要看自己的契約。</p>
+            <p class="small muted">金額是一張拿到的錢，直線是面額 100,000 元。沒有扣手續費和稅。實際日期以公開資訊觀測站的公司公告和你的券商為準。持有 CBAS 的人要看自己的契約。</p>
           </section>
         )
       }
@@ -126,6 +128,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                   <strong>{bond.isSecured ? `有擔保${bond.guarantor ? `，保證人是${bond.guarantor}` : ''}。` : '沒有擔保。'}</strong>
                   {bond.isSecured ? '公司付不出來時，由保證人付。' : '公司付不出來時，沒有別人會代付。'}
                 </p>
+            {notice && pressure.bonds.some((item) => item.code === bond.code) && <p>這檔已經公告贖回，不會等到賣回日。下面的金額仍然把它算進去。</p>}
                 {pressure.bonds.length === 0 ? (
                   <p>未來 12 個月，這家公司沒有可以賣回的可轉債。</p>
                 ) : pressure.total === null ? (
@@ -162,9 +165,9 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                   <>
                     <dl class="pairs">
                       <div><dt>最新財報</dt><dd>{lastReport.year} 年第 {lastReport.quarter} 季，{lastReport.publishedDate} 取得</dd></div>
-                      <div><dt>負債比</dt><dd>{formatPercent(lastReport.debtRatio, { digits: 0 })}，資產裡有多少是借來的</dd></div>
-                      <div><dt>流動比</dt><dd>{lastReport.currentRatio === null ? '這類公司不適用' : `${formatPercent(lastReport.currentRatio, { digits: 0 })}，低於 100% 代表一年內要還的比能變現的多`}</dd></div>
-                      <div><dt>淨利率</dt><dd>{formatPercent(lastReport.netMargin)}，每 100 元營收賺多少</dd></div>
+                      <div><dt>負債比</dt><dd>{formatPercent(lastReport.debtRatio, { digits: 0 })}，每 100 元資產有 {formatNumber(lastReport.debtRatio * 100, 0)} 元是借來的</dd></div>
+                      <div><dt>流動比</dt><dd>{lastReport.currentRatio === null ? '這類公司不適用' : `${formatPercent(lastReport.currentRatio, { digits: 0 })}，一年內能變現的是要還的 ${formatNumber(lastReport.currentRatio, 1)} 倍`}</dd></div>
+                      <div><dt>淨利率</dt><dd>{lastReport.netMargin === null ? '沒有資料' : `${formatPercent(lastReport.netMargin)}，每 100 元營收${lastReport.netMargin < 0 ? '賠' : '賺'} ${formatNumber(Math.abs(lastReport.netMargin) * 100, 1)} 元`}</dd></div>
                     </dl>
                     <details>
                       <summary>看前幾季</summary>
@@ -193,7 +196,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
 
       <section class="section">
         <h2>這檔債券的規則</h2>
-        <div class="two rules">
+        <div class="rules">
           <div>
             <h3>換成股票</h3>
             <dl class="pairs">
@@ -207,7 +210,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                   <div><dt>發行時轉換價</dt><dd>{formatNumber(bond.issueConversionPrice)} 元。之後可能調整過，目前查不到紀錄，請看公司公告</dd></div>
                 )
               }
-              <div><dt>可以換的期間</dt><dd class="dates">{bond.conversionStartDate ?? '不知道'} 到 {bond.conversionEndDate ?? '不知道'}</dd></div>
+              <div><dt>可換期間</dt><dd>{bond.conversionStartDate ?? '不知道'} 到 {(notice ? notice.lastConversionDate : bond.conversionEndDate) ?? '不知道'}{notice?.lastConversionDate && '，因為公司贖回而提早結束'}</dd></div>
             </dl>
             {
               conversionPrices.length > 1 && (
@@ -240,7 +243,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                       </div>
                     ))}
                     {!bond.delistedDate && !notice && callTrigger && (
-                      <div><dt>現在</dt><dd>{callTrigger.streak === null ? '不知道目前的轉換價，無法判斷' : `股價已經連續 ${callTrigger.streak} 天達到，還沒有贖回公告`}</dd></div>
+                      <div><dt>現在</dt><dd>{callTrigger.streak === null ? '不知道目前的轉換價，無法判斷' : callTrigger.streak === 0 ? '股價目前沒有達到' : `股價已經連續 ${callTrigger.streak} 天達到，還沒有贖回公告`}</dd></div>
                     )}
                   </dl>
                   <p class="small muted after">公司有權這樣做，但不一定會做。</p>
@@ -252,7 +255,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
             <h3>發行資料</h3>
             <dl class="pairs">
               <div><dt>發行日</dt><dd class="dates">{bond.issueDate}</dd></div>
-              <div><dt>到期日</dt><dd class="dates">{bond.maturityDate}{!bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
+              <div><dt>到期日</dt><dd class="dates">{bond.maturityDate}{notice ? '（會提前贖回）' : !bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
               <div><dt>發行總額</dt><dd>{formatHundredMillion(bond.issueAmount)}</dd></div>
               <div><dt>還沒還的</dt><dd>{bond.outstandingAmount === null ? EMPTY : formatHundredMillion(bond.outstandingAmount)}</dd></div>
               <div><dt>利息</dt><dd>{bond.couponRate === 0 ? '沒有利息' : `每年 ${formatPercent(bond.couponRate)}`}</dd></div>

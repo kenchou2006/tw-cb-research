@@ -44,8 +44,8 @@ export const loadMarket = () => getJson<Market>('/market');
 /** 目前網址裡的債券代號，/twcb/cb/:code/... */
 export const bondCode = () => location.pathname.slice(to('/cb/').length).split('/')[0]!;
 
-const DemoContext = createContext(false);
-export const useIsDemo = () => useContext(DemoContext);
+const MetaContext = createContext<Meta | null>(null);
+export const useMeta = () => useContext(MetaContext)!;
 
 /**
  * 讀資料，再畫到各個區塊。views 的 key 是選擇器。
@@ -58,9 +58,9 @@ export function start<T extends { meta: Meta }>(load: () => Promise<T>, views: R
       const data = await load();
       for (const { root, View } of roots) {
         render(
-          <DemoContext.Provider value={data.meta.isDemo}>
+          <MetaContext.Provider value={data.meta}>
             <View {...data} />
-          </DemoContext.Provider>,
+          </MetaContext.Provider>,
           root,
         );
       }

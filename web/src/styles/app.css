@@ -123,9 +123,13 @@
 }
 
 .scenario-chart {
-  & { display: block; width: 100%; max-width: 720px; height: auto; }
+  & { display: block; width: 100%; max-width: 600px; height: auto; }
   text { fill: var(--ink-2); font-size: 15px; font-variant-numeric: tabular-nums; }
   .end { font-size: 16px; font-weight: 700; }
+  @media (max-width: 480px) {
+    text { font-size: 21px; }
+    .end { font-size: 23px; }
+  }
   text.watermark { fill: var(--watermark); font-size: 38px; font-weight: 700; }
 }
 
@@ -168,18 +172,22 @@
 
 .page-bonds {
   .note { margin-top: 12px; }
+  .choose li { display: flex; align-items: baseline; gap: 20px; }
+  .group { margin-left: 12px; color: var(--model-ink); font-size: 0.9rem; }
+  th.num + th:not(.num), td.num + td:not(.num) { padding-left: 24px; }
+  .missing { margin-top: 24px; }
   .choose { margin-block: 32px 20px; }
   .choose .switch { margin-bottom: 0; }
   thead a { color: inherit; text-decoration-color: var(--edge); }
   thead small, .value small { display: block; font-weight: 400; }
-  thead small { color: var(--ink-2); }
+  thead small { color: var(--ink-2); font-size: 0.875rem; }
   .model { color: var(--model-ink); }
   td { padding-block: 11px; }
   /* 線的長短是還要等多久 */
   .col-date { width: 42%; }
   td.col-date { display: table-cell; }
   td.col-date > * { vertical-align: top; }
-  .span { position: relative; display: inline-flex; align-items: center; width: calc(100% - 13rem); height: 30px; padding-right: 26px; }
+  .span { position: relative; display: inline-flex; align-items: center; width: calc(100% - 14rem); height: 30px; margin-right: 1.5rem; }
   .span i:first-child { height: 8px; background: var(--fact); }
   .span .mark-ring, .span .mark-dot, .span .mark-square { width: 18px; height: 18px; margin-left: -4px; }
   .span .mark-ring { border-width: 4px; }
@@ -236,7 +244,6 @@
   .answers li:last-child::before { bottom: calc(100% - 26px); }
   .answers li::after { content: ''; position: absolute; top: 15px; left: 2px; width: 22px; height: 22px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); }
   .answers a, .answers span { font-weight: 700; }
-  .answers .sample { font-weight: 400; }
   .answers p { margin: 0; }
   .more { margin-top: 44px; }
   .more h3 { font-size: 1.25rem; }
@@ -274,12 +281,14 @@
   .choices h3, .choices p { margin: 0; }
   .choices h3 { font-size: 1.2rem; }
   .amount { display: flex; align-items: center; gap: 14px; grid-column: 2; grid-row: 1; }
-  .amount i { height: 10px; max-width: calc(100% - 9.5rem); background: var(--fact); }
-  .amount b { font-size: 1.25rem; white-space: nowrap; }
-  .amount .unknown { font-size: 1.05rem; font-weight: 400; }
+  .bar { position: relative; flex: 1; height: 34px; }
+  .bar i { position: absolute; top: 12px; height: 10px; background: var(--fact); }
+  .bar::after { content: ''; position: absolute; inset-block: 0; left: calc(var(--face) - 1px); width: 2px; background: var(--ink); }
+  .amount b { min-width: 7.5rem; font-size: 1.25rem; text-align: right; white-space: nowrap; }
+  .amount .unknown { font-size: 1.05rem; font-weight: 400; text-align: left; }
   .when { grid-column: 1; }
   .closed h3, .closed .amount b { color: var(--ink-2); }
-  .closed .amount i { background: var(--edge); }
+  .closed .bar i { background: var(--edge); }
   .field label { display: block; margin-bottom: 6px; }
   .field div { display: flex; }
   .field input { width: 12rem; border-right: 0; }
@@ -287,7 +296,11 @@
   .result { max-width: 46rem; margin: 20px 0 0; font-size: 1.15rem; }
   .assets i { background: var(--edge); }
   .after { margin-top: 14px; }
-  .rules { gap: 44px 64px; }
+  .rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px 48px; }
+  .rules .pairs div { grid-template-columns: 6rem minmax(0, 1fr); gap: 0 14px; }
+  @media (max-width: 1000px) {
+    .rules { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 760px) {
     .headline { font-size: 1.45rem; }
     .alert { font-size: 1rem; }

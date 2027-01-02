@@ -33,7 +33,7 @@ export function SoonChart({ bonds, today }: Props) {
                 {bond.pause && <span class="pause" style={{ ...left(bond.pause.from), width: `${Math.max(bond.pause.to - bond.pause.from, 0.02) * 100}%` }} />}
                 {bond.marks.map((mark) => (
                   <span class="stop" style={left(mark.at)}>
-                    <Mark shape={SHAPES[mark.kind]} />
+                    <Mark shape={SHAPES[mark.kind]} due />
                     <b>{short(mark.date)}</b>
                   </span>
                 ))}
@@ -46,7 +46,7 @@ export function SoonChart({ bonds, today }: Props) {
           ))
         }
       </ul>
-      <p class="small muted">橫線從現在畫到 {WINDOW_DAYS} 天後。空心圈要自己處理，實心圓是到期，虛線是停止轉換的期間。</p>
+      <p class="small muted">橫線從現在畫到 {WINDOW_DAYS} 天後。黃圈要自己處理，實心圓是到期，虛線是停止轉換的期間。</p>
     </div>
   );
 }

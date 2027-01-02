@@ -22,8 +22,8 @@ const study = [
 const path = Astro.routePattern;
 const isCurrent = (href: string) => {
   if (path === href) return true;
-  if (href === '/') return path === '/bonds' || (path.startsWith('/cb/') && !research);
-  return href === '/research' && path.startsWith('/cb/') && research;
+  const inBonds = path === '/bonds' || path.startsWith('/cb/');
+  return inBonds && href === (research ? '/research' : '/');
 };
 ---
 

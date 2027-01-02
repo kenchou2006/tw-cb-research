@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'hono/jsx/dom';
 import { niceTicks } from '../lib/chart-scale';
 import { formatNumber } from '../lib/format';
-import { useIsDemo } from './page';
+import { useMeta } from './page';
 
 // 電腦與手機各畫一張，文字才不會跟著縮小；CSS 只顯示其中一張
 const SIZES = [
@@ -35,7 +35,9 @@ export function LineChart(props: Props) {
 
 function layout({ labels, series, baseline, ticks: givenTicks }: Props, { width, height, left, right, top, maxTicks }: (typeof SIZES)[number]) {
   const values = series.flatMap((item) => item.values).filter((value) => value !== null);
-  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  // 有基準線時，範圍一定包含 0，才看得出離它多遠
+  const shown = baseline ? [...values, 0] : values;
+  const ticks = niceTicks(Math.min(...shown), Math.max(...shown));
   const low = ticks[0]!;
   const high = ticks.at(-1)!;
 
@@ -86,7 +88,7 @@ function layout({ labels, series, baseline, ticks: givenTicks }: Props, { width,
 function Chart({ size, ...props }: Props & { size: (typeof SIZES)[number] }) {
   const { label, labels, series, emptyText, baseline } = props;
   const { name, width, height, left, right, top } = size;
-  const isDemo = useIsDemo();
+  const { isDemo } = useMeta();
   // 移動游標時只有十字線和提示框會變，線不用重算
   const { x, y, ends, yTicks, xTicks, zero, lines } = useMemo(() => layout(props, size), [labels, series]);
   /** 提示框顯示的那一天 */
