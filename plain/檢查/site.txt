@@ -1,28 +1,28 @@
-[3133:3158:0102/043801.150437:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3158:0102/043801.256946:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3158:0102/043801.339304:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3165:0102/043801.574346:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3165:0102/043801.574379:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3165:0102/043801.574602:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3158:0102/043802.940493:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3158:0102/043803.349676:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3592:0102/045109.794783:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3592:0102/045109.927537:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3592:0102/045110.022721:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3599:0102/045110.272460:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3599:0102/045110.272489:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3599:0102/045110.272497:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3592:0102/045110.560983:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3592:0102/045110.981939:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
 
-DevTools listening on ws://127.0.0.1:9333/devtools/browser/d09c4ead-c4a3-464e-81a1-63c6041ebd42
-[3133:3133:0102/043806.938300:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3158:0102/043806.938380:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3133:0102/043806.938406:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3158:0102/043806.938593:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3133:0102/043806.939411:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3133:0102/043806.964623:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3133:0102/043807.168408:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3133:0102/043807.232567:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3158:0102/043807.235100:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3133:0102/043807.504044:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3133:0102/043807.504159:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
-[3133:3158:0102/043807.504316:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3133:0102/043807.584416:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[3133:3158:0102/043807.584787:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[3133:3133:0102/043807.638987:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+DevTools listening on ws://127.0.0.1:9333/devtools/browser/4179027e-99d3-4874-9c12-334e40576485
+[3567:3567:0102/045113.495996:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3592:0102/045113.496079:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3567:0102/045113.496104:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3592:0102/045113.496135:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3567:0102/045113.500202:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3567:0102/045113.551610:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3567:0102/045113.662202:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3567:0102/045113.783209:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3592:0102/045113.783372:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3567:0102/045113.916325:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3567:0102/045113.916392:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[3567:3592:0102/045113.916767:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3567:0102/045114.024257:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[3567:3592:0102/045114.024750:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[3567:3567:0102/045114.126618:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
 ✓ /twcb 回應 307 /twcb/
 ✓ /twcb/ 回應 200
 ✓ /twcb/?utm_source=x 回應 200
@@ -60,14 +60,16 @@ DevTools listening on ws://127.0.0.1:9333/devtools/browser/d09c4ead-c4a3-464e-81
 ✓ / 回應 404
 ✓ /bonds 回應 404
 ✓ /api/bonds 回應 404
-✓ 走過 191 個網址，都打得開
+✓ 走過 289 個網址，都打得開
 ✓ 連到段落的連結，段落都存在
-✓ 網頁讀取的 252 個檔案和資料都在 /twcb/demo/ 底下
+✓ 網頁讀取的 350 個檔案和資料都在 /twcb/demo/ 底下
 ✓ 電腦：列表篩選後只剩符合的，標題跟著換
 ✓ 電腦：列表換檢視
 ✓ 電腦：按上一頁回到全部
 ✓ 電腦：列表排序
 ✓ 電腦：列表操作後沒有溢出
+✓ 電腦：列表用數字篩選
+✓ 電腦：清除篩選後回到全部
 ✓ 電腦：查債券代號會直接到那一檔
 ✓ 電腦：輸入買價後算出結果
 ✓ 電腦：試算換假設
@@ -86,6 +88,8 @@ DevTools listening on ws://127.0.0.1:9333/devtools/browser/d09c4ead-c4a3-464e-81
 ✓ 手機：按上一頁回到全部
 ✓ 手機：列表排序
 ✓ 手機：列表操作後沒有溢出
+✓ 手機：列表用數字篩選
+✓ 手機：清除篩選後回到全部
 ✓ 手機：查債券代號會直接到那一檔
 ✓ 手機：輸入買價後算出結果
 ✓ 手機：試算換假設
@@ -119,4 +123,4 @@ DevTools listening on ws://127.0.0.1:9333/devtools/browser/d09c4ead-c4a3-464e-81
 ✓ 手機：/twcb/cb/DEMO01/scenario 說明還沒有真實資料
 ✓ 手機：/twcb/cb/DEMO01/compare 說明還沒有真實資料
 ✓ 手機：從正式版可以到示範版
-檢查 96 項，問題 0 個
+檢查 100 項，問題 0 個

@@ -6,25 +6,26 @@
 [1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/runner/work/tw-cb-research/tw-cb-research/new/web[39m
 
  [2m[90m↓[39m[22m tests/postgres.test.ts [2m([22m[2m15 tests[22m[2m | [22m[33m15 skipped[39m[2m)[22m
- [32m✓[39m tests/lib.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 120[2mms[22m[39m
- [32m✓[39m tests/checks.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 27[2mms[22m[39m
- [32m✓[39m tests/choices.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 41[2mms[22m[39m
- [32m✓[39m tests/deadlines.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 34[2mms[22m[39m
- [32m✓[39m tests/worker.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 133[2mms[22m[39m
- [32m✓[39m tests/api.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 133[2mms[22m[39m
+ [32m✓[39m tests/lib.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 76[2mms[22m[39m
+ [32m✓[39m tests/checks.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/choices.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/deadlines.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m tests/worker.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 89[2mms[22m[39m
+ [32m✓[39m tests/api.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 82[2mms[22m[39m
 [90mstderr[2m | tests/pages.test.tsx[2m > [22m[2m沒有的債券說找不到，不說是網站出錯
 [22m[39mNotFound [Error]: /bonds/NOPE
     at request [90m(/home/runner/work/tw-cb-research/tw-cb-research/new/web/[39msrc/app/page.tsx:36:68[90m)[39m
     at async run [90m(/home/runner/work/tw-cb-research/tw-cb-research/new/web/[39msrc/app/page.tsx:64:20[90m)[39m
 
- [32m✓[39m tests/pages.test.tsx [2m([22m[2m67 tests[22m[2m)[22m[33m 12538[2mms[22m[39m
-   [33m[2m✓[22m[39m 列表：切換檢視、篩選和排序都不重新載入，上一頁會回到原本的畫面[33m 2326[2mms[22m[39m
-   [33m[2m✓[22m[39m 試算：改變假設後數字跟著變，全部改回不變後回到原本[33m 617[2mms[22m[39m
-   [33m[2m✓[22m[39m 和股票比：換期間[33m 359[2mms[22m[39m
-   [33m[2m✓[22m[39m 買價：報價和總價算出同樣的結果，看不懂時說明怎麼打[33m 964[2mms[22m[39m
+ [32m✓[39m tests/pages.test.tsx [2m([22m[2m72 tests[22m[2m)[22m[33m 13208[2mms[22m[39m
+   [33m[2m✓[22m[39m 列表：切換檢視、篩選和排序都不重新載入，上一頁會回到原本的畫面[33m 2087[2mms[22m[39m
+   [33m[2m✓[22m[39m 列表：用數字篩選，看不懂的數字說明已經忽略，清除後回到全部[33m 824[2mms[22m[39m
+   [33m[2m✓[22m[39m 試算：改變假設後數字跟著變，全部改回不變後回到原本[33m 632[2mms[22m[39m
+   [33m[2m✓[22m[39m 和股票比：換期間[33m 333[2mms[22m[39m
+   [33m[2m✓[22m[39m 買價：報價和總價算出同樣的結果，看不懂時說明怎麼打[33m 931[2mms[22m[39m
 
 [2m Test Files [22m [1m[32m7 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (8)[39m
-[2m      Tests [22m [1m[32m162 passed[39m[22m[2m | [22m[33m15 skipped[39m[90m (177)[39m
-[2m   Start at [22m 04:37:38
-[2m   Duration [22m 14.33s[2m (tests 82%, transform 7%, import 6%, environment 5%)[22m
+[2m      Tests [22m [1m[32m167 passed[39m[22m[2m | [22m[33m15 skipped[39m[90m (182)[39m
+[2m   Start at [22m 04:50:48
+[2m   Duration [22m 14.71s[2m (tests 85%, transform 6%, import 4%, environment 4%)[22m
 
