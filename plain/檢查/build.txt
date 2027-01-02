@@ -2,57 +2,57 @@
 > build
 > astro build && astro build --base /twcb/demo --outDir dist/demo
 
-[2m04:55:24[22m [34m[types][39m Generated [2m64ms[22m
-[2m04:55:24[22m [34m[build][39m output: [34m"static"[39m
-[2m04:55:24[22m [34m[build][39m mode: [34m"static"[39m
-[2m04:55:24[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/[39m
-[2m04:55:24[22m [34m[build][39m Collecting build info...
-[2m04:55:24[22m [34m[build][39m [32m✓ Completed in 87ms.[39m
-[2m04:55:24[22m [34m[build][39m Building static entrypoints...
-[2m04:55:25[22m [34m[vite][39m [32m✓ built in 181ms[39m
-[2m04:55:25[22m [34m[vite][39m [32m✓ built in 55ms[39m
-[2m04:55:25[22m [34m[build][39m Rearranging server assets...
+[2m04:58:08[22m [34m[types][39m Generated [2m61ms[22m
+[2m04:58:08[22m [34m[build][39m output: [34m"static"[39m
+[2m04:58:08[22m [34m[build][39m mode: [34m"static"[39m
+[2m04:58:08[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/[39m
+[2m04:58:08[22m [34m[build][39m Collecting build info...
+[2m04:58:08[22m [34m[build][39m [32m✓ Completed in 97ms.[39m
+[2m04:58:08[22m [34m[build][39m Building static entrypoints...
+[2m04:58:09[22m [34m[vite][39m [32m✓ built in 153ms[39m
+[2m04:58:09[22m [34m[vite][39m [32m✓ built in 52ms[39m
+[2m04:58:09[22m [34m[build][39m Rearranging server assets...
 
 [42m[30m generating static routes [39m[49m
-[2m04:55:25[22m   [34m├─[39m [2m/404.html[22m [2m(+10ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/about.html[22m [2m(+4ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/bonds.html[22m [2m(+15ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/calendar.html[22m [2m(+15ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/cb/_/compare.html[22m [2m(+3ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/cb/_/research.html[22m [2m(+1ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/cb/_/scenario.html[22m [2m(+1ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/cb/_.html[22m [2m(+1ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/research.html[22m [2m(+2ms)[22m 
-[2m04:55:25[22m   [34m├─[39m [2m/index.html[22m [2m(+2ms)[22m 
-[2m04:55:25[22m [32m✓ Completed in 71ms.
+[2m04:58:09[22m   [34m├─[39m [2m/404.html[22m [2m(+9ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/about.html[22m [2m(+3ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/bonds.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/calendar.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/cb/_/compare.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/cb/_/research.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/cb/_/scenario.html[22m [2m(+1ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/cb/_.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/research.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m   [34m├─[39m [2m/index.html[22m [2m(+2ms)[22m 
+[2m04:58:09[22m [32m✓ Completed in 43ms.
 [39m
-[2m04:55:25[22m [34m[build][39m [32m✓ Completed in 359ms.[39m
-[2m04:55:25[22m [34m[build][39m 10 page(s) built in [1m449ms[22m
-[2m04:55:25[22m [34m[build][39m [1mComplete![22m
-[2m04:55:26[22m [34m[types][39m Generated [2m63ms[22m
-[2m04:55:26[22m [34m[build][39m output: [34m"static"[39m
-[2m04:55:26[22m [34m[build][39m mode: [34m"static"[39m
-[2m04:55:26[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/demo/[39m
-[2m04:55:26[22m [34m[build][39m Collecting build info...
-[2m04:55:26[22m [34m[build][39m [32m✓ Completed in 86ms.[39m
-[2m04:55:26[22m [34m[build][39m Building static entrypoints...
-[2m04:55:26[22m [34m[vite][39m [32m✓ built in 179ms[39m
-[2m04:55:26[22m [34m[vite][39m [32m✓ built in 72ms[39m
-[2m04:55:26[22m [34m[build][39m Rearranging server assets...
+[2m04:58:09[22m [34m[build][39m [32m✓ Completed in 295ms.[39m
+[2m04:58:09[22m [34m[build][39m 10 page(s) built in [1m395ms[22m
+[2m04:58:09[22m [34m[build][39m [1mComplete![22m
+[2m04:58:09[22m [34m[types][39m Generated [2m65ms[22m
+[2m04:58:09[22m [34m[build][39m output: [34m"static"[39m
+[2m04:58:09[22m [34m[build][39m mode: [34m"static"[39m
+[2m04:58:09[22m [34m[build][39m directory: [34m/home/runner/work/tw-cb-research/tw-cb-research/new/web/dist/demo/[39m
+[2m04:58:09[22m [34m[build][39m Collecting build info...
+[2m04:58:09[22m [34m[build][39m [32m✓ Completed in 96ms.[39m
+[2m04:58:09[22m [34m[build][39m Building static entrypoints...
+[2m04:58:10[22m [34m[vite][39m [32m✓ built in 158ms[39m
+[2m04:58:10[22m [34m[vite][39m [32m✓ built in 59ms[39m
+[2m04:58:10[22m [34m[build][39m Rearranging server assets...
 
 [42m[30m generating static routes [39m[49m
-[2m04:55:26[22m   [34m├─[39m [2m/404.html[22m [2m(+10ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/about.html[22m [2m(+3ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/bonds.html[22m [2m(+3ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/calendar.html[22m [2m(+3ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/cb/_/compare.html[22m [2m(+3ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/cb/_/research.html[22m [2m(+1ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/cb/_/scenario.html[22m [2m(+1ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/cb/_.html[22m [2m(+1ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/research.html[22m [2m(+2ms)[22m 
-[2m04:55:26[22m   [34m├─[39m [2m/index.html[22m [2m(+2ms)[22m 
-[2m04:55:26[22m [32m✓ Completed in 45ms.
+[2m04:58:10[22m   [34m├─[39m [2m/404.html[22m [2m(+9ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/about.html[22m [2m(+3ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/bonds.html[22m [2m(+2ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/calendar.html[22m [2m(+2ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/cb/_/compare.html[22m [2m(+2ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/cb/_/research.html[22m [2m(+1ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/cb/_/scenario.html[22m [2m(+1ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/cb/_.html[22m [2m(+1ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/research.html[22m [2m(+2ms)[22m 
+[2m04:58:10[22m   [34m├─[39m [2m/index.html[22m [2m(+2ms)[22m 
+[2m04:58:10[22m [32m✓ Completed in 43ms.
 [39m
-[2m04:55:26[22m [34m[build][39m [32m✓ Completed in 350ms.[39m
-[2m04:55:26[22m [34m[build][39m 10 page(s) built in [1m439ms[22m
-[2m04:55:26[22m [34m[build][39m [1mComplete![22m
+[2m04:58:10[22m [34m[build][39m [32m✓ Completed in 307ms.[39m
+[2m04:58:10[22m [34m[build][39m 10 page(s) built in [1m406ms[22m
+[2m04:58:10[22m [34m[build][39m [1mComplete![22m
