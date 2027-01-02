@@ -22,7 +22,7 @@ const SHOW: Record<string, { label: string; kinds?: Kind[] }> = {
   all: { label: '全部' },
 };
 
-export function Calendar({ meta: { dataDate: today, isDemo }, data: { bonds: all, events } }: Page<Market>) {
+export function Calendar({ meta: { today, isDemo }, data: { bonds: all, events } }: Page<Market>) {
   const params = useSearch();
   const requested = params.get('days') ?? '';
   const days = Object.hasOwn(PERIODS, requested) ? Number(requested) : 90;

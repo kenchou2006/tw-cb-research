@@ -6,7 +6,7 @@ import { DateTable } from './DateTable';
 import { type Page } from './page';
 
 export function Home({ meta, data: { bonds: all, events } }: Page<Market>) {
-  const today = meta.dataDate;
+  const { today } = meta;
   const deadlines = upcomingDeadlines(all, events, today);
   const bonds = new Set(deadlines.map(({ code }) => code)).size;
 

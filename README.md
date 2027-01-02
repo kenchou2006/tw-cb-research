@@ -46,7 +46,9 @@ export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://web_
 
 ## 部署
 
-設定都在 [web/wrangler.jsonc](web/wrangler.jsonc)。Worker 只接 `zhiu.dev/twcb` 和它底下的網址，`zhiu.dev` 的其他網址仍由原本的 Worker 處理。沒有設定自動部署。
+設定都在 [web/wrangler.jsonc](web/wrangler.jsonc)。Worker 只接 `zhiu.dev/twcb` 和它底下的網址，`zhiu.dev` 的其他網址仍由原本的 Worker 處理。
+
+合併到 `main` 後，Cloudflare 的 Workers Builds 會自動建置並上線，所以改到 `web/` 的 PR 合併前要先確認可以公開。需要手動部署時：
 
 ```sh
 cd web

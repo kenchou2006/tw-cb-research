@@ -62,7 +62,7 @@ api.get('/meta', async (c) => c.json(await c.get('repository').getMeta()));
 api.get('/market', async (c) => {
   const repository = c.get('repository');
   const meta = await repository.getMeta();
-  const [bonds, events] = await Promise.all([repository.listBonds(), repository.listEvents({ from: meta.dataDate })]);
+  const [bonds, events] = await Promise.all([repository.listBonds(), repository.listEvents({ from: meta.today })]);
   return c.json({ meta, data: { bonds, events } satisfies Market });
 });
 
@@ -71,7 +71,7 @@ api.get('/bonds', async (c) => {
   const { query, errors } = parseListQuery(new URL(c.req.url).searchParams);
   if (errors.length > 0) return c.json({ error: 'invalid_query', details: errors }, 400);
   const [meta, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
-  return c.json({ meta, data: applyListQuery(all, query, meta.dataDate) });
+  return c.json({ meta, data: applyListQuery(all, query, meta.today) });
 });
 
 api.get('/bonds/:code', async (c) => {
@@ -86,7 +86,7 @@ api.get('/bonds/:code', async (c) => {
     repository.getCallTerms(code),
     repository.getExplanation(code),
     repository.getFinancials(summary.bond.stockId),
-    repository.listEvents({ code, from: meta.dataDate }),
+    repository.listEvents({ code, from: meta.today }),
     repository.listBonds(),
   ]);
   const { date } = summary.latest;
@@ -98,7 +98,7 @@ api.get('/bonds/:code', async (c) => {
     callTrigger: trigger ? { streak: callTriggerStreak(history, trigger) } : null,
     explanation,
     financials,
-    putPressure: putPressure(summary, all, financials, meta.dataDate),
+    putPressure: putPressure(summary, all, financials, meta.today),
     events,
   };
   const narrative = describeBond(summary, explanation);
@@ -146,14 +146,14 @@ api.get('/bonds/:code/checks', async (c) => {
     repository.getCallTerms(code),
     repository.getScenarios(code),
     repository.getFinancials(summary.bond.stockId),
-    repository.listEvents({ code, from: meta.dataDate }),
+    repository.listEvents({ code, from: meta.today }),
   ]);
   return c.json({
     meta,
     data: {
-      putPressure: putPressure(summary, all, financials, meta.dataDate),
+      putPressure: putPressure(summary, all, financials, meta.today),
       credibility: credibility(history, scenarios),
-      inactionCost: inactionCost(summary, history, callTerms, events, meta.dataDate),
+      inactionCost: inactionCost(summary, history, callTerms, events, meta.today),
     },
   });
 });

@@ -1,4 +1,5 @@
 import { Client, types, type QueryResultRow } from 'pg';
+import { taipeiToday } from './deadlines';
 import type { Repository } from './repository';
 import type {
   Bond,
@@ -101,8 +102,6 @@ type SummaryRow = Bond & {
   priceChange: number | null;
 };
 
-const taipeiToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-
 /** 每個請求建立一個；連線由 Hyperdrive 在請求結束時回收 */
 export function createPostgresRepository(connectionString: string): Repository {
   const query = createQuery(connectionString);
@@ -124,6 +123,7 @@ export function createPostgresRepository(connectionString: string): Repository {
       isDemo: false,
       hasBondQuotes: dates!.bondDate !== null,
       dataDate: [dates!.stockDate, dates!.bondDate].reduce((a, b) => (b !== null && (a === null || b > a) ? b : a)) ?? taipeiToday(),
+      today: taipeiToday(),
       sources,
       models,
     };

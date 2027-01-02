@@ -19,7 +19,7 @@ const FACE = 100_000;
 
 export function Bond({ meta, data: summary }: Page<BondDetail>) {
   const { bond, latest, lastTrade, priceChange, conversionPrices, callTerms, callTrigger, explanation, financials, events, putPressure: pressure } = summary;
-  const today = meta.dataDate;
+  const { today } = meta;
   const day = (date: string) => dayText(date, today);
 
   const notice = activeNotice(events, today);

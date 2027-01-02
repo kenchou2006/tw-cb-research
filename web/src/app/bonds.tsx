@@ -14,7 +14,7 @@ import { cx, go, type Page, useSearch, useTitle } from './page';
 
 export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
   const params = useSearch();
-  const today = meta.dataDate;
+  const { today } = meta;
   const { query, errors } = parseListQuery(params);
 
   // 打的就是債券代號時，直接到那一檔

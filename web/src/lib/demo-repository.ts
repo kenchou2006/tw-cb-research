@@ -357,6 +357,7 @@ export const demoRepository: Repository = {
       isDemo: true,
       hasBondQuotes: true,
       dataDate: DATA_DATE,
+      today: DATA_DATE,
       sources: [{ name: '示範資料', attribution: '由程式產生的虛構資料，不對應任何真實公司或債券。', url: null, dataDate: DATA_DATE }],
       models: [
         { kind: 'valuation', version: '示範（尚無模型）', trainEndDate: null },
