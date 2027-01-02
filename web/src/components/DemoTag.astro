@@ -1,9 +1,9 @@
 ---
 import { repositoryFor } from '../lib/repository';
 
-const repository = repositoryFor(Astro.request);
-// 放在模型結果的標題旁，避免截圖或引用時被當成真的計算結果
-const { isDemo } = await repository.getMeta();
+// 只放在研究結論旁邊，一個結論一次，避免單獨截圖或引用時被當成真的結果。
+// 其他地方靠每頁固定在上方的說明與圖上的浮水印
+const { isDemo } = await repositoryFor(Astro.request).getMeta();
 ---
 
-{isDemo && <>{' '}<span class="tag">虛構示範值</span></>}
+{isDemo && <small class="sample">（虛構數字）</small>}

@@ -16,7 +16,7 @@ const { isDemo } = await repositoryFor(Astro.request).getMeta();
 const values = points.flatMap(({ price, low, high }) => [price, low, high]).concat(market ?? []);
 const ticks = niceTicks(Math.min(...values), Math.max(...values));
 const [min, max] = [ticks[0]!, ticks.at(-1)!];
-const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [520, 320, 44, 84, 14, 32];
+const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [600, 360, 44, 70, 14, 34];
 const first = points[0]!.stockChange;
 const span = points.at(-1)!.stockChange - first || 1;
 const x = (change: number) => LEFT + ((change - first) / span) * (WIDTH - LEFT - RIGHT);
@@ -31,11 +31,11 @@ const marketAt = market === null ? null : Math.abs(y(market) - theoryAt) < 18 ? 
 ---
 
 <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
-  {isDemo && <text class="watermark" x={(LEFT + WIDTH - RIGHT) / 2} y={HEIGHT / 2} text-anchor="middle">虛構示範</text>}
+  {isDemo && <text class="watermark" x={LEFT + 16} y={TOP + 54}>虛構示範</text>}
   {
     ticks.map((tick) => (
       <g>
-        <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} stroke="var(--grid)" />
+        <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(tick)} y2={y(tick)} stroke="var(--rule)" />
         <text x={LEFT - 8} y={y(tick)} dy="0.35em" text-anchor="end">{formatNumber(tick, Number.isInteger(tick) ? 0 : 1)}</text>
       </g>
     ))
@@ -47,20 +47,20 @@ const marketAt = market === null ? null : Math.abs(y(market) - theoryAt) < 18 ? 
       </text>
     ))
   }
-  <polygon points={area} fill="var(--range)" opacity="0.55" />
-  <polyline points={points.map((p) => pair(p.stockChange, p.price)).join(' ')} fill="none" stroke="var(--series-2)" stroke-width="2.5" />
+  <polygon points={area} fill="var(--model-soft)" />
+  <polyline points={points.map((p) => pair(p.stockChange, p.price)).join(' ')} fill="none" stroke="var(--model)" stroke-width="4" />
   {
     market !== null && (
-      <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(market)} y2={y(market)} stroke="var(--series-1)" stroke-width="2" stroke-dasharray="6 4" />
+      <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(market)} y2={y(market)} stroke="var(--fact)" stroke-width="4" />
     )
   }
-  <text class="end" x={WIDTH - RIGHT + 8} y={theoryAt} dy="0.35em" style="fill: var(--series-2)">理論價</text>
-  {marketAt !== null && <text class="end" x={WIDTH - RIGHT + 8} y={marketAt} dy="0.35em" style="fill: var(--series-1)">目前市價</text>}
+  <text class="end" x={WIDTH - RIGHT + 8} y={theoryAt} dy="0.35em" style="fill: var(--model-ink)">理論價</text>
+  {marketAt !== null && <text class="end" x={WIDTH - RIGHT + 8} y={marketAt} dy="0.35em" style="fill: var(--fact)">市價</text>}
   {
     chosen && (
       <>
-        <circle cx={x(chosen.stockChange)} cy={y(chosen.price)} r="7" fill="var(--series-1)" />
-        <text class="end" x={x(chosen.stockChange) - 10} y={y(chosen.price) - 12} text-anchor={chosen === points[0] ? 'start' : 'end'} style="fill: var(--series-1)">
+        <circle cx={x(chosen.stockChange)} cy={y(chosen.price)} r="8" fill="var(--ground)" stroke="var(--ink)" stroke-width="5" />
+        <text class="end" x={x(chosen.stockChange) - 10} y={y(chosen.price) - 12} text-anchor={chosen === points[0] ? 'start' : 'end'} style="fill: var(--ink)">
           {formatNumber(chosen.price)}
         </text>
       </>
@@ -69,8 +69,12 @@ const marketAt = market === null ? null : Math.abs(y(market) - theoryAt) < 18 ? 
 </svg>
 
 <style>
-  svg { display: block; width: 100%; max-width: 640px; height: auto; }
-  text { fill: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
-  .end { font-weight: 700; }
+  svg { display: block; width: 100%; max-width: 600px; height: auto; }
+  text { fill: var(--ink-2); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .end { font-size: 16px; font-weight: 700; }
+  @media (max-width: 480px) {
+    text { font-size: 21px; }
+    .end { font-size: 23px; }
+  }
   text.watermark { fill: var(--watermark); font-size: 38px; font-weight: 700; }
 </style>

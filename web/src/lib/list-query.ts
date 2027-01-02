@@ -4,15 +4,25 @@ import type { BondSummary } from './types';
 
 export const TABS = {
   all: { label: '全部', hint: '所有流通中的可轉債' },
-  new: { label: '新發行', hint: '發行未滿 90 天' },
-  put: { label: '一年內可賣回', hint: '下一個賣回日在 365 天內' },
-  'low-premium': { label: '低溢價', hint: '轉換溢價率 5% 以下' },
-  'below-model': { label: '市價低於理論價', hint: '定價偏誤為負值' },
-  delisted: { label: '已下櫃', hint: '保留歷史資料，避免只看到存活的債券' },
+  new: { label: '剛發行', hint: '發行未滿 90 天' },
+  put: { label: '一年內可以賣回', hint: '下一個賣回日在 365 天內' },
+  maturing: { label: '一年內到期', hint: '到期日在 365 天內' },
+  'low-premium': { label: '溢價率 5% 以下', hint: '市價和換成股票的價值差不多' },
+  'below-model': { label: '市價低於理論價', hint: '市價比模型算的低' },
+  delisted: { label: '已下櫃', hint: '已經還清或提前贖回，只留紀錄' },
 } as const;
 export type Tab = keyof typeof TABS;
 /** 需要可轉債市價才有結果的頁籤 */
 export const QUOTE_TABS: readonly Tab[] = ['low-premium', 'below-model'];
+
+/** 列表一次只看一種問題，欄位才不會混在一起 */
+export const VIEWS = {
+  payback: { label: '拿回本金', tabs: ['all', 'put', 'maturing', 'new', 'delisted'] },
+  convert: { label: '換成股票', tabs: ['all', 'low-premium', 'new', 'delisted'] },
+  theory: { label: '市價和理論價', tabs: ['all', 'below-model', 'delisted'] },
+} as const satisfies Record<string, { label: string; tabs: readonly Tab[] }>;
+export type View = keyof typeof VIEWS;
+export const parseView = (raw: string | null): View => (raw !== null && Object.hasOwn(VIEWS, raw) ? (raw as View) : 'payback');
 
 export const SORT_KEYS = ['code', 'price', 'value', 'premium', 'theory', 'deviation', 'years', 'put', 'putReturn', 'stock', 'issuePrice', 'issueParity', 'putPrice', 'reduced'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -82,6 +92,10 @@ function matchesTab({ bond, latest }: BondSummary, tab: Tab, today: string): boo
     case 'put': {
       if (!bond.nextPutDate) return false;
       const days = daysBetween(today, bond.nextPutDate);
+      return days >= 0 && days <= 365;
+    }
+    case 'maturing': {
+      const days = daysBetween(today, bond.maturityDate);
       return days >= 0 && days <= 365;
     }
     case 'low-premium':

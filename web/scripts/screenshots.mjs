@@ -8,14 +8,20 @@ import { join } from 'node:path';
 
 const [site, output] = process.argv.slice(2);
 const PAGES = {
-  首頁: '/',
-  個別可轉債_贖回中: '/cb/DEMO05?cost=98.5',
-  個別可轉債_賣回前: '/cb/DEMO01?cost=98.5',
-  情境試算: '/cb/DEMO04/scenario?stock=0.1',
-  和股票比較: '/cb/DEMO04/compare',
-  行事曆: '/calendar',
-  研究結果: '/research',
-  方法與資料: '/about',
+  '01_首頁': '/',
+  '02_列表_拿回本金': '/bonds',
+  '03_列表_換成股票': '/bonds?view=convert',
+  '04_列表_市價和理論價': '/bonds?view=theory',
+  '05_查一家公司': '/bonds?q=D01',
+  '06_個別_賣回前': '/cb/DEMO01?cost=98.5',
+  '07_個別_贖回中': '/cb/DEMO05',
+  '08_個別_停止轉換': '/cb/DEMO04?cost=5000',
+  '09_個別_市價和理論價': '/cb/DEMO04/research',
+  '10_個別_改變假設': '/cb/DEMO04/scenario?stock=0.1',
+  '11_個別_和股票比': '/cb/DEMO04/compare',
+  '12_日期表': '/calendar',
+  '13_研究結果': '/research',
+  '14_方法與資料': '/about',
 };
 const WIDTHS = { 電腦: 1280, 手機: 390 };
 

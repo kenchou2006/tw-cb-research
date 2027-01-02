@@ -1,9 +1,9 @@
 ---
+import BondHeader from '../../../components/BondHeader.astro';
 import DemoTag from '../../../components/DemoTag.astro';
 import ScenarioChart from '../../../components/ScenarioChart.astro';
 import Layout from '../../../layouts/Layout.astro';
 import { formatNumber, formatPercent } from '../../../lib/format';
-import { priceDeviation } from '../../../lib/metrics';
 import { repositoryFor } from '../../../lib/repository';
 
 const repository = repositoryFor(Astro.request);
@@ -49,11 +49,11 @@ const linkWith = (changes: Record<string, number>) => {
   return text ? `?${text}` : Astro.url.pathname;
 };
 const groups = [
-  { name: 'stock', label: '股價', options: stockChanges, current: stock, unit: '%' },
-  { name: 'volatility', label: '波動度（股價起伏有多大）', options: volatilityChanges, current: volatility, unit: ' 個百分點' },
-  { name: 'spread', label: '信用利差（公司借錢要多付的利率）', options: spreadChanges, current: spread, unit: ' 個百分點' },
+  { name: 'stock', label: '股價', help: '從現在漲或跌多少', options: stockChanges, current: stock, unit: '%' },
+  { name: 'volatility', label: '波動度', help: '股價起伏有多大', options: volatilityChanges, current: volatility, unit: ' 點' },
+  { name: 'spread', label: '信用利差', help: '公司借錢要多付的利率', options: spreadChanges, current: spread, unit: ' 點' },
 ];
-// 圖上的藍色範圍：同一個股價下，波動度最低與最高的理論價
+// 圖上的淺色範圍：同一個股價下，波動度最低與最高的理論價
 const curve = stockChanges.flatMap((stockChange) => {
   const price = find(stockChange, volatility, spread);
   const prices = volatilityChanges.flatMap((value) => find(stockChange, value, spread) ?? []);
@@ -61,145 +61,85 @@ const curve = stockChanges.flatMap((stockChange) => {
 });
 const described = [
   stock !== 0 && `股價${stock > 0 ? '漲' : '跌'} ${formatNumber(Math.abs(stock) * 100, 0)}%`,
-  volatility !== 0 && `波動度${change(volatility, ' 個百分點')}`,
-  spread !== 0 && `信用利差${change(spread, ' 個百分點')}`,
+  volatility !== 0 && `波動度${change(volatility, ' 點')}`,
+  spread !== 0 && `信用利差${change(spread, ' 點')}`,
 ].filter(Boolean);
-const title =
+const headline =
   base === null || selected === null
-    ? `${bond.name}情境試算`
+    ? ''
     : described.length === 0
       ? `目前的理論價是 ${formatNumber(base)}`
       : `${described.join('、')}，理論價從 ${formatNumber(base)} 變成 ${formatNumber(selected)}`;
 ---
 
-<Layout title={`${bond.name}情境試算`}>
-  <div class="page-head">
-    <p class="small"><a href={`/cb/${bond.code}`}>回到{bond.name}</a></p>
-    <h1>{title}<DemoTag /></h1>
-    {
-      grid && latest.stockClose !== null && (
-        <p class="muted">
-          {bond.name}，以 {grid.date} 的資料計算。{stock !== 0 && `股價由 ${formatNumber(latest.stockClose)} 變成 ${formatNumber(latest.stockClose * (1 + stock))}，`}
-          {base !== null && selected !== null && `理論價變動 ${formatPercent(selected / base - 1, { signed: true })}。`}
-        </p>
-      )
-    }
-  </div>
+<Layout title={`${bond.name}改變假設`} research>
+  <BondHeader bond={bond} current="scenario" />
 
   {
     !grid || base === null || selected === null ? (
-      <p class="panel">{bond.delistedDate ? '已下櫃的債券不提供情境試算。' : '這檔債券還沒有理論價，無法試算。'}</p>
+      <p class="lead">{bond.delistedDate ? '已經下櫃的債券不能試算。' : '這檔債券還沒有理論價，不能試算。'}</p>
     ) : (
-      <>
-        <div class="choices">
-          {groups.map(({ name, label, options, current, unit }) => (
-            <div>
-              <p class="small" id={`label-${name}`}>{label}</p>
-              <ul class="links" aria-labelledby={`label-${name}`}>
+      <div class="try">
+        <div>
+          {groups.map(({ name, label, help, options, current, unit }) => (
+            <div class="group">
+              <p id={`label-${name}`}><strong>{label}</strong> <span class="muted">{help}</span></p>
+              <ul class="options" aria-labelledby={`label-${name}`}>
                 {options.map((value) => (
                   <li>
-                    <a href={linkWith({ [name]: value })} aria-current={value === current ? 'true' : undefined}>
-                      {change(value, unit)}
-                    </a>
+                    <a href={linkWith({ [name]: value })} aria-current={value === current ? 'true' : undefined}>{change(value, unit)}</a>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
+          <p class="small muted">「點」是百分點。{described.length > 0 && <a href={Astro.url.pathname}>全部改回不變</a>}</p>
         </div>
-
-        <div class="two section">
-          <section>
-            <h2>股價變動時的理論價<DemoTag /></h2>
-            <ScenarioChart label={`${bond.name}在不同股價下的理論價`} points={curve} market={latest.close} selected={stock} />
-            <p class="small muted">橫軸是股價變動。淺藍色是波動度增減 5 個百分點的範圍。</p>
-          </section>
-
-          <section>
-            <h2>每一種組合<DemoTag /></h2>
-            <div class="scroll" tabindex="0" role="region" aria-label="股價與波動度的組合">
+        <div>
+          <h2>{headline}<DemoTag /></h2>
+          <p>
+            {described.length > 0 && `變動 ${formatPercent(selected / base - 1, { signed: true })}。`}
+            {stock !== 0 && latest.stockClose !== null && `股價從 ${formatNumber(latest.stockClose)} 元變成 ${formatNumber(latest.stockClose * (1 + stock))} 元。`}
+          </p>
+          <ScenarioChart label={`${bond.name}在不同股價下的理論價`} points={curve} market={latest.close} selected={stock} />
+          <p class="small muted">橫軸是股價變動，直軸是每 100 元面額的價格。淺色是波動度增減 5 點的範圍。</p>
+          <details>
+            <summary>所有組合的數字</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="股價與波動度的所有組合">
               <table>
-                <thead>
-                  <tr>
-                    <th scope="col">股價</th>
-                    {volatilityChanges.map((value) => (
-                      <th scope="col" class="num">波動度{change(value, ' 個百分點')}</th>
-                    ))}
-                  </tr>
-                </thead>
+                <thead><tr><th scope="col">股價</th>{volatilityChanges.map((value) => <th scope="col" class="num">波動度{change(value, ' 點')}</th>)}</tr></thead>
                 <tbody>
                   {stockChanges.map((stockChange) => (
                     <tr>
                       <th scope="row">{change(stockChange, '%')}</th>
-                      {volatilityChanges.map((volatilityChange) => {
-                        const active = stockChange === stock && volatilityChange === volatility;
-                        return (
-                          <td class="num">
-                            <a href={linkWith({ stock: stockChange, volatility: volatilityChange })} class:list={{ chosen: active }} aria-current={active ? 'true' : undefined}>
-                              {formatNumber(find(stockChange, volatilityChange, spread))}
-                            </a>
-                          </td>
-                        );
-                      })}
+                      {volatilityChanges.map((volatilityChange) => <td class="num">{formatNumber(find(stockChange, volatilityChange, spread))}</td>)}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p class="small muted note">信用利差{change(spread, ' 個百分點')}時的理論價。粗框是目前選的組合，點其他格可以切換。</p>
-          </section>
+            <p class="small muted">信用利差{change(spread, ' 點')}時的理論價。</p>
+          </details>
+          <p class="small muted after">數字是 {grid.date} 事先算好的。這是模型在不同假設下的答案，不是預測價格會變成這樣。</p>
         </div>
-
-        <section class="section">
-          <h2>換了假設，偏誤的方向會不會變<DemoTag /></h2>
-          {latest.close === null ? (
-            <p class="muted">當日無成交，沒有市價可以計算偏誤。</p>
-          ) : (
-            <>
-              <p>股價維持現況，只改變模型假設時的定價偏誤。市價為 {formatNumber(latest.close)}。</p>
-              <div class="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">信用利差</th>
-                      {volatilityChanges.map((value) => (
-                        <th scope="col" class="num">
-                          波動度{change(value, ' 個百分點')}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {spreadChanges.map((spreadChange) => (
-                      <tr>
-                        <td class="nowrap">{change(spreadChange, ' 個百分點')}</td>
-                        {volatilityChanges.map((volatilityChange) => (
-                          <td class="num">
-                            {formatPercent(priceDeviation(latest.close, find(0, volatilityChange, spreadChange)), {
-                              digits: 2,
-                              signed: true,
-                            })}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p class="small muted note">如果正負號隨假設改變，表示偏誤可能只是參數選擇造成的。</p>
-            </>
-          )}
-        </section>
-        <p class="small muted note">理論價由程式事先算好，這一頁只負責查詢。假設不同，結果就不同，不代表價格會變成這個數字。</p>
-      </>
+      </div>
     )
   }
 </Layout>
 
 <style>
-  .choices { display: flex; flex-wrap: wrap; gap: 4px 40px; }
-  .choices p { margin-bottom: 4px; }
-  thead th { white-space: normal; }
-  td a { display: inline-block; padding: 2px 6px; color: inherit; text-decoration-color: var(--axis); }
-  .chosen { outline: 2px solid var(--ink); font-weight: 700; text-decoration: none; }
+  .try { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 40px 72px; align-items: start; }
+  .group { margin-bottom: 28px; }
+  .group p { margin-bottom: 8px; }
+  /* 選項接成一條，選到的那格填滿 */
+  .options { display: flex; margin: 0; padding: 0; list-style: none; }
+  .options li { flex: 1; margin-right: -2px; }
+  .options a { display: block; padding: 9px 2px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); text-align: center; text-decoration: none; white-space: nowrap; }
+  .options a:hover { text-decoration: underline; }
+  .options a[aria-current] { background: var(--ink); color: var(--paper); font-weight: 700; }
+  .after { margin-top: 14px; }
+  @media (max-width: 900px) {
+    .try { grid-template-columns: minmax(0, 1fr); }
+    .group { margin-bottom: 18px; }
+  }
 </style>

@@ -20,11 +20,12 @@ describe('期限', () => {
       ['DEMO08', 'suspension', 21],
       ['DEMO02', 'maturity', 23],
       ['DEMO05', 'last_conversion', 29],
+      ['DEMO05', 'redemption', 30],
     ]);
   });
 
   it('公告贖回後，不再列出贖回日以後的賣回與到期', () => {
-    expect(kinds('DEMO05')).toEqual(['last_trading 2027-01-20', 'last_conversion 2027-01-28']);
+    expect(kinds('DEMO05')).toEqual(['last_trading 2027-01-20', 'last_conversion 2027-01-28', 'redemption 2027-01-29']);
   });
 
   it('不知道贖回日時，也不列出賣回與到期', () => {
@@ -46,7 +47,7 @@ describe('期限', () => {
     const idle = (code: string, kind: string) => bondDeadlines(bond(code), events, TODAY).find((item) => item.kind === kind)!.idle;
     expect(idle('DEMO05', 'last_conversion')).toContain('每張約少拿 44,260 元');
     expect(idle('DEMO02', 'maturity')).toContain('每張約少拿 13,890 元');
-    expect(idle('DEMO10', 'maturity')).toBe('公司以 100.00 還本。');
+    expect(idle('DEMO10', 'maturity')).toBe('公司還本，一張拿回 100,000 元。');
     expect(idle('DEMO01', 'put')).toContain('公司不會自動還錢');
   });
 

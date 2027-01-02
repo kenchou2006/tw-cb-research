@@ -37,6 +37,15 @@ export function formatBondPrice(day: DailyMetric): string {
   return day.volume === null ? '無資料' : '無成交';
 }
 
+/** 漲跌直接寫成字，不靠紅綠分辨 */
+export function formatChange(value: number): string {
+  const text = formatPercent(Math.abs(value));
+  return text === formatPercent(0) ? '沒有漲跌' : `${value > 0 ? '漲' : '跌'} ${text}`;
+}
+
+/** 股票變動 1% 時，可轉債跟著漲或跌多少 */
+export const formatMove = (change: number): string => `${change < 0 ? '跌' : '漲'} ${formatNumber(Math.abs(change))}%`;
+
 /** 以億元表示 */
 export function formatHundredMillion(amount: number | null): string {
   if (amount === null) return EMPTY;

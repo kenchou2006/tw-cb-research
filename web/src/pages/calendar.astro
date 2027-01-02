@@ -1,113 +1,129 @@
 ---
-import DemoTag from '../components/DemoTag.astro';
-import EventTable from '../components/EventTable.astro';
-import LossText from '../components/LossText.astro';
+import Mark from '../components/Mark.astro';
 import Layout from '../layouts/Layout.astro';
-import { activeNotice, idleOutcome } from '../lib/checks';
-import { addDays } from '../lib/dates';
-import { EVENT_LABELS, formatNumber } from '../lib/format';
+import { daysBetween } from '../lib/dates';
+import { bondDeadlines, daysLabel, isNear, weekday } from '../lib/deadlines';
+import { EVENT_LABELS } from '../lib/format';
 import { repositoryFor } from '../lib/repository';
-import type { EventType } from '../lib/types';
 
 const repository = repositoryFor(Astro.request);
-const PERIODS = [30, 90, 365];
-const { dataDate } = await repository.getMeta();
+const [{ dataDate: today, isDemo }, all] = await Promise.all([repository.getMeta(), repository.listBonds()]);
 
-const requestedDays = Number(Astro.url.searchParams.get('days'));
-const days = PERIODS.includes(requestedDays) ? requestedDays : 30;
-const requestedType = Astro.url.searchParams.get('type') ?? '';
-const type = Object.hasOwn(EVENT_LABELS, requestedType) ? (requestedType as EventType) : null;
+const PERIODS = { '90': '90 天內', '365': '一年內' } as const;
+const requested = Astro.url.searchParams.get('days') ?? '';
+const days = Object.hasOwn(PERIODS, requested) ? Number(requested) : 90;
+const everything = Astro.url.searchParams.get('show') === 'all';
+const events = await repository.listEvents({ from: today });
 
-const to = addDays(dataDate, days);
-const all = await repository.listEvents({ from: dataDate, to });
-const events = all.filter((event) => !type || event.type === type);
+interface Entry {
+  date: string;
+  code: string;
+  name: string;
+  what: string;
+  note: string | null;
+  shape: 'ring' | 'dot' | 'square' | 'small';
+  due: boolean;
+}
+const SHAPES = { put: 'ring', last_conversion: 'small', maturity: 'dot', redemption: 'square', last_trading: 'small', suspension: 'small' } as const;
 
-// 贖回中的債券不受上方篩選影響，避免漏看期限
-const calls = all.flatMap((event) => {
-  const notice = event.type === 'call' && activeNotice([event], dataDate);
-  return notice ? [{ event, notice }] : [];
-});
-const summaries = calls.length > 0 ? await repository.listBonds() : [];
-const redemptions = calls.map(({ event, notice }) => {
-  const summary = summaries.find(({ bond }) => bond.code === event.code)!;
-  const outcome = idleOutcome(summary, notice, notice.redemptionPrice, dataDate);
-  return { event, notice, conversionValue: summary.latest.conversionValue, outcome };
-});
-const MISSING = '無資料';
+const byCode = Map.groupBy(events, ({ code }) => code);
+const deadlines: Entry[] = all.flatMap((summary) =>
+  bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today).map(({ date, code, name, what, idle, kind, days }) => ({ date, code, name, what, note: idle, shape: SHAPES[kind], due: (kind === 'put' || kind === 'last_conversion') && isNear({ kind, days }) })),
+);
+// 持有人不用處理，但查得到的事
+const others: Entry[] = events
+  .filter(({ type, startDate }) => startDate >= today && (type === 'conversion_price_change' || type === 'listing' || type === 'delisting'))
+  .map(({ startDate, code, bondName, type, note }) => ({ date: startDate, code, name: bondName, what: EVENT_LABELS[type], note, shape: 'small', due: false }));
+
+const entries = (everything ? [...deadlines, ...others] : deadlines)
+  .filter(({ date }) => daysBetween(today, date) <= days)
+  .sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
+const months = [...Map.groupBy(entries, ({ date }) => date.slice(0, 7))].map(([month, items]) => ({
+  year: month.slice(0, 4),
+  month: Number(month.slice(5)),
+  days: [...Map.groupBy(items, ({ date }) => date)],
+}));
+
+const link = (changes: { days?: string; show?: string }) => {
+  const next = { days: String(days), show: everything ? 'all' : '', ...changes };
+  const params = new URLSearchParams();
+  if (next.days !== '90') params.set('days', next.days);
+  if (next.show) params.set('show', next.show);
+  return params.size > 0 ? `/calendar?${params}` : '/calendar';
+};
 ---
 
-<Layout title="事件行事曆">
-  <div class="page-head">
-    <h1>事件行事曆</h1>
-    <p class="muted">{dataDate} 至 {to}，共 {events.length} 件</p>
+<Layout title="日期表">
+  <h1>哪一天，有什麼事</h1>
+  <p class="lead">所有債券的日期排在一起。只想看自己的債券，<a href="/">查名稱或代號</a>比較快。</p>
+
+  <div class="choose">
+    <div class="switch-row">
+      <span id="period">多久內</span>
+      <ul class="switch" aria-labelledby="period">
+        {Object.entries(PERIODS).map(([value, label]) => <li><a href={link({ days: value })} aria-current={value === String(days) ? 'true' : undefined}>{label}</a></li>)}
+      </ul>
+    </div>
+    <div class="switch-row">
+      <span id="show">列出</span>
+      <ul class="switch" aria-labelledby="show">
+        <li><a href={link({ show: '' })} aria-current={everything ? undefined : 'true'}>持有人要留意的</a></li>
+        <li><a href={link({ show: 'all' })} aria-current={everything ? 'true' : undefined}>全部事件</a></li>
+      </ul>
+    </div>
   </div>
 
+  {months.length === 0 && <p class="lead">這段時間沒有已知的日期。</p>}
   {
-    redemptions.length > 0 && (
-      <section class="section">
-        <h2>贖回中的債券<DemoTag /></h2>
-        <div class="panel scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">債券</th>
-                <th scope="col">如果不轉換</th>
-                <th scope="col" class="wide-only">最後交易日</th>
-                <th scope="col">最後轉換日</th>
-                <th scope="col" class="num wide-only">轉換價值</th>
-                <th scope="col" class="num wide-only">贖回價</th>
-              </tr>
-            </thead>
-            <tbody>
-              {redemptions.map(({ event, notice, conversionValue, outcome }) => (
-                <tr>
-                  <td class="nowrap">
-                    <a href={`/cb/${event.code}`}>{event.bondName}</a>
-                  </td>
-                  <td class="text">
-                    <LossText {...outcome} />
-                  </td>
-                  <td class="nowrap wide-only">{notice.lastTradingDate ?? MISSING}</td>
-                  <td class="nowrap">{notice.lastConversionDate ?? MISSING}</td>
-                  <td class="num wide-only">{conversionValue === null ? MISSING : formatNumber(conversionValue)}</td>
-                  <td class="num wide-only">{notice.redemptionPrice === null ? MISSING : formatNumber(notice.redemptionPrice)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p class="small muted note">
-          轉換價值會隨股價變動。買進後第二個營業日才完成交割，在最後交易日買進，可能已經來不及轉換。
-        </p>
+    months.map(({ year, month, days }) => (
+      <section class="month">
+        <h2><b>{month}</b> 月 <small>{year}</small></h2>
+        <ol>
+          {days.map(([date, items]) => (
+            <li>
+              <p class="day"><b>{Number(date.slice(8))}</b><span>週{weekday(date)}<br />{daysLabel(daysBetween(today, date))}</span></p>
+              <ul>
+                {items.map(({ code, name, what, note, shape, due }) => (
+                  <li>
+                    <Mark shape={shape} due={due} />
+                    <p><a href={`/cb/${code}`}>{name}</a>　{what}{note && <span class="muted">{note}</span>}</p>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
       </section>
-    )
+    ))
   }
-
-  <h2 class="section">所有事件</h2>
-  <form class="filters" method="get">
-    <label>
-      期間
-      <select name="days">
-        {PERIODS.map((period) => <option value={period} selected={period === days}>未來 {period} 天</option>)}
-      </select>
-    </label>
-    <label>
-      事件
-      <select name="type">
-        <option value="">全部</option>
-        {Object.entries(EVENT_LABELS).map(([key, label]) => <option value={key} selected={key === type}>{label}</option>)}
-      </select>
-    </label>
-    <button type="submit">套用</button>
-  </form>
-
-  {
-    events.length === 0 ? (
-      <p class="panel">這段期間沒有符合的事件。可以改選較長的期間。</p>
-    ) : (
-      <div class="panel">
-        <EventTable events={events} showBond />
-      </div>
-    )
-  }
+  <p class="small muted">大圈是賣回日，實心圓是到期日，方塊是公司贖回日，小圈是其他日子。填黃色的快到了，要自己處理。{!isDemo && '贖回公告與停止轉換要逐檔查證，這裡可能不完整。'}</p>
 </Layout>
+
+<style>
+  .choose { margin-block: 28px 32px; }
+  .choose .switch { margin-bottom: 0; }
+  .month { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 40px; margin-bottom: 44px; }
+  h2 { margin: 0; font-size: 1.3rem; line-height: 1; }
+  h2 b { font-size: 4rem; }
+  h2 small { display: block; margin-top: 6px; color: var(--ink-2); font-size: 1rem; font-weight: 400; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  ol > li { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0 24px; padding: 16px 0; border-top: 1px solid var(--rule); }
+  .day { display: flex; gap: 12px; align-items: center; margin: 0; align-self: start; }
+  .day b { min-width: 2.2rem; font-size: 2rem; line-height: 1.3; text-align: right; }
+  .day span { color: var(--ink-2); font-size: 0.9rem; line-height: 1.4; }
+  ol ul li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 16px; align-items: start; padding-block: 4px; }
+  ol ul li :global(i) { margin-top: 2px; justify-self: center; }
+  ol ul li :global(.mark-small) { margin-top: 7px; }
+  ol ul p { margin: 0; }
+  ol ul p span { display: block; }
+  @media (max-width: 760px) {
+    .month { display: block; margin-bottom: 32px; }
+    h2 { display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px; }
+    h2 b { font-size: 2.6rem; }
+    h2 small { margin: 0 0 0 4px; }
+    ol > li { grid-template-columns: 4.6rem minmax(0, 1fr); gap: 0 12px; }
+    .day { display: block; }
+    .day b { display: block; text-align: left; font-size: 1.7rem; }
+    ol ul li { gap: 12px; }
+  }
+</style>
