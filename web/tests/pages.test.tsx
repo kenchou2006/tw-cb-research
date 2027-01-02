@@ -28,13 +28,13 @@ async function settle() {
 
 /** 先放好靜態外框（和 Layout.astro 相同的部分），再執行那一頁的程式 */
 async function open(url: string) {
-  history.replaceState(null, '', `/twcb${url}`);
+  history.replaceState(null, '', `/twcb/demo${url}`);
   document.body.className = '';
   document.body.innerHTML = `<div id="notice"></div>
     <nav><ul class="holder"><li><a aria-current="page"></a></li></ul><ul class="study"><li><a></a></li></ul></nav>
     <h1></h1><input id="q">${url === '/about' ? '<div id="models"></div><div id="source-list"></div>' : '<div id="app"><p class="loading">正在讀取資料</p></div>'}
     <p id="data-date"></p>`;
-  const [, first, , sub] = location.pathname.replace('/twcb', '').split('/');
+  const [, first, , sub] = location.pathname.replace('/twcb/demo', '').split('/');
   if (first === '') start(loadMarket, { '#app': Home });
   else if (first === 'bonds') start(loadMarket, { '#app': Bonds });
   else if (first === 'calendar') start(loadMarket, { '#app': Calendar });
@@ -76,7 +76,7 @@ const PAGES = [
   ...codes.flatMap((code) => ['', '/research', '/scenario', '/compare'].map((sub) => `/cb/${code}${sub}`)),
 ];
 
-it.each(PAGES)('%s 畫得出來，連結都在 /twcb 底下', async (url) => {
+it.each(PAGES)('%s 畫得出來，連結都留在示範版', async (url) => {
   await open(url);
   expect($('.failed')).toBeNull();
   expect($('.loading')).toBeNull();
@@ -85,7 +85,7 @@ it.each(PAGES)('%s 畫得出來，連結都在 /twcb 底下', async (url) => {
   expect(text('#data-date')).toMatch(/^資料日期 \d{4}-\d\d-\d\d。/);
   for (const item of document.querySelectorAll('a[href]')) {
     const href = item.getAttribute('href')!;
-    expect(href).toMatch(/^(https:\/\/|#|\?|\/twcb\/?($|[?#]|(bonds|calendar|research|about)($|[?#])|cb\/\w+(\/(research|scenario|compare))?($|[?#])))/);
+    expect(href).toMatch(/^(https:\/\/|#|\?|\/twcb\/demo\/?($|[?#]|(bonds|calendar|research|about)($|[?#])|cb\/\w+(\/(research|scenario|compare))?($|[?#])))/);
   }
 });
 
@@ -151,7 +151,7 @@ it('買價：報價和總價算出同樣的結果，看不懂時說明怎麼打'
   expect(quoted).toContain('98,500');
   expect(await submit('98500')).toBe(quoted);
   expect(await submit('abc')).toContain('看不懂「abc」');
-  expect(location.pathname).toBe('/twcb/cb/DEMO01');
+  expect(location.pathname).toBe('/twcb/demo/cb/DEMO01');
 });
 
 it('沒有的債券說找不到，不說是網站出錯', async () => {
@@ -179,4 +179,13 @@ it.each([
   await vi.waitFor(() => expect($('#data-date')!.textContent).not.toBe(''));
   expect($('.failed')).toBeNull();
   expect(text()).toContain('DEMO01');
+});
+
+it('還沒接資料庫時說明沒有真實資料，不說是出錯，並連到示範版', async () => {
+  vi.mocked(fetch).mockImplementation(((path: string) => fetchFromWorker(path.replace('/twcb/demo/', '/twcb/'))) as typeof fetch);
+  await open('/bonds');
+  expect(text()).toContain('還沒有真實資料');
+  expect(text()).not.toContain('再試一次');
+  expect(text('#notice')).toBe('');
+  expect(link('先看示範版')).toBeTruthy();
 });

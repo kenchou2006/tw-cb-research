@@ -17,7 +17,7 @@
   "workers_dev": false,
   "preview_urls": false,
 
-  // Astro 建置的頁面，直接當靜態資產送出，不經過程式
+  // Astro 建置的頁面（示範版在 dist/demo），直接當靜態資產送出，不經過程式
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -26,12 +26,12 @@
     // 首頁是 /twcb/，其他頁結尾沒有斜線；打錯時會自動轉址
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    // 資料由 Hono 回應；債券的網址由 Hono 對應到同一份頁面
-    "run_worker_first": ["/twcb/api/*", "/twcb/cb/*"]
+    // 資料由 Hono 回應；債券的網址由 Hono 對應到同一份頁面。/twcb/demo 是示範版
+    "run_worker_first": ["/twcb/api/*", "/twcb/cb/*", "/twcb/demo/api/*", "/twcb/demo/cb/*"]
   },
 
   // 接資料庫時，在 Cloudflare 建立 Hyperdrive，把 id 填進來並取消註解。
-  // 沒有這一段時，網站顯示虛構的示範資料。id 不是密碼，可以公開
+  // 沒有這一段時，/twcb 說明還沒有真實資料，/twcb/demo 照常顯示示範資料。id 不是密碼，可以公開
   // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<Hyperdrive 的 id>" }],
 
   "observability": { "enabled": true }

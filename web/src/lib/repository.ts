@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:workers';
-import { demoRepository } from './demo-repository';
 import { createPostgresRepository } from './postgres-repository';
 import type {
   BondEvent,
@@ -48,16 +47,8 @@ export interface Repository {
   getStudyResults(): Promise<StudyResults>;
 }
 
-const databaseUrl = () => env.HYPERDRIVE?.connectionString;
-
-// Workers 不能跨請求共用連線，所以每個請求一個
-const byRequest = new WeakMap<Request, Repository>();
-
-/** 有設定資料庫就讀資料庫，否則使用示範資料。資料庫出錯時會回報錯誤，不會改用示範資料。 */
-export function repositoryFor(request: Request): Repository {
-  const url = databaseUrl();
-  if (!url) return demoRepository;
-  let repository = byRequest.get(request);
-  if (!repository) byRequest.set(request, (repository = createPostgresRepository(url)));
-  return repository;
+/** 每個請求呼叫一次，因為 Workers 不能跨請求共用連線。還沒設定資料庫時回傳 null */
+export function databaseRepository(): Repository | null {
+  const url = env.HYPERDRIVE?.connectionString;
+  return url ? createPostgresRepository(url) : null;
 }
