@@ -265,6 +265,30 @@ def run(datasets, connect, fetch_url, now):
     return results
 
 
+def database_problem(connect):
+    """資料庫還不能存檔時，回傳原因與修正方式；可以存檔時回傳 None。不印出主機、資料庫與帳號名稱。"""
+    try:
+        with connect() as conn:
+            table, role = conn.execute(
+                """select to_regclass('archive.open_data_snapshot') is not null,
+                          exists (select from pg_roles where rolname = 'open_data_writer')"""
+            ).fetchone()
+            if table:
+                conn.execute("select from archive.open_data_snapshot limit 1")
+                return None
+    except psycopg.errors.InsufficientPrivilege:
+        return "這個帳號不能讀寫存檔。OPEN_DATA_DATABASE_URL 要用角色 open_data_writer 的連線字串"
+    except psycopg.Error as error:
+        # 可能只是暫時連不上，照常進行，由每個來源各自重試
+        print(f"::warning::檢查資料庫時發生 {type(error).__name__}，照常存檔", flush=True)
+        return None
+    if role:
+        return ("資料表不在 OPEN_DATA_DATABASE_URL 連到的 database。同一個 branch 已經有 open_data_writer，"
+                "所以 SQL 可能是在另一個 database 執行的；請把連線字串換成執行 SQL 的那個 database")
+    return ("OPEN_DATA_DATABASE_URL 連到的資料庫還沒有執行過 SQL。請在 Neon 的 SQL Editor 選同一個 project、branch 與 database，"
+            "依序執行 db/migrations/ 的所有檔案")
+
+
 def report_size(connect):
     """印出資料庫大小，快滿時在 Actions 顯示提醒。量不到時只提醒，不影響已存的資料。"""
     try:
@@ -329,6 +353,11 @@ def main():
     else:
         sys.exit("缺少 DATABASE_URL。在 GitHub Actions 請設定 secret OPEN_DATA_DATABASE_URL（見 pipeline/README.md）；只檢查來源請加 --dry-run")
 
+    problem = connect and database_problem(connect)
+    if problem:
+        # 存不進去就不去抓，避免白白請求來源，也讓原因直接顯示在 Actions 的摘要
+        print(f"::error::{problem}", flush=True)
+        sys.exit(1)
     started = time.monotonic()
 
     def polite_fetch(url):

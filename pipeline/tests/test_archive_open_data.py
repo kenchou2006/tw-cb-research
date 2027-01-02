@@ -61,6 +61,39 @@ def rows(connect, columns):
         return conn.execute(f"select {columns} from archive.open_data_snapshot order by snapshot_id").fetchall()
 
 
+def test_database_without_tables_is_explained_before_fetching(database, connect, monkeypatch, capsys):
+    assert a.database_problem(connect) is None
+    # 帳號建立過，但這個 database 沒有資料表
+    other = psycopg.conninfo.make_conninfo(database, dbname="template1")
+    assert "另一個 database" in a.database_problem(lambda: psycopg.connect(other))
+
+    monkeypatch.setenv("DATABASE_URL", other)
+    monkeypatch.setattr(sys, "argv", ["archive_open_data.py"])
+    monkeypatch.setattr(a, "run", lambda *args: pytest.fail("不應該去抓來源"))
+    with pytest.raises(SystemExit) as stopped:
+        a.main()
+    assert stopped.value.code == 1
+    assert capsys.readouterr().out.startswith("::error::資料表不在")
+
+
+def test_account_without_permission_is_explained(database, connect):
+    with psycopg.connect(database, autocommit=True) as conn:
+        conn.execute("drop role if exists archive_test_stranger")
+        conn.execute("create role archive_test_stranger")
+    try:
+        assert "open_data_writer" in a.database_problem(lambda: psycopg.connect(database, options="-c role=archive_test_stranger"))
+    finally:
+        with psycopg.connect(database, autocommit=True) as conn:
+            conn.execute("drop role archive_test_stranger")
+
+
+def test_temporary_connection_failure_does_not_stop_the_archive(capsys):
+    def fails():
+        raise psycopg.OperationalError("host=secret.example.test")
+    assert a.database_problem(fails) is None
+    assert "secret" not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("text, expected", [
     ("1151230", date(2026, 12, 30)),
     ("0991230", date(2010, 12, 30)),
