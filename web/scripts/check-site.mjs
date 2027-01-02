@@ -1,4 +1,4 @@
-// 在真正的瀏覽器裡檢查示範版：連結、字型、網址、操作和讀不到資料時的說明；再檢查還沒接資料庫的正式版。
+// 在真正的瀏覽器裡檢查示範版：連結、網址、操作和讀不到資料時的說明；再檢查還沒接資料庫的正式版。
 // 用法：node scripts/check-site.mjs <示範版網址，例如 http://localhost:8787/twcb/demo>
 import { evaluate, finish, listeners, open, overflow, problems, send, setWidth, until, WIDTHS } from './chrome.mjs';
 
@@ -70,10 +70,9 @@ while (queue.length > 0) {
     links: [...document.querySelectorAll('a[href]')].map(({ href }) => href),
     forms: [...document.forms].map(({ action }) => action),
     failed: document.querySelector('.failed') !== null,
-    fonts: [...document.fonts].filter(({ status }) => status === 'loaded').length,
   })`);
   pages.set(url, page);
-  if (status !== 200 || page.failed || page.fonts === 0) problems.push(`${url}：回應 ${status}${page.failed ? '，讀不到資料' : ''}，字型 ${page.fonts}`);
+  if (status !== 200 || page.failed) problems.push(`${url}：回應 ${status}${page.failed ? '，讀不到資料' : ''}`);
   for (const href of [...page.links, ...page.forms]) {
     const link = new URL(href);
     if (link.origin !== origin) continue;

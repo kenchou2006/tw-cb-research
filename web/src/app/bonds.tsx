@@ -189,9 +189,8 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
   useEffect(() => {
     document.querySelector('h1')!.textContent = title;
     document.querySelector<HTMLInputElement>('#q')!.value = query.q;
-    // 「市價和理論價」屬於研究區，底色和選單跟著換
+    // 「市價和理論價」屬於研究，選單跟著換
     const research = view === 'theory';
-    document.body.classList.toggle('research', research);
     document.querySelector(research ? '.holder a' : '.study a')!.removeAttribute('aria-current');
     document.querySelector(research ? '.study a' : '.holder a')!.setAttribute('aria-current', 'page');
   }, [title, query.q, view]);

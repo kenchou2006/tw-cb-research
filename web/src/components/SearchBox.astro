@@ -1,14 +1,8 @@
 ---
 import { to } from '../lib/paths';
-
-interface Props {
-  big?: boolean;
-}
-
-const { big = false } = Astro.props;
 ---
 
-<form class:list={['search', { big }]} method="get" action={to('/bonds')} role="search">
+<form class="search" method="get" action={to('/bonds')} role="search">
   <label for="q">股票代號、債券代號或名稱</label>
   <div>
     <input id="q" type="search" name="q" required />

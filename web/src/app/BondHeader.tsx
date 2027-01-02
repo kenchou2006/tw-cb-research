@@ -24,7 +24,6 @@ export function BondHeader({ bond, current }: Props) {
       <nav aria-label="這檔債券的頁面">
         <ul>
           <li><a href={base} aria-current={current === 'bond' ? 'page' : undefined}>拿回本金</a></li>
-          <li class="group">研究</li>
           {research.map(({ key, href, label }) => <li><a href={href} aria-current={current === key ? 'page' : undefined}>{label}</a></li>)}
         </ul>
       </nav>
