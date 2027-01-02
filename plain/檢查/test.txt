@@ -1,0 +1,117 @@
+
+> test
+> vitest run
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/runner/work/tw-cb-research/tw-cb-research/new/web[39m
+
+ [2m[90m↓[39m[22m tests/postgres.test.ts [2m([22m[2m15 tests[22m[2m | [22m[33m15 skipped[39m[2m)[22m
+ [32m✓[39m tests/lib.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 100[2mms[22m[39m
+ [32m✓[39m tests/checks.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/choices.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/deadlines.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+ [32m✓[39m tests/worker.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 122[2mms[22m[39m
+ [32m✓[39m tests/api.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 153[2mms[22m[39m
+[90mstderr[2m | tests/pages.test.tsx[2m > [22m[2m沒有的債券說找不到，不說是網站出錯
+[22m[39mNotFound [Error]: /bonds/NOPE
+    at request [90m(/home/runner/work/tw-cb-research/tw-cb-research/new/web/[39msrc/app/page.tsx:36:68[90m)[39m
+    at async run [90m(/home/runner/work/tw-cb-research/tw-cb-research/new/web/[39msrc/app/page.tsx:64:20[90m)[39m
+
+ [31m❯[39m tests/pages.test.tsx [2m([22m[2m67 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 11181[2mms[22m[39m
+   [32m✓[39m / 畫得出來，連結都留在示範版[32m 183[2mms[22m[39m
+   [32m✓[39m /about 畫得出來，連結都留在示範版[32m 77[2mms[22m[39m
+   [32m✓[39m /calendar 畫得出來，連結都留在示範版[32m 74[2mms[22m[39m
+   [32m✓[39m /calendar?days=90&show=all 畫得出來，連結都留在示範版[32m 86[2mms[22m[39m
+   [32m✓[39m /research 畫得出來，連結都留在示範版[32m 222[2mms[22m[39m
+   [32m✓[39m /bonds 畫得出來，連結都留在示範版[32m 127[2mms[22m[39m
+   [32m✓[39m /bonds?view=convert 畫得出來，連結都留在示範版[32m 112[2mms[22m[39m
+   [32m✓[39m /bonds?view=theory&sort=deviation&dir=desc 畫得出來，連結都留在示範版[32m 114[2mms[22m[39m
+   [32m✓[39m /bonds?tab=delisted 畫得出來，連結都留在示範版[32m 110[2mms[22m[39m
+   [32m✓[39m /bonds?q=沒有這家 畫得出來，連結都留在示範版[32m 111[2mms[22m[39m
+   [32m✓[39m /cb/DEMO01 畫得出來，連結都留在示範版[32m 121[2mms[22m[39m
+   [32m✓[39m /cb/DEMO01/research 畫得出來，連結都留在示範版[32m 208[2mms[22m[39m
+   [32m✓[39m /cb/DEMO01/scenario 畫得出來，連結都留在示範版[32m 123[2mms[22m[39m
+   [32m✓[39m /cb/DEMO01/compare 畫得出來，連結都留在示範版[32m 171[2mms[22m[39m
+   [32m✓[39m /cb/DEMO02 畫得出來，連結都留在示範版[32m 114[2mms[22m[39m
+   [32m✓[39m /cb/DEMO02/research 畫得出來，連結都留在示範版[32m 265[2mms[22m[39m
+   [32m✓[39m /cb/DEMO02/scenario 畫得出來，連結都留在示範版[32m 124[2mms[22m[39m
+   [32m✓[39m /cb/DEMO02/compare 畫得出來，連結都留在示範版[32m 184[2mms[22m[39m
+   [32m✓[39m /cb/DEMO03 畫得出來，連結都留在示範版[32m 114[2mms[22m[39m
+   [32m✓[39m /cb/DEMO03/research 畫得出來，連結都留在示範版[32m 148[2mms[22m[39m
+   [32m✓[39m /cb/DEMO03/scenario 畫得出來，連結都留在示範版[32m 120[2mms[22m[39m
+   [32m✓[39m /cb/DEMO03/compare 畫得出來，連結都留在示範版[32m 134[2mms[22m[39m
+   [32m✓[39m /cb/DEMO04 畫得出來，連結都留在示範版[32m 127[2mms[22m[39m
+   [32m✓[39m /cb/DEMO04/research 畫得出來，連結都留在示範版[32m 179[2mms[22m[39m
+   [32m✓[39m /cb/DEMO04/scenario 畫得出來，連結都留在示範版[32m 113[2mms[22m[39m
+   [32m✓[39m /cb/DEMO04/compare 畫得出來，連結都留在示範版[32m 172[2mms[22m[39m
+   [32m✓[39m /cb/DEMO05 畫得出來，連結都留在示範版[32m 116[2mms[22m[39m
+   [32m✓[39m /cb/DEMO05/research 畫得出來，連結都留在示範版[32m 168[2mms[22m[39m
+   [32m✓[39m /cb/DEMO05/scenario 畫得出來，連結都留在示範版[32m 114[2mms[22m[39m
+   [32m✓[39m /cb/DEMO05/compare 畫得出來，連結都留在示範版[32m 152[2mms[22m[39m
+   [32m✓[39m /cb/DEMO06 畫得出來，連結都留在示範版[32m 112[2mms[22m[39m
+   [32m✓[39m /cb/DEMO06/research 畫得出來，連結都留在示範版[32m 194[2mms[22m[39m
+   [32m✓[39m /cb/DEMO06/scenario 畫得出來，連結都留在示範版[32m 112[2mms[22m[39m
+   [32m✓[39m /cb/DEMO06/compare 畫得出來，連結都留在示範版[32m 143[2mms[22m[39m
+   [32m✓[39m /cb/DEMO07 畫得出來，連結都留在示範版[32m 108[2mms[22m[39m
+   [32m✓[39m /cb/DEMO07/research 畫得出來，連結都留在示範版[32m 116[2mms[22m[39m
+   [32m✓[39m /cb/DEMO07/scenario 畫得出來，連結都留在示範版[32m 110[2mms[22m[39m
+   [32m✓[39m /cb/DEMO07/compare 畫得出來，連結都留在示範版[32m 113[2mms[22m[39m
+   [32m✓[39m /cb/DEMO08 畫得出來，連結都留在示範版[32m 108[2mms[22m[39m
+   [32m✓[39m /cb/DEMO08/research 畫得出來，連結都留在示範版[32m 174[2mms[22m[39m
+   [32m✓[39m /cb/DEMO08/scenario 畫得出來，連結都留在示範版[32m 109[2mms[22m[39m
+   [32m✓[39m /cb/DEMO08/compare 畫得出來，連結都留在示範版[32m 126[2mms[22m[39m
+   [32m✓[39m /cb/DEMO09 畫得出來，連結都留在示範版[32m 111[2mms[22m[39m
+   [32m✓[39m /cb/DEMO09/research 畫得出來，連結都留在示範版[32m 141[2mms[22m[39m
+   [32m✓[39m /cb/DEMO09/scenario 畫得出來，連結都留在示範版[32m 117[2mms[22m[39m
+   [32m✓[39m /cb/DEMO09/compare 畫得出來，連結都留在示範版[32m 127[2mms[22m[39m
+   [32m✓[39m /cb/DEMO10 畫得出來，連結都留在示範版[32m 109[2mms[22m[39m
+   [32m✓[39m /cb/DEMO10/research 畫得出來，連結都留在示範版[32m 137[2mms[22m[39m
+   [32m✓[39m /cb/DEMO10/scenario 畫得出來，連結都留在示範版[32m 109[2mms[22m[39m
+   [32m✓[39m /cb/DEMO10/compare 畫得出來，連結都留在示範版[32m 135[2mms[22m[39m
+   [32m✓[39m /cb/DEMO11 畫得出來，連結都留在示範版[32m 110[2mms[22m[39m
+   [32m✓[39m /cb/DEMO11/research 畫得出來，連結都留在示範版[32m 124[2mms[22m[39m
+   [32m✓[39m /cb/DEMO11/scenario 畫得出來，連結都留在示範版[32m 109[2mms[22m[39m
+   [32m✓[39m /cb/DEMO11/compare 畫得出來，連結都留在示範版[32m 118[2mms[22m[39m
+   [32m✓[39m /cb/DEMO12 畫得出來，連結都留在示範版[32m 107[2mms[22m[39m
+   [32m✓[39m /cb/DEMO12/research 畫得出來，連結都留在示範版[32m 137[2mms[22m[39m
+   [32m✓[39m /cb/DEMO12/scenario 畫得出來，連結都留在示範版[32m 109[2mms[22m[39m
+   [32m✓[39m /cb/DEMO12/compare 畫得出來，連結都留在示範版[32m 128[2mms[22m[39m
+[31m   [31m×[31m 列表：切換檢視、篩選和排序都不重新載入，上一頁會回到原本的畫面[39m[33m 1139[2mms[22m[39m
+   [33m[2m✓[22m[39m 試算：改變假設後數字跟著變，全部改回不變後回到原本[33m 607[2mms[22m[39m
+   [33m[2m✓[22m[39m 和股票比：換期間[33m 332[2mms[22m[39m
+   [33m[2m✓[22m[39m 買價：報價和總價算出同樣的結果，看不懂時說明怎麼打[33m 863[2mms[22m[39m
+   [32m✓[39m 沒有的債券說找不到，不說是網站出錯[32m 57[2mms[22m[39m
+   [32m✓[39m 伺服器出錯時說明讀不到，不顯示任何數字，重試後恢復[32m 163[2mms[22m[39m
+   [32m✓[39m 連不上時說明讀不到，不顯示任何數字，重試後恢復[32m 161[2mms[22m[39m
+   [32m✓[39m 回應的不是資料時說明讀不到，不顯示任何數字，重試後恢復[32m 161[2mms[22m[39m
+   [32m✓[39m 還沒接資料庫時說明沒有真實資料，不說是出錯，並連到示範版[32m 57[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/pages.test.tsx[2m > [22m列表：切換檢視、篩選和排序都不重新載入，上一頁會回到原本的畫面
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m tests/pages.test.tsx:[2m112:56[22m[39m
+    [90m110|[39m
+    [90m111|[39m   [35mawait[39m [34mclick[39m([34mlink[39m([32m'市價和理論價'[39m))[33m;[39m
+    [90m112|[39m   [34mexpect[39m(document[33m.[39mbody[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'research'[39m))[33m.[39m[34mtoBe[39m([35mtrue[39m)[33m;[39m
+    [90m   |[39m                                                        [31m^[39m
+    [90m113|[39m   [35mawait[39m [34mback[39m()[33m;[39m
+    [90m114|[39m   [34mexpect[39m(document[33m.[39mbody[33m.[39mclassList[33m.[39m[34mcontains[39m([32m'research'[39m))[33m.[39m[34mtoBe[39m([35mfalse[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m6 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (8)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m161 passed[39m[22m[2m | [22m[33m15 skipped[39m[90m (177)[39m
+[2m   Start at [22m 04:31:27
+[2m   Duration [22m 12.78s[2m (tests 82%, transform 8%, import 6%, environment 4%)[22m
+
+
+::error file=/home/runner/work/tw-cb-research/tw-cb-research/new/web/tests/pages.test.tsx,title=tests/pages.test.tsx > 列表：切換檢視、篩選和排序都不重新載入，上一頁會回到原本的畫面,line=112,column=56::AssertionError: expected false to be true // Object.is equality%0A%0A- Expected%0A+ Received%0A%0A- true%0A+ false%0A%0A ❯ tests/pages.test.tsx:112:56%0A%0A

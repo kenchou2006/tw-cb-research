@@ -1,0 +1,122 @@
+[2784:2809:0102/043144.745320:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2809:0102/043144.753207:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2809:0102/043144.761793:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2816:0102/043144.774850:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2816:0102/043144.774882:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2816:0102/043144.774890:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2809:0102/043144.931362:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2809:0102/043144.967399:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+
+DevTools listening on ws://127.0.0.1:9333/devtools/browser/f54907bb-b003-4b56-9edd-436e6778f36b
+[2784:2784:0102/043145.359364:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2809:0102/043145.359447:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2784:0102/043145.359468:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2809:0102/043145.359496:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2784:0102/043145.360431:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2784:0102/043145.363820:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2784:0102/043145.412515:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2784:0102/043145.422737:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2809:0102/043145.423502:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2784:0102/043145.453858:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2809:0102/043145.453992:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2784:0102/043145.454194:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[2784:2784:0102/043145.498057:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2784:2809:0102/043145.498150:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2784:2784:0102/043145.539916:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+✓ /twcb 回應 307 /twcb/
+✓ /twcb/ 回應 200
+✓ /twcb/?utm_source=x 回應 200
+✓ /twcb/bonds 回應 200
+✓ /twcb/bonds/ 回應 307 /twcb/bonds
+✓ /twcb/bonds/?tab=put 回應 307 /twcb/bonds?tab=put
+✓ /twcb/calendar 回應 200
+✓ /twcb/research 回應 200
+✓ /twcb/about 回應 200
+✓ /twcb/cb/DEMO01 回應 200
+✓ /twcb/cb/DEMO01/ 回應 301 /twcb/cb/DEMO01
+✓ /twcb/cb/99991 回應 200
+✓ /twcb/cb/99991/research 回應 200
+✓ /twcb/nope 回應 404
+✓ /twcb/cb/DEMO01/nope 回應 404
+✓ /twcbx 回應 404
+✓ /twcb/demo 回應 307 /twcb/demo/
+✓ /twcb/demo/ 回應 200
+✓ /twcb/demo/?utm_source=x 回應 200
+✓ /twcb/demo/bonds 回應 200
+✓ /twcb/demo/bonds/ 回應 307 /twcb/demo/bonds
+✓ /twcb/demo/bonds/?tab=put 回應 307 /twcb/demo/bonds?tab=put
+✓ /twcb/demo/calendar 回應 200
+✓ /twcb/demo/research 回應 200
+✓ /twcb/demo/about 回應 200
+✓ /twcb/demo/cb/DEMO01 回應 200
+✓ /twcb/demo/cb/DEMO01/ 回應 301 /twcb/demo/cb/DEMO01
+✓ /twcb/demo/cb/99991 回應 200
+✓ /twcb/demo/cb/99991/research 回應 200
+✓ /twcb/demo/nope 回應 404
+✓ /twcb/demo/cb/DEMO01/nope 回應 404
+✓ /twcb/demox 回應 404
+✓ /twcb/demo/api/bonds/NOPE 回應 404
+✓ /twcb/api/bonds 回應 503
+✓ / 回應 404
+✓ /bonds 回應 404
+✓ /api/bonds 回應 404
+✓ 走過 191 個網址，都打得開
+✓ 連到段落的連結，段落都存在
+✓ 網頁讀取的 252 個檔案和資料都在 /twcb/demo/ 底下
+✓ 電腦：列表篩選後只剩符合的，標題跟著換
+✓ 電腦：列表換檢視
+✓ 電腦：按上一頁回到全部
+✓ 電腦：列表排序
+✓ 電腦：列表操作後沒有溢出
+✓ 電腦：查債券代號會直接到那一檔
+✓ 電腦：輸入買價後算出結果
+✓ 電腦：試算換假設
+✓ 電腦：試算後沒有溢出
+✓ 電腦：和股票比換期間
+✓ 電腦：走勢圖只顯示一種尺寸
+✓ 電腦：點走勢圖會顯示那一天
+✓ 電腦：左右鍵換一天
+✓ 電腦：提示框沒有超出畫面
+✓ 電腦：不存在的債券說找不到
+✓ 電腦：不存在的網址有說明
+✓ 電腦：讀不到資料時說明原因，沒有數字，也沒有示範資料
+✓ 電腦：按再試一次後恢復
+✓ 手機：列表篩選後只剩符合的，標題跟著換
+✓ 手機：列表換檢視
+✓ 手機：按上一頁回到全部
+✓ 手機：列表排序
+✓ 手機：列表操作後沒有溢出
+✓ 手機：查債券代號會直接到那一檔
+✓ 手機：輸入買價後算出結果
+✓ 手機：試算換假設
+✓ 手機：試算後沒有溢出
+✓ 手機：和股票比換期間
+✓ 手機：走勢圖只顯示一種尺寸
+✓ 手機：點走勢圖會顯示那一天
+✓ 手機：左右鍵換一天
+✓ 手機：提示框沒有超出畫面
+✓ 手機：不存在的債券說找不到
+✓ 手機：不存在的網址有說明
+✓ 手機：讀不到資料時說明原因，沒有數字，也沒有示範資料
+✓ 手機：按再試一次後恢復
+✓ 電腦：/twcb/ 說明還沒有真實資料
+✓ 電腦：/twcb/bonds 說明還沒有真實資料
+✓ 電腦：/twcb/calendar 說明還沒有真實資料
+✓ 電腦：/twcb/research 說明還沒有真實資料
+✓ 電腦：/twcb/about 說明還沒有真實資料
+✓ 電腦：/twcb/cb/DEMO01 說明還沒有真實資料
+✓ 電腦：/twcb/cb/DEMO01/research 說明還沒有真實資料
+✓ 電腦：/twcb/cb/DEMO01/scenario 說明還沒有真實資料
+✓ 電腦：/twcb/cb/DEMO01/compare 說明還沒有真實資料
+✓ 電腦：從正式版可以到示範版
+✓ 手機：/twcb/ 說明還沒有真實資料
+✓ 手機：/twcb/bonds 說明還沒有真實資料
+✓ 手機：/twcb/calendar 說明還沒有真實資料
+✓ 手機：/twcb/research 說明還沒有真實資料
+✓ 手機：/twcb/about 說明還沒有真實資料
+✓ 手機：/twcb/cb/DEMO01 說明還沒有真實資料
+✓ 手機：/twcb/cb/DEMO01/research 說明還沒有真實資料
+✓ 手機：/twcb/cb/DEMO01/scenario 說明還沒有真實資料
+✓ 手機：/twcb/cb/DEMO01/compare 說明還沒有真實資料
+✓ 手機：從正式版可以到示範版
+檢查 96 項，問題 0 個
