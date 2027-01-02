@@ -2,8 +2,8 @@
 > check
 > astro check
 
-[2m01:35:10[22m [34m[types][39m Generated [2m121ms[22m
-[2m01:35:10[22m [34m[check][39m Getting diagnostics for Astro files in /home/runner/work/tw-cb-research/tw-cb-research/new/web...
+[2m01:44:28[22m [34m[types][39m Generated [2m101ms[22m
+[2m01:44:28[22m [34m[check][39m Getting diagnostics for Astro files in /home/runner/work/tw-cb-research/tw-cb-research/new/web...
 Result (71 files): 
 - 0 errors
 - 0 warnings
