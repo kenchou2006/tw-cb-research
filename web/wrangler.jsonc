@@ -30,9 +30,15 @@
     "run_worker_first": ["/twcb/api/*", "/twcb/cb/*", "/twcb/demo/api/*", "/twcb/demo/cb/*"]
   },
 
-  // 接資料庫時，在 Cloudflare 建立 Hyperdrive，把 id 填進來並取消註解。
-  // 沒有這一段時，/twcb 說明還沒有真實資料，/twcb/demo 照常顯示示範資料。id 不是密碼，可以公開
-  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<Hyperdrive 的 id>" }],
+  // 用唯讀帳號 web_reader 讀 Neon；連線字串和密碼只存在 Cloudflare。id 不是密碼，可以公開
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "0e47ddc7056f49da840121859b2d7892",
+      // 只在本機執行時用到，故意連不上：示範版照常，正式版說明讀不到。要讀本機的資料庫見 README
+      "localConnectionString": "postgres://nobody:none@127.0.0.1:1/none"
+    }
+  ],
 
   "observability": { "enabled": true }
 }
