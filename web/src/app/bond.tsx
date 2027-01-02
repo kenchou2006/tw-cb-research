@@ -200,7 +200,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
         <h2>發行條件</h2>
         <dl class="pairs">
           <div><dt>發行日</dt><dd class="dates">{bond.issueDate}</dd></div>
-          <div><dt>到期日</dt><dd class="dates">{bond.maturityDate}{notice ? '（會提前贖回）' : !bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
+          <div><dt>到期日</dt><dd>{bond.maturityDate}{notice ? '（會提前贖回）' : !bond.delistedDate && `，剩 ${formatNumber(yearsBetween(today, bond.maturityDate), 1)} 年`}</dd></div>
           <div><dt>發行總額</dt><dd>{formatHundredMillion(bond.issueAmount)}</dd></div>
           <div><dt>還沒還的</dt><dd>{bond.outstandingAmount === null ? EMPTY : formatHundredMillion(bond.outstandingAmount)}</dd></div>
           <div><dt>利息</dt><dd>{bond.couponRate === 0 ? '沒有利息' : `每年 ${formatPercent(bond.couponRate)}`}</dd></div>
