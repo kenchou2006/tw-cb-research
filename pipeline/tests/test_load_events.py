@@ -139,7 +139,13 @@ def test_earlier_days_are_unknown_when_the_cause_of_a_move_is_unknown():
 
 
 def test_days_before_the_archive_started_are_unknown():
-    assert factors([100, 100, 100], known_from=DAYS[1]) == [None, 1, 1]
+    assert factors([100, 100, 100], known_from=DAYS[2]) == [None, 1, 1]
+
+
+def test_last_price_before_the_archive_started_is_usable():
+    """12/31 收盤後才開始存檔時，12/31 到下一個交易日的報酬仍然可以計算。"""
+    assert factors([100], known_from=DAYS[1]) == [1]
+    assert factors([100, 95], event(DAYS[1], cash_dividend=5), known_from=DAYS[1]) == [pytest.approx(0.95), 1]
 
 
 def test_event_after_the_last_price_does_not_change_anything_yet():
