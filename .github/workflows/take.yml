@@ -25,7 +25,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v6
         with:
-          ref: claude/static-site-on-worker
+          ref: main
           path: new
       - uses: actions/setup-node@v6
         with:
