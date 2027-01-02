@@ -9,9 +9,8 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import type { ResearchData } from '../api';
-  import { getJson, start } from '../app/page';
-  import { Research } from '../app/research';
+  import { start } from '../app/page';
+  import { loadResearch, Research } from '../app/research';
 
-  start(() => getJson<ResearchData>('/research'), { '#app': Research });
+  start(loadResearch, { '#app': Research });
 </script>

@@ -9,7 +9,7 @@ import { ContributionChart } from './ContributionChart';
 import { DemoTag } from './DemoTag';
 import { LineChart } from './LineChart';
 import { RangeMark } from './RangeMark';
-import { type Page, useTitle } from './page';
+import { getJson, loadBond, loadBondPart, type Page, useTitle } from './page';
 
 interface Props extends Page<BondDetail> {
   history: DailyMetric[];
@@ -17,6 +17,16 @@ interface Props extends Page<BondDetail> {
   /** 還在流通的債券，用來找性質相近的 */
   all: BondSummary[];
 }
+
+export const loadBondResearch = async () => {
+  const [detail, history, grid, all] = await Promise.all([
+    loadBond(),
+    loadBondPart<DailyMetric[]>('history'),
+    loadBondPart<ScenarioGrid | null>('scenarios'),
+    getJson<BondSummary[]>('/bonds'),
+  ]);
+  return { ...detail, history, grid, all: all.data };
+};
 
 export function BondResearch({ meta, data: summary, history, grid, all }: Props) {
   const { bond, latest, lastTrade, explanation } = summary;

@@ -4,11 +4,16 @@ import type { ScenarioGrid } from '../lib/types';
 import { BondHeader } from './BondHeader';
 import { DemoTag } from './DemoTag';
 import { ScenarioChart } from './ScenarioChart';
-import { type Page, useSearch, useTitle } from './page';
+import { loadBond, loadBondPart, type Page, useSearch, useTitle } from './page';
 
 interface Props extends Page<BondDetail> {
   grid: ScenarioGrid | null;
 }
+
+export const loadScenario = async () => {
+  const [detail, grid] = await Promise.all([loadBond(), loadBondPart<ScenarioGrid | null>('scenarios')]);
+  return { ...detail, grid };
+};
 
 export function Scenario({ data: summary, grid }: Props) {
   const { bond, latest } = summary;

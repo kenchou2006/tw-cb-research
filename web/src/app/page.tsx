@@ -2,7 +2,7 @@
 import { createContext, render, useContext, useEffect, useState, type FC } from 'hono/jsx/dom';
 import { staleDays, taipeiToday } from '../lib/deadlines';
 import { to } from '../lib/paths';
-import type { Market } from '../api';
+import type { BondDetail, Market } from '../api';
 import type { Meta } from '../lib/types';
 
 const TIMEOUT_MS = 20_000;
@@ -31,7 +31,7 @@ export interface Page<T> {
 /** 讀不到時一律丟出錯誤，由 start() 顯示訊息，不用其他數字代替 */
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(to(`/api${path}`), { signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (response.status === 404) throw new NotFound(path);
+  if (response.status === 404 && path.startsWith('/bonds/')) throw new NotFound(path);
   if (!response.ok) throw new Error(`${path} 回應 ${response.status}`);
   return (await response.json()) as T;
 }
@@ -42,7 +42,10 @@ export const loadMeta = async () => ({ meta: await request<Meta>('/meta') });
 export const loadMarket = () => getJson<Market>('/market');
 
 /** 目前網址裡的債券代號，/twcb/cb/:code/... */
-export const bondCode = () => location.pathname.slice(to('/cb/').length).split('/')[0]!;
+const bondCode = () => location.pathname.slice(to('/cb/').length).split('/')[0]!;
+/** 個別債券的資料；part 是 /bonds/:code 底下的其他資料 */
+export const loadBond = () => getJson<BondDetail>(`/bonds/${bondCode()}`);
+export const loadBondPart = async <T,>(part: string) => (await getJson<T>(`/bonds/${bondCode()}/${part}`)).data;
 
 const MetaContext = createContext<Meta | null>(null);
 export const useMeta = () => useContext(MetaContext)!;

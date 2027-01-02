@@ -5,11 +5,16 @@ import type { DailyMetric } from '../lib/types';
 import { BondHeader } from './BondHeader';
 import { DemoTag } from './DemoTag';
 import { LineChart } from './LineChart';
-import { type Page, useSearch, useTitle } from './page';
+import { loadBond, loadBondPart, type Page, useSearch, useTitle } from './page';
 
 interface Props extends Page<BondDetail> {
   history: DailyMetric[];
 }
+
+export const loadCompare = async () => {
+  const [detail, history] = await Promise.all([loadBond(), loadBondPart<DailyMetric[]>('history')]);
+  return { ...detail, history };
+};
 
 export function Compare({ meta, data: summary, history }: Props) {
   const { bond } = summary;

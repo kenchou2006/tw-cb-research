@@ -11,9 +11,8 @@ export const getStaticPaths = () => [{ params: { code: '_' } }];
 </Layout>
 
 <script>
-  import type { BondDetail } from '../../../api';
   import { Bond } from '../../../app/bond';
-  import { bondCode, getJson, start } from '../../../app/page';
+  import { loadBond, start } from '../../../app/page';
 
-  start(() => getJson<BondDetail>(`/bonds/${bondCode()}`), { '#app': Bond });
+  start(loadBond, { '#app': Bond });
 </script>

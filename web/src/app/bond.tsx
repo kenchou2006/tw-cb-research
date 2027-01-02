@@ -57,7 +57,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
   const nextPrice = conversionPrices.find(({ effectiveDate }) => effectiveDate > today);
   const calculate = (event: Event) => {
     event.preventDefault();
-    go(`?${new URLSearchParams({ cost: (event.target as HTMLFormElement).cost.value })}`);
+    go(`?${new URLSearchParams({ cost: String(new FormData(event.target as HTMLFormElement).get('cost')) })}`);
   };
   useTitle(bond.name);
 

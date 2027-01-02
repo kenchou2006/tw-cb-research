@@ -279,7 +279,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                     return (
                       <tr key={bond.code}>
                         <th scope="row">
-                          <a href={view === 'theory' ? `/cb/${bond.code}/research` : `/cb/${bond.code}`}>{bond.name}</a>
+                          <a href={to(`/cb/${bond.code}${view === 'theory' ? '/research' : ''}`)}>{bond.name}</a>
                           <div class="small muted">{bond.code}</div>
                         </th>
                         {columns.map((column) => {
@@ -310,7 +310,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                 </tbody>
               </table>
             </div>
-            <p class="small muted note">{NOTES[view]}{view === 'payback' && meta.hasBondQuotes && <span class="wide-only">「照市價買進放到那天」沒有扣掉手續費和稅。</span>}<a href={view === 'theory' ? '/about#research' : '/about#holder'}>怎麼算</a></p>
+            <p class="small muted note">{NOTES[view]}{view === 'payback' && meta.hasBondQuotes && <span class="wide-only">「照市價買進放到那天」沒有扣掉手續費和稅。</span>}<a href={to(view === 'theory' ? '/about#research' : '/about#holder')}>怎麼算</a></p>
           </>
         )
       }

@@ -11,20 +11,8 @@ export const getStaticPaths = () => [{ params: { code: '_' } }];
 </Layout>
 
 <script>
-  import type { BondDetail } from '../../../api';
-  import { BondResearch } from '../../../app/bond-research';
-  import { bondCode, getJson, start } from '../../../app/page';
-  import type { BondSummary, DailyMetric, ScenarioGrid } from '../../../lib/types';
+  import { BondResearch, loadBondResearch } from '../../../app/bond-research';
+  import { start } from '../../../app/page';
 
-  const load = async () => {
-    const path = `/bonds/${bondCode()}`;
-    const [detail, history, grid, all] = await Promise.all([
-      getJson<BondDetail>(path),
-      getJson<DailyMetric[]>(`${path}/history`),
-      getJson<ScenarioGrid | null>(`${path}/scenarios`),
-      getJson<BondSummary[]>('/bonds'),
-    ]);
-    return { ...detail, history: history.data, grid: grid.data, all: all.data };
-  };
-  start(load, { '#app': BondResearch });
+  start(loadBondResearch, { '#app': BondResearch });
 </script>

@@ -6,7 +6,9 @@ import { Coefficients } from './Coefficients';
 import { DemoTag } from './DemoTag';
 import { IntervalChart } from './IntervalChart';
 import { LineChart } from './LineChart';
-import { type Page } from './page';
+import { getJson, type Page } from './page';
+
+export const loadResearch = () => getJson<ResearchData>('/research');
 
 export function Research({ meta, data: study }: Page<ResearchData>) {
   const { marketDeviation: market, factorImportance: factors, putWindow } = study;
