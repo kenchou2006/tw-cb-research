@@ -6,8 +6,8 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "astro dev --base /twcb/demo",
+    "build": "astro build && astro build --base /twcb/demo --outDir dist/demo",
     "preview": "wrangler dev",
     "check": "astro check",
     "test": "vitest run"

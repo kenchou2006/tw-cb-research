@@ -21,6 +21,8 @@ Map.groupBy ??= <K, T>(items: Iterable<T>, keyOf: (item: T, index: number) => K)
 };
 
 class NotFound extends Error {}
+/** 還沒接上資料庫 */
+class NoData extends Error {}
 
 /** API 回應的格式，也是每一頁拿到的資料 */
 export interface Page<T> {
@@ -32,6 +34,7 @@ export interface Page<T> {
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(to(`/api${path}`), { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (response.status === 404 && path.startsWith('/bonds/')) throw new NotFound(path);
+  if (response.status === 503 && (await response.json()).error === 'no_database') throw new NoData(path);
   if (!response.ok) throw new Error(`${path} 回應 ${response.status}`);
   return (await response.json()) as T;
 }
@@ -71,6 +74,11 @@ export function start<T extends { meta: Meta }>(load: () => Promise<T>, views: R
       // 內容剛畫好，瀏覽器還沒捲到網址指定的段落
       if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     } catch (error) {
+      if (error instanceof NoData) {
+        noIndex();
+        for (const { root } of roots) render(<Waiting />, root);
+        return;
+      }
       console.error(error);
       const missing = error instanceof NotFound;
       if (missing) noIndex();
@@ -90,6 +98,10 @@ const Failed = ({ retry }: { retry: () => void }) => (
     <p>網站開得起來，但是讀資料時出錯或等太久。這裡不會用其他數字代替。</p>
     <button type="button" onClick={retry}>再試一次</button>
   </div>
+);
+
+const Waiting = () => (
+  <p class="lead failed">還沒有真實資料，接上資料庫後才會顯示。<a href={to('/demo/')}>先看示範版</a></p>
 );
 
 const Missing = () => (

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { api } from '../src/api';
+import worker from '../src/worker';
 
 const get = async (path: string) => {
-  const response = await api.request(path);
+  const response = await worker.request(`https://zhiu.dev/twcb/demo/api${path}`);
   return { status: response.status, body: (await response.json()) as any };
 };
 

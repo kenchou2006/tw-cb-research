@@ -1,9 +1,11 @@
-// 在真正的瀏覽器裡檢查用示範資料執行的網站：連結、字型、網址、操作和讀不到資料時的說明。
-// 用法：node scripts/check-site.mjs <網站網址，例如 http://localhost:8787/twcb>
+// 在真正的瀏覽器裡檢查示範版：連結、字型、網址、操作和讀不到資料時的說明；再檢查還沒接資料庫的正式版。
+// 用法：node scripts/check-site.mjs <示範版網址，例如 http://localhost:8787/twcb/demo>
 import { evaluate, finish, listeners, open, overflow, problems, send, setWidth, until, WIDTHS } from './chrome.mjs';
 
 const site = process.argv[2];
 const { origin, pathname: base } = new URL(site);
+/** 正式版的網址 */
+const main = base.replace(/\/demo$/, '');
 let checks = 0;
 const check = (name, passed, detail = '') => {
   checks++;
@@ -12,13 +14,13 @@ const check = (name, passed, detail = '') => {
 };
 const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`);
 
-// 網址：不在 /twcb 底下的一律不處理，結尾斜線只有一種寫法
+// 網址：不在 /twcb 底下的一律不處理，結尾斜線只有一種寫法。正式版和示範版相同
 const visit = async (path) => {
   const response = await fetch(origin + path, { redirect: 'manual' });
   const location = response.headers.get('location');
   return location ? `${response.status} ${new URL(location, origin + path).href.slice(origin.length)}` : String(response.status);
 };
-for (const [path, expected] of [
+const PATHS = (base) => [
   [base, `307 ${base}/`],
   [`${base}/`, '200'],
   [`${base}/?utm_source=x`, '200'],
@@ -35,10 +37,15 @@ for (const [path, expected] of [
   [`${base}/cb/99991/research`, '200'],
   [`${base}/nope`, '404'],
   [`${base}/cb/DEMO01/nope`, '404'],
+  [`${base}x`, '404'],
+];
+for (const [path, expected] of [
+  ...PATHS(main),
+  ...PATHS(base),
   [`${base}/api/bonds/NOPE`, '404'],
+  [`${main}/api/bonds`, '503'],
   ['/', '404'],
   ['/bonds', '404'],
-  [`${base}x`, '404'],
   ['/api/bonds', '404'],
 ]) {
   const actual = await visit(path);
@@ -171,6 +178,18 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   await press('.failed button');
   check(on('按再試一次後恢復'), await until(`document.querySelector('#data-date').textContent && document.querySelector('#app .headline')`));
   await send('Network.setCacheDisabled', { cacheDisabled: false });
+}
+
+// 正式版還沒接資料庫：說明沒有真實資料，不出現任何示範內容，並連到示範版
+for (const [device, width] of Object.entries(WIDTHS)) {
+  await setWidth(width);
+  for (const path of ['/', '/bonds', '/calendar', '/research', '/about', '/cb/DEMO01', '/cb/DEMO01/research', '/cb/DEMO01/scenario', '/cb/DEMO01/compare']) {
+    const status = await open(`${origin}${main}${path}`);
+    const body = await text('main');
+    check(`${device}：${main}${path} 說明還沒有真實資料`, status === 200 && body.includes('還沒有真實資料') && !/虛構|DEMO/.test(body) && (await text('#notice')) === '' && (await overflow()) <= 0, body.trim().slice(0, 80));
+  }
+  await press('.failed a', '示範版');
+  check(`${device}：從正式版可以到示範版`, await until(`location.pathname === '${base}/' && document.querySelector('.demo-bar')`), await evaluate('location.href'));
 }
 
 finish(`檢查 ${checks} 項`);

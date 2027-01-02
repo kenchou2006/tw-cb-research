@@ -2,7 +2,7 @@
 
 臺灣可轉換公司債的定價偏誤研究與展示網站。
 
-> 網站可以讀 PostgreSQL 裡的政府開放資料，也可以用虛構的示範資料執行。目前沒有可轉債行情與模型結果，也還沒有部署。
+> 網站可以讀 PostgreSQL 裡的政府開放資料，另外有一個用虛構資料的示範版（`/demo`）。目前沒有可轉債行情與模型結果，也還沒有部署。
 
 ## 結構
 
@@ -28,9 +28,9 @@ npm run build
 npm run preview
 ```
 
-打開 <http://localhost:8787/twcb/>。這是和正式環境相同的 Workers 執行環境，預設使用虛構的示範資料。
+打開示範版 <http://localhost:8787/twcb/demo/>，裡面都是虛構的示範資料。這是和正式環境相同的 Workers 執行環境。
 
-修改畫面時，另開一個終端機執行 `npm run dev`，打開 <http://localhost:4321/twcb/>，存檔後會立刻更新。資料仍由 `npm run preview` 提供，所以兩個要同時開著。
+修改畫面時，另開一個終端機執行 `npm run dev`，打開 <http://localhost:4321/twcb/demo/>，存檔後會立刻更新。資料仍由 `npm run preview` 提供，所以兩個要同時開著。
 
 要讀資料庫時，先套用 `db/migrations/`，再設定連線字串：
 
@@ -38,7 +38,7 @@ npm run preview
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://web_reader:<密碼>@localhost:5432/<資料庫>'
 ```
 
-並取消 `web/wrangler.jsonc` 裡 `hyperdrive` 那一行的註解，再執行 `npm run preview`。在本機執行時 id 可以隨便填。
+並取消 `web/wrangler.jsonc` 裡 `hyperdrive` 那一行的註解，再執行 `npm run preview`，打開 <http://localhost:8787/twcb/>。在本機執行時 id 可以隨便填。
 
 其他指令：`npm test`（測試；設定 `TEST_DATABASE_URL` 為本機 PostgreSQL 時會加上資料庫測試）、`npm run check`（型別檢查）。
 
@@ -56,7 +56,12 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-沒有設定資料庫時，網站顯示虛構的示範資料，每一頁上方都會標明。要顯示真實資料：
+網站分成兩個版本，頁面相同，只有資料不同：
+
+- **`zhiu.dev/twcb/demo/`**：示範版，永遠只用虛構的示範資料，每一頁上方都會標明。
+- **`zhiu.dev/twcb/`**：只放真實資料。還沒接資料庫時，每一頁都說明還沒有真實資料，並連到示範版。
+
+要接上真實資料：
 
 1. 在 Cloudflare 建立 Hyperdrive，連線字串用只能讀取的 `web_reader` 角色。密碼只存在 Cloudflare。
 2. 把 Hyperdrive 的 id 填進 `web/wrangler.jsonc` 的 `hyperdrive` 並取消註解。id 不是密碼，可以提交。
@@ -68,7 +73,7 @@ npx wrangler deploy
 
 ## 頁面與 API
 
-以下網址都接在 `zhiu.dev/twcb` 後面，例如 `/bonds` 是 `zhiu.dev/twcb/bonds`。
+以下網址都接在 `zhiu.dev/twcb`（真實資料）或 `zhiu.dev/twcb/demo`（示範版）後面，例如 `/bonds` 是 `zhiu.dev/twcb/bonds`。
 
 | 頁面 | 網址 |
 | --- | --- |
@@ -101,7 +106,8 @@ npx wrangler deploy
 
 - **頁面**：Astro 在建置時產生（`web/src/pages/`），當成靜態資產直接送出。打開後由瀏覽器向 API 讀資料，再用 `web/src/app/` 的元件畫出來；篩選、排序和試算也在瀏覽器裡進行。
 - **API**：由 Hono 處理（`web/src/api.ts`），透過 `web/src/lib/repository.ts` 的介面取資料，有示範資料與 PostgreSQL 兩種實作。
-- **入口**：`web/src/worker.ts`。所有債券共用同一份頁面，所以建置之後才發行的債券也打得開。
+- **示範版**：同一份頁面用不同的 `base` 再建置一次，放在 `dist/demo`，所以改頁面時兩個版本會一起改。
+- **入口**：`web/src/worker.ts`，決定哪個網址用示範資料、哪個讀資料庫。所有債券共用同一份頁面，所以建置之後才發行的債券也打得開。
 
 ## 目前的完成度
 
