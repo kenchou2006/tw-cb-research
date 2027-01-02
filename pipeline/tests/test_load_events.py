@@ -208,16 +208,16 @@ def stored_factors(conn, stock_id):
 
 
 def test_events_from_the_archive_adjust_past_prices(conn):
-    archive(conn, "exright_twse", DAYS[1], [twse(cash=""), twse(code="1234")])
+    archive(conn, "exright_twse", DAYS[2], [twse(cash=""), twse(code="1234")])
     archive(conn, "exnotice_tpex", DAYS[0], [tpex()])
     assert run(conn)
     # 上市的金額還沒公布，除息日前的股價無法還原
     assert stored_factors(conn, "9001") == [None, None, None, None, 1]
     assert stored_factors(conn, "9002") == pytest.approx([0.975] * 4 + [1])
-    archive(conn, "exright_twse", DAYS[2], [twse()])
+    archive(conn, "exright_twse", DAYS[3], [twse()])
     archive(conn, "exright_tpex", DAYS[4], [result(reference="19.00")])
     assert run(conn)
-    # 存檔開始前的那一天沒有除權息資料
+    # 上市從第三天才開始存檔：第二天到第三天的報酬可以計算，再往前就不確定有沒有除權息
     assert stored_factors(conn, "9001") == [None, *[pytest.approx(0.95)] * 3, 1]
     assert stored_factors(conn, "9002") == pytest.approx([0.95] * 4 + [1]), "公布的參考價優先"
 
