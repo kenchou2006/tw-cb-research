@@ -6,7 +6,7 @@ import { to } from '../lib/paths';
 
 interface Props {
   title: string;
-  /** 研究頁用另一種底色，讓人知道看到的是模型算的數字 */
+  /** 個別債券的研究頁，選單標在「研究結果」 */
   research?: boolean;
 }
 
@@ -34,9 +34,8 @@ const isCurrent = (href: string) => {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}｜臺灣可轉債定價研究</title>
     <link rel="icon" href={to('/favicon.svg')} type="image/svg+xml" />
-    <link rel="preload" href={to('/fonts/barlow-semi-condensed-500.woff2')} as="font" type="font/woff2" crossorigin />
   </head>
-  <body class:list={{ research }}>
+  <body>
     <a class="skip" href="#main">跳到主要內容</a>
     <div id="notice"></div>
     <header class="site-header">

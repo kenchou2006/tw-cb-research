@@ -93,7 +93,7 @@ export function start<T extends { meta: Meta }>(load: () => Promise<T>, views: R
 }
 
 const Failed = ({ retry }: { retry: () => void }) => (
-  <div class="failed" role="alert">
+  <div class="panel failed" role="alert">
     <h2>資料暫時讀不到</h2>
     <p>網站開得起來，但是讀資料時出錯或等太久。這裡不會用其他數字代替。</p>
     <button type="button" onClick={retry}>再試一次</button>
@@ -101,11 +101,11 @@ const Failed = ({ retry }: { retry: () => void }) => (
 );
 
 const Waiting = () => (
-  <p class="lead failed">還沒有真實資料，接上資料庫後才會顯示。<a href={to('/demo/')}>先看示範版</a></p>
+  <p class="panel failed">還沒有真實資料，接上資料庫後才會顯示。<a href={to('/demo/')}>先看示範版</a></p>
 );
 
 const Missing = () => (
-  <div class="failed">
+  <div class="panel failed">
     <h1>找不到這檔債券</h1>
     <p>代號可能打錯了，或這檔債券不在資料裡。這裡不收私募債和交換公司債。</p>
     <p><a href={to('/')}>重新查詢</a>，或<a href={to('/bonds')}>看全部可轉債</a></p>

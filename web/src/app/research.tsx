@@ -70,33 +70,35 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
   return (
     <>
       {meta.isDemo ? (
-        <p class="lead"><strong>研究還沒開始估計，四題都還沒有答案。</strong>下面的數字是虛構的，只用來示範做完後會怎麼呈現，不能引用。</p>
+        <p class="prose-width"><strong>研究還沒開始估計，四題都還沒有答案。</strong>下面的數字是虛構的，只用來示範做完後會怎麼呈現，不能引用。</p>
       ) : isEmpty ? (
-        <p class="lead">研究還沒開始估計，所以還沒有答案。需要的資料和進度在<a href={to('/about#missing')}>方法與資料</a>。</p>
+        <p class="prose-width">研究還沒開始估計，所以還沒有答案。需要的資料和進度在<a href={to('/about#missing')}>方法與資料</a>。</p>
       ) : (
-        studyVersion && <p class="lead">估計版本 {studyVersion}，資料到 {meta.dataDate}。</p>
+        studyVersion && <p class="prose-width">估計版本 {studyVersion}，資料到 {meta.dataDate}。</p>
       )}
 
-      <ol class="answers">
-        {answers.map(({ id, question, answer }) => (
-          <li>
-            {answer ? <a href={`#${id}`}>{question}</a> : <span>{question}</span>}
-            <p>{answer ?? '還沒有答案'}</p>
-          </li>
-        ))}
-      </ol>
+      <section class="panel" aria-label="四個問題的答案">
+        <table>
+          <thead><tr><th scope="col">問題</th><th scope="col">目前的答案</th></tr></thead>
+          <tbody>
+            {answers.map(({ id, question, answer }, index) => (
+              <tr><th scope="row">{index + 1}. {answer ? <a href={`#${id}`}>{question}</a> : question}</th><td>{answer ?? '還沒有答案'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
 
-      {latest && <section class="section" id="q1">
+      {latest && <section class="panel" id="q1">
         <h2>1. {first!.question}</h2>
-        <p class="lead">{first!.answer}。<DemoTag /></p>
+        <p class="prose-width">{first!.answer}。<DemoTag /></p>
         <LineChart
           label="每天市價比理論價高或低多少，取所有債券的中位數（%）"
           labels={market.map((day) => day.date)}
           emptyText="無成交"
           baseline="理論價"
-          series={[{ name: '市價', color: 'fact', values: market.map((day) => day.median * 100) }]}
+          series={[{ name: '市價', color: 'main', values: market.map((day) => day.median * 100) }]}
         />
-        <p class="small muted">單位是 %，取當天有成交的所有債券的中位數。藍線在磚紅線下面，代表市價比理論價低。{latest.date} 有 {latest.count} 檔成交。每一檔的差距在<a href={to('/bonds?view=theory')}>可轉債列表</a>。</p>
+        <p class="small muted">單位是 %，取當天有成交的所有債券的中位數。藍線在灰線下面，代表市價比理論價低。{latest.date} 有 {latest.count} 檔成交。每一檔的差距在<a href={to('/bonds?view=theory')}>可轉債列表</a>。</p>
         <details>
           <summary>每天的數字</summary>
           <div class="scroll" tabindex={0} role="region" aria-label="每天的數字">
@@ -112,12 +114,12 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         </details>
       </section>}
 
-      {topFactor && <section class="section" id="q2">
+      {topFactor && <section class="panel" id="q2">
         <h2>2. {second!.question}</h2>
-        <p class="lead">{second!.answer}。<DemoTag /></p>
-        <ul class="bars">
+        <p class="prose-width">{second!.answer}。<DemoTag /></p>
+        <ul class="bars prose-width">
           {factors.map((factor) => (
-            <li class="model">
+            <li>
               <span>{factor.feature}</span>
               <i style={{ width: `${(factor.meanAbsoluteShap / topFactor.meanAbsoluteShap) * 100}%` }} aria-hidden="true" />
               <b>{formatNumber(factor.meanAbsoluteShap * 100)}</b>
@@ -135,9 +137,9 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         <Coefficients rows={study.regressions.filter(({ study }) => !study.startsWith(FOLLOW))} title="迴歸的全部係數" help="變數已經標準化。係數是變數增加一個標準差時，偏誤改變多少（0.01 是 1 個百分點）。信賴區間含 0 時，不能說有關聯。" />
       </section>}
 
-      {study.convergence.length > 0 && <section class="section" id="q3">
+      {study.convergence.length > 0 && <section class="panel" id="q3">
         <h2>3. {third!.question}</h2>
-        <p class="lead">{third!.answer}。<DemoTag /></p>
+        <p class="prose-width">{third!.answer}。<DemoTag /></p>
         <IntervalChart rows={study.convergence.filter((row) => row.horizon === longest).map(shrink)} />
         <details>
           <summary>{horizons.join(' 和 ')} 個交易日的全部數字</summary>
@@ -154,7 +156,7 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
           </div>
         </details>
 
-        {putWindow.length > 1 && <div class="more">
+        {putWindow.length > 1 && <div class="part">
           <h3>越接近賣回日，差距有沒有變小</h3>
           <p>持有人在賣回日可以用約定的價格賣回給公司，所以越接近那天，市價可能越貼近理論價。</p>
           <LineChart
@@ -162,9 +164,12 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
             labels={offsets.map(offsetLabel)}
             ticks={offsetTicks}
             emptyText="無成交"
-            series={[{ name: '平均差距', color: 'fact', values: putSeries((point) => point.averageAbsoluteDeviation) }]}
+            series={[
+              { name: '不分高低', color: 'main', values: putSeries((point) => point.averageAbsoluteDeviation) },
+              { name: '分高低', color: 'ref', values: putSeries((point) => point.averageDeviation) },
+            ]}
           />
-          <p class="small muted">單位是 %，不分高低，越小代表越接近理論價。橫軸是距離賣回日幾個交易日。檔數少的日子容易大幅跳動。</p>
+          <p class="small muted">單位是 %，越接近 0 代表越接近理論價。藍線只看差多少，灰線分高低，正負會互相抵銷。橫軸是距離賣回日幾個交易日。檔數少的日子容易大幅跳動。</p>
           <details>
             <summary>每天的數字</summary>
             <div class="scroll" tabindex={0} role="region" aria-label="賣回日前後的數字">
@@ -180,7 +185,7 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
           </details>
         </div>}
 
-        {study.portfolios.length > 0 && <div class="more">
+        {study.portfolios.length > 0 && <div class="part">
           <h3>扣掉交易成本後，各組的報酬差多少<DemoTag /></h3>
           <p>
             每個月依偏誤由低到高分成五組。{longest} 個交易日後扣除成本，偏誤最低的一組是 {formatPercent(lowest, { signed: true })}，最高的一組是 {formatPercent(highest, { signed: true })}。過去的結果不代表未來。
@@ -208,14 +213,14 @@ export function Research({ meta, data: study }: Page<ResearchData>) {
         </div>}
       </section>}
 
-      {up !== null && down !== null && <section class="section" id="q4">
+      {up !== null && down !== null && <section class="panel" id="q4">
         <h2>4. {fourth!.question}</h2>
-        <p class="lead">{fourth!.answer}。<DemoTag /></p>
-        <ul class="bars follow">
+        <p class="prose-width">{fourth!.answer}。<DemoTag /></p>
+        <ul class="bars prose-width">
           <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, up)) * 100}%` }} aria-hidden="true" /><b>{formatMove(up)}</b></li>
           <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, down)) * 100}%` }} aria-hidden="true" /><b>{formatMove(-down)}</b></li>
         </ul>
-        <p class="small muted">線畫滿代表和股票一樣。用日報酬估計。</p>
+        <p class="small muted">橫條畫滿代表和股票一樣。用日報酬估計。</p>
         <Coefficients rows={study.regressions.filter(({ study }) => study.startsWith(FOLLOW))} title="估計值和誤差範圍" help="係數是股票變動 1% 時，可轉債平均變動多少 %。" />
       </section>}
     </>

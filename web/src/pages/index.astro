@@ -4,23 +4,11 @@ import SearchBox from '../components/SearchBox.astro';
 import Layout from '../layouts/Layout.astro';
 ---
 
-<Layout title="查可轉債哪天拿回錢">
-  <div class="top">
-    <div>
-      <h1>你的可轉債，<br />哪天能拿回錢？</h1>
-      <SearchBox big />
-    </div>
-    <div class="ends">
-      <p>一檔可轉債是一條線，走到盡頭就拿回錢。盡頭有三種：</p>
-      <ul>
-        <li><span class="line"><i class="mark-ring on" aria-hidden="true"></i></span><p><strong>賣回日</strong>可以要公司提前還錢，但是要自己申請。</p></li>
-        <li><span class="line"><i class="mark-dot" aria-hidden="true"></i></span><p><strong>到期日</strong>公司還本，不用申請。</p></li>
-        <li><span class="line"><i class="mark-square" aria-hidden="true"></i></span><p><strong>提前贖回</strong>公司公告後提早收回，放著不管可能少拿很多。</p></li>
-      </ul>
-    </div>
-  </div>
+<Layout title="查可轉債">
+  <h1>查可轉債</h1>
+  <SearchBox />
 
-  <div id="app" class="page-home"><div class="section"><Loading /></div></div>
+  <div id="app" class="page-home"><Loading /></div>
 </Layout>
 
 <script>
@@ -29,22 +17,3 @@ import Layout from '../layouts/Layout.astro';
 
   start(loadMarket, { '#app': Home });
 </script>
-
-<style>
-  .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 27rem); gap: 40px 72px; align-items: end; }
-  h1 { margin-bottom: 28px; font-size: 3.1rem; line-height: 1.25; }
-  .ends > p { margin-bottom: 8px; color: var(--ink-2); }
-  .ends ul { margin: 0; padding: 0; list-style: none; }
-  .ends li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 20px; align-items: start; padding-block: 9px; }
-  .ends li p { margin: 0; line-height: 1.5; }
-  .ends strong { display: block; }
-  /* 線從左邊進來，停在站上 */
-  .line { position: relative; display: flex; justify-content: flex-end; margin-top: 10px; }
-  .line::before { content: ''; position: absolute; top: calc(50% - 5px); left: 0; right: 12px; height: 10px; background: var(--fact); }
-  .line i { position: relative; }
-  @media (max-width: 860px) {
-    .top { grid-template-columns: minmax(0, 1fr); align-items: start; }
-    h1 { margin-bottom: 20px; font-size: 2.15rem; }
-    .ends li { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 16px; }
-  }
-</style>

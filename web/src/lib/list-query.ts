@@ -15,11 +15,12 @@ export type Tab = keyof typeof TABS;
 /** 需要可轉債市價才有結果的頁籤 */
 export const QUOTE_TABS: readonly Tab[] = ['low-premium', 'below-model'];
 
-/** 列表一次只看一種問題，欄位才不會混在一起 */
+/** 列表一次只看一種問題，欄位才不會混在一起；要一次看完時選「全部欄位」 */
 export const VIEWS = {
   payback: { label: '拿回本金', tabs: ['all', 'put', 'maturing', 'new', 'delisted'] },
   convert: { label: '換成股票', tabs: ['all', 'low-premium', 'new', 'delisted'] },
   theory: { label: '市價和理論價', tabs: ['all', 'below-model', 'delisted'] },
+  all: { label: '全部欄位', tabs: ['all', 'put', 'maturing', 'new', 'low-premium', 'below-model', 'delisted'] },
 } as const satisfies Record<string, { label: string; tabs: readonly Tab[] }>;
 export type View = keyof typeof VIEWS;
 export const parseView = (raw: string | null): View => (raw !== null && Object.hasOwn(VIEWS, raw) ? (raw as View) : 'payback');

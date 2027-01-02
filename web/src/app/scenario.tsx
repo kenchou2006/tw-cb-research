@@ -83,9 +83,10 @@ export function Scenario({ data: summary, grid }: Props) {
 
       {
         !grid || base === null || selected === null ? (
-          <p class="lead">{bond.delistedDate ? '已經下櫃的債券不能試算。' : '這檔債券還沒有理論價，不能試算。'}</p>
+          <section class="panel"><p>{bond.delistedDate ? '已經下櫃的債券不能試算。' : '這檔債券還沒有理論價，不能試算。'}</p></section>
         ) : (
-          <div class="try">
+          <>
+          <section class="panel try">
             <div>
               {groups.map(({ name, label, help, options, current, unit }) => (
                 <div class="group">
@@ -108,27 +109,30 @@ export function Scenario({ data: summary, grid }: Props) {
                 {stock !== 0 && latest.stockClose !== null && `股價從 ${formatNumber(latest.stockClose)} 元變成 ${formatNumber(latest.stockClose * (1 + stock))} 元。`}
               </p>
               <ScenarioChart label={`${bond.name}在不同股價下的理論價`} points={curve} market={latest.close} selected={stock} />
-              <p class="small muted">橫軸是股價變動，直軸是每 100 元面額的價格。淺色是波動度增減 5 點的範圍。</p>
-              <details>
-                <summary>所有組合的數字</summary>
-                <div class="scroll" tabindex={0} role="region" aria-label="股價與波動度的所有組合">
-                  <table>
-                    <thead><tr><th scope="col">股價</th>{volatilityChanges.map((value) => <th scope="col" class="num">波動度{change(value, ' 點')}</th>)}</tr></thead>
-                    <tbody>
-                      {stockChanges.map((stockChange) => (
-                        <tr>
-                          <th scope="row">{change(stockChange, '%')}</th>
-                          {volatilityChanges.map((volatilityChange) => <td class="num">{formatNumber(find(stockChange, volatilityChange, spread))}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p class="small muted">信用利差{change(spread, ' 點')}時的理論價。</p>
-              </details>
+              <p class="small muted">橫軸是股價變動，直軸是每 100 元面額的價格。灰色範圍是波動度增減 5 點，灰線是市價。</p>
               <p class="small muted after">數字是 {grid.date} 事先算好的。這是模型在不同假設下的答案，不是預測價格會變成這樣。</p>
             </div>
-          </div>
+          </section>
+          <section class="panel">
+            <h2>股價和波動度的所有組合<DemoTag /></h2>
+            <p>信用利差{change(spread, ' 點')}時的理論價。點一格就改用那個組合。</p>
+            <div class="scroll" tabindex={0} role="region" aria-label="股價與波動度的所有組合">
+              <table class="combos">
+                <thead><tr><th scope="col">股價</th>{volatilityChanges.map((value) => <th scope="col" class="num">波動度{change(value, ' 點')}</th>)}</tr></thead>
+                <tbody>
+                  {stockChanges.map((stockChange) => (
+                    <tr>
+                      <th scope="row">{change(stockChange, '%')}</th>
+                      {volatilityChanges.map((volatilityChange) => (
+                        <td class="num"><a href={linkWith({ stock: stockChange, volatility: volatilityChange })} aria-current={stockChange === stock && volatilityChange === volatility ? 'true' : undefined}>{formatNumber(find(stockChange, volatilityChange, spread))}</a></td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          </>
         )
       }
     </>

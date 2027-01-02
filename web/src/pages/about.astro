@@ -12,13 +12,13 @@ const sections = [
 ---
 
 <Layout title="方法與資料" research>
-  <h1>數字怎麼來的</h1>
+  <h1>方法與資料</h1>
   <div class="page-about columns">
     <nav aria-label="這一頁的內容">
       <ul>{sections.map(({ id, label }) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
     </nav>
-    <div class="prose">
-      <section id="holder">
+    <div>
+      <section class="panel" id="holder">
         <h2>{sections[0]!.label}</h2>
         <p>可轉債一張面額 10 萬元，市場用每 100 元面額報價。報價 98.5，就是一張 98,500 元。</p>
         <dl>
@@ -29,11 +29,15 @@ const sections = [
           <div><dt>公司最多要付多少</dt><dd>還沒還的金額 × 賣回價 ÷ 100，加總同一家公司 12 個月內可以賣回的公開發行可轉債。假設全部的人都賣回，所以是上限，不包含同一段期間到期的債券</dd></div>
           <div><dt>負債比</dt><dd>負債總額 ÷ 資產總額</dd></div>
           <div><dt>流動比</dt><dd>流動資產 ÷ 流動負債</dd></div>
+          <div><dt>營運資金</dt><dd>流動資產 − 流動負債</dd></div>
+          <div><dt>營業利益率、淨利率</dt><dd>營業利益、淨利 ÷ 營業收入</dd></div>
+          <div><dt>已經減少的比例</dt><dd>1 − 還沒還的金額 ÷ 發行總額，包含換成股票、賣回和公司買回的</dd></div>
+          <div><dt>股價 ÷ 發行時轉換價</dt><dd>沒有轉換價調整紀錄時，用來粗略比較</dd></div>
         </dl>
         <p>以上都沒有扣手續費和稅。</p>
       </section>
 
-      <section id="research">
+      <section class="panel" id="research">
         <h2>{sections[1]!.label}</h2>
         <dl>
           <div><dt>溢價率</dt><dd>市價 ÷ 轉換價值 − 1</dd></div>
@@ -46,7 +50,7 @@ const sections = [
         <p>可轉債不一定每天有人買賣。沒有成交的日子寫「無成交」，不用參考價代替，也不算溢價率和偏誤。完全沒有行情的日子寫「無資料」。</p>
       </section>
 
-      <section id="model">
+      <section class="panel" id="model">
         <h2>{sections[2]!.label}</h2>
         <p>
           計畫用兩個模型。第一個把公司付不出錢的風險算進去，算出理論價。第二個找出市價為什麼和理論價不同。
@@ -55,12 +59,12 @@ const sections = [
         <p>理論價會隨波動度、信用利差等假設改變。市價和它不同，可能是市場的問題，也可能是模型的問題。</p>
       </section>
 
-      <section id="sources">
+      <section class="panel" id="sources">
         <h2>{sections[3]!.label}</h2>
         <div id="source-list"><Loading /></div>
       </section>
 
-      <section id="missing">
+      <section class="panel" id="missing">
         <h2>{sections[4]!.label}</h2>
         <dl>
           <div><dt>每天的可轉債市價</dt><dd>櫃買中心的使用條款禁止未經同意用程式下載，開放資料也沒有逐檔行情，還在確認授權</dd></div>
