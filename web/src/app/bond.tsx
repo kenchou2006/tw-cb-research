@@ -41,7 +41,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
   const alert = !status?.alert
     ? null
     : next?.kind === 'put'
-      ? `還有 ${next.days} 天，要在這之前自己申請`
+      ? `還有 ${next.days} 天`
       : next?.kind === 'maturity'
         ? `還有 ${next.days} 天${next.what.includes('最後轉換日') ? '，也是最後能換成股票的日子' : ''}`
         : status.alert;
@@ -86,7 +86,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
         <p class="headline"><strong>{headline}</strong></p>
         {alert && <p class="near">{alert}</p>}
         <Timeline stops={routeOf(summary, events, today)} today={today} />
-        {status && <p class="prose-width">{status.alert ? '不處理的話：' : ''}{status.idle}</p>}
+        {status && <p class="prose-width">{status.alert ? '不處理的話：' : ''}{status.idle.replace(/^什麼都不做，/, '')}</p>}
         {notice?.lastTradingDate && <p class="small muted">買進後第二個營業日才完成交割。在最後交易日買進，可能已經來不及轉換。</p>}
         {!bond.delistedDate && <p class="small muted">實際日期以公開資訊觀測站的公司公告和你的券商為準。持有 CBAS 的人要看自己的契約。</p>}
       </section>
@@ -96,7 +96,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
         {choices.length > 0 && (
           <>
             <table class="choices">
-              <thead><tr><th scope="col">做法</th><th scope="col">時間</th><th scope="col" class="num">一張拿到</th><th scope="col"><span class="small muted">直線是面額 100,000 元</span></th><th scope="col">說明</th></tr></thead>
+              <thead><tr><th scope="col">做法</th><th scope="col">時間</th><th scope="col" class="num">一張拿到</th><th scope="col">和面額比</th><th scope="col">說明</th></tr></thead>
               <tbody>
                 {choices.map(({ key, action, when, amount, note, open }) => (
                   <tr class={cx([{ closed: !open }])}>
@@ -109,7 +109,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
                 ))}
               </tbody>
             </table>
-            <p class="small muted after">沒有扣手續費和稅。</p>
+            <p class="small muted after">橫條上的直線是面額 {formatNumber(FACE, 0)} 元。金額沒有扣手續費和稅。</p>
           </>
         )}
         <div class={cx(['two', { part: choices.length > 0 }])}>
@@ -292,15 +292,15 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
           ) : (
             <>
               <div class="scroll">
-                <table>
+                <table class="terms">
                   <thead><tr><th scope="col">條件</th><th scope="col">適用期間</th><th scope="col">現在</th><th scope="col" class="num">一張付</th></tr></thead>
                   <tbody>
                     {callTerms.map((term) => (
                       <tr>
-                        <td>{term.kind === 'price_trigger' ? `股價連續 ${term.triggerDays} 個交易日達到轉換價的 ${formatPercent(term.triggerRatio, { digits: 0 })}` : `沒還的金額低於發行總額的 ${formatPercent(term.triggerRatio, { digits: 0 })}`}</td>
-                        <td><span class="dates">{term.startDate}</span> 到 <span class="dates">{term.endDate}</span></td>
-                        <td>{termState(term)}</td>
-                        <td class="num">{formatPerBond(term.redemptionPrice)}</td>
+                        <td data-label="條件">{term.kind === 'price_trigger' ? `股價連續 ${term.triggerDays} 個交易日達到轉換價的 ${formatPercent(term.triggerRatio, { digits: 0 })}` : `沒還的金額低於發行總額的 ${formatPercent(term.triggerRatio, { digits: 0 })}`}</td>
+                        <td data-label="適用期間">{`${term.startDate} 到 ${term.endDate}`}</td>
+                        <td data-label="現在">{termState(term)}</td>
+                        <td class="num" data-label="一張付">{formatPerBond(term.redemptionPrice)}</td>
                       </tr>
                     ))}
                   </tbody>

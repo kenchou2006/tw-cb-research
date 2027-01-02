@@ -27,7 +27,7 @@ export function Home({ meta, data: { bonds: all, events } }: Page<Market>) {
         {deadlines.length === 0 ? (
           <p>最近沒有已知的期限。</p>
         ) : (
-          <DateTable today={today} noteLabel="不處理會怎樣" rows={deadlines.map((item) => ({ ...item, note: item.idle, near: item.days <= DEADLINE_DAYS && item.kind !== 'suspension' }))} />
+          <DateTable today={today} noteLabel="不處理會怎樣" rows={deadlines.map((item) => ({ ...item, note: item.idle, near: item.kind !== 'suspension' }))} />
         )}
         <p class="after"><a href={to('/calendar')}>看之後的所有日期</a></p>
         <p class="small muted">

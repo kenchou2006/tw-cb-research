@@ -320,7 +320,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                 <tbody>
                   {rows.map((item) => {
                     const { bond, latest } = item;
-                    const { back, next } = of(item);
+                    const { back, days } = of(item);
                     return (
                       <tr key={bond.code}>
                         <th scope="row">
@@ -338,7 +338,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
                               )}
                               <span class="value">
                                 {column.key === 'date' && bond.delistedDate ? `${bond.delistedDate} 下櫃` : column.text(item)}
-                                {detail && !(column.key === 'date' && bond.delistedDate) && <small class="muted"><span class={cx([{ near: column.key === 'date' && back.kind !== 'maturity' && next !== null && isNear(next) && next.kind !== 'suspension' }])}>{detail}</span></small>}
+                                {detail && !(column.key === 'date' && bond.delistedDate) && <small class="muted"><span class={cx([{ near: column.key === 'date' && days !== null && days >= 0 && isNear({ kind: back.kind === 'put' ? 'put' : 'maturity', days }) }])}>{detail}</span></small>}
                               </span>
                             </td>
                           );

@@ -187,6 +187,7 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
               {peers.length === 0 ? (
                 <p class="muted">目前沒有其他同類的債券。</p>
               ) : (
+                <div class="scroll">
                 <table>
                   <thead><tr><th scope="col">債券</th><th scope="col" class="num">換股價值</th><th scope="col" class="num">溢價率</th><th scope="col" class="num">和理論價差<DemoTag /></th></tr></thead>
                   <tbody>
@@ -195,6 +196,7 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
             </div>
           )

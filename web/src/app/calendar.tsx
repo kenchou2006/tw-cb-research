@@ -31,7 +31,7 @@ export function Calendar({ meta: { dataDate: today, isDemo }, data: { bonds: all
 
   const byCode = Map.groupBy(events, ({ code }) => code);
   const deadlines = all.flatMap((summary) =>
-    bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today).map((item): DateRow & { kind: Kind } => ({ ...item, note: item.idle, near: (item.kind === 'put' || item.kind === 'last_conversion') && isNear(item) })),
+    bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today).map((item): DateRow & { kind: Kind } => ({ ...item, note: item.idle, near: item.kind !== 'suspension' && isNear(item) })),
   );
   // 持有人不用處理，但查得到的事
   const others = events.flatMap(({ type, startDate, code, bondName, note }): (DateRow & { kind: Kind })[] =>
