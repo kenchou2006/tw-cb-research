@@ -39,7 +39,7 @@ export function IntervalChart({ rows }: Props) {
           ))
         }
       </ul>
-      <p class="small muted">圓點是估計值，淺色是 95% 信賴區間，越長代表越不確定。</p>
+      <p class="small muted">圓點是估計值，橫線是 95% 信賴區間，越長代表越不確定。</p>
     </div>
   );
 }

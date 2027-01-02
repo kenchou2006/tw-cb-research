@@ -46,20 +46,20 @@ export function ScenarioChart({ label, points, market, selected }: Props) {
           </text>
         ))
       }
-      <polygon points={area} fill="var(--model-soft)" />
-      <polyline points={points.map((p) => pair(p.stockChange, p.price)).join(' ')} fill="none" stroke="var(--model)" stroke-width="4" />
+      <polygon points={area} fill="var(--band)" />
+      <polyline points={points.map((p) => pair(p.stockChange, p.price)).join(' ')} fill="none" stroke="var(--link)" stroke-width="2" />
       {
         market !== null && (
-          <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(market)} y2={y(market)} stroke="var(--fact)" stroke-width="4" />
+          <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(market)} y2={y(market)} stroke="var(--ref)" stroke-width="1.5" />
         )
       }
-      <text class="end" x={WIDTH - RIGHT + 8} y={theoryAt} dy="0.35em" style="fill: var(--model-ink)">理論價</text>
-      {marketAt !== null && <text class="end" x={WIDTH - RIGHT + 8} y={marketAt} dy="0.35em" style="fill: var(--fact)">市價</text>}
+      <text class="end" x={WIDTH - RIGHT + 8} y={theoryAt} dy="0.35em">理論價</text>
+      {marketAt !== null && <text class="end" x={WIDTH - RIGHT + 8} y={marketAt} dy="0.35em">市價</text>}
       {
         chosen && (
           <>
-            <circle cx={x(chosen.stockChange)} cy={y(chosen.price)} r="8" fill="var(--ground)" stroke="var(--ink)" stroke-width="5" />
-            <text class="end" x={x(chosen.stockChange) - 10} y={y(chosen.price) - 12} text-anchor={chosen === points[0] ? 'start' : 'end'} style="fill: var(--ink)">
+            <circle cx={x(chosen.stockChange)} cy={y(chosen.price)} r="5" fill="var(--link)" stroke="var(--paper)" stroke-width="2" />
+            <text class="end" x={x(chosen.stockChange) - 10} y={y(chosen.price) - 12} text-anchor={chosen === points[0] ? 'start' : 'end'}>
               {formatNumber(chosen.price)}
             </text>
           </>

@@ -8,6 +8,7 @@ const SIZES = [
   { name: 'wide', width: 1120, height: 340, left: 48, right: 88, top: 14, maxTicks: 6 },
   { name: 'phone', width: 354, height: 250, left: 34, right: 70, top: 12, maxTicks: 3 },
 ];
+const STROKE = { main: 'var(--link)', ref: 'var(--ref)' };
 const BOTTOM = 28;
 const LABEL_GAP = 34;
 
@@ -17,9 +18,9 @@ interface Props {
   labels: string[];
   /** 未指定時把 labels 當成日期，標示每個月的第一個交易日 */
   ticks?: { index: number; label: string }[];
-  /** fact 是查得到的數字，model 是模型算的。null 的日子不畫點，線段直接連到下一個有值的日子。 */
-  series: { name: string; values: (number | null)[]; color: 'fact' | 'model' | 'other' }[];
-  /** 0 的那條線代表什麼；有指定時用模型的顏色畫粗一點並寫出名稱 */
+  /** main 是主要的線，ref 是拿來對照的（理論價、股票）。null 的日子不畫點，線段直接連到下一個有值的日子。 */
+  series: { name: string; values: (number | null)[]; color: 'main' | 'ref' }[];
+  /** 0 的那條線代表什麼；有指定時用對照線的顏色，並寫出名稱 */
   baseline?: string;
   /** 值為 null 時顯示的文字 */
   emptyText: string;
@@ -135,13 +136,13 @@ function Chart({ size, ...props }: Props & { size: (typeof SIZES)[number] }) {
           {xTicks.map(({ index, label: tickLabel }) => <text x={x(index)} y={height - 8} text-anchor="middle">{tickLabel}</text>)}
           {baseline && zero !== null && (
             <>
-              <line x1={left} x2={width - right} y1={zero} y2={zero} stroke="var(--model)" stroke-width="3" />
-              <text class="end" x={width - right + 10} y={zero} dy="0.35em" font-weight="700" style="fill: var(--model-ink)">{baseline}</text>
+              <line x1={left} x2={width - right} y1={zero} y2={zero} stroke="var(--ref)" stroke-width="1.5" />
+              <text class="end" x={width - right + 10} y={zero} dy="0.35em">{baseline}</text>
             </>
           )}
-          {lines.map(({ color, path }) => <path d={path} fill="none" stroke={`var(--${color})`} stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />)}
+          {lines.map(({ color, path }) => <path d={path} fill="none" stroke={STROKE[color]} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />)}
           {ends.map((item) => (
-            <text class="end" x={width - right + 10} y={item.at} style={`fill: var(--${item.color === 'model' ? 'model-ink' : item.color})`}>
+            <text class="end" x={width - right + 10} y={item.at}>
               <tspan font-weight="700">{item.name}</tspan>
               <tspan x={width - right + 10} dy="1.25em">{formatNumber(item.last)}</tspan>
             </text>
@@ -154,7 +155,7 @@ function Chart({ size, ...props }: Props & { size: (typeof SIZES)[number] }) {
               <span>{labels[shown]}</span>
               {series.map((item) => (
                 <div>
-                  <i style={`background: var(--${item.color})`}></i>
+                  <i style={`background: ${STROKE[item.color]}`}></i>
                   <strong>{item.values[shown]?.toFixed(2) ?? emptyText}</strong>
                   <span>{item.name}</span>
                 </div>

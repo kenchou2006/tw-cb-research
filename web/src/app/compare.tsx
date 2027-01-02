@@ -24,6 +24,7 @@ export function Compare({ meta, data: summary, history }: Props) {
   const { points, stats } = compareSeries(sliceRange(history, range));
 
   const rows = stats && [
+    { label: '這段期間的漲跌', help: '用還原股價', pick: (side: typeof stats.bond) => formatPercent(side.totalReturn, { signed: true }) },
     { label: '跌最深的一次', help: '從高點到之後的低點', pick: (side: typeof stats.bond) => formatPercent(side.maxDrawdown) },
     { label: '起伏大小', help: '年化波動度', pick: (side: typeof stats.bond) => formatPercent(side.annualizedVolatility) },
     { label: '下跌時的起伏', help: '年化下檔標準差', pick: (side: typeof stats.bond) => formatPercent(side.downsideDeviation) },
@@ -33,25 +34,22 @@ export function Compare({ meta, data: summary, history }: Props) {
     <>
       <BondHeader bond={bond} current="compare" />
 
-      <div class="switch-row">
-        <span id="range">比較多久</span>
-        <ul class="switch" aria-labelledby="range">
-          {
-            (Object.keys(RANGES) as Range[]).map((key) => (
-              <li><a href={`?range=${key}`} aria-current={key === range ? 'true' : undefined}>{RANGES[key]}</a></li>
-            ))
-          }
-        </ul>
-      </div>
-
-      {
-        !stats || !rows ? (
-          <p class="lead">
-            {hasBondQuotes ? '這段期間成交太少，不能比較。可以改選久一點的期間。' : '還沒有可轉債的市價，不能和股票比較。'}
-          </p>
-        ) : (
-          <>
-            <section class="result">
+      <section class="panel">
+        <div class="switch-row">
+          <span id="range">比較多久</span>
+          <ul class="switch" aria-labelledby="range">
+            {
+              (Object.keys(RANGES) as Range[]).map((key) => (
+                <li><a href={`?range=${key}`} aria-current={key === range ? 'true' : undefined}>{RANGES[key]}</a></li>
+              ))
+            }
+          </ul>
+        </div>
+        {
+          !stats || !rows ? (
+            <p class="part">{hasBondQuotes ? '這段期間成交太少，不能比較。可以改選久一點的期間。' : '還沒有可轉債的市價，不能和股票比較。'}</p>
+          ) : (
+            <div class="result part">
               <h2>這段期間，可轉債{formatChange(stats.bond.totalReturn)}，股票{formatChange(stats.stock.totalReturn)}</h2>
               <LineChart
                 key={range}
@@ -59,8 +57,8 @@ export function Compare({ meta, data: summary, history }: Props) {
                 labels={points.map((point) => point.date)}
                 emptyText="無成交"
                 series={[
-                  { name: '可轉債', color: 'fact', values: points.map((point) => point.bond) },
-                  { name: '股票', color: 'other', values: points.map((point) => point.stock) },
+                  { name: '可轉債', color: 'main', values: points.map((point) => point.bond) },
+                  { name: '股票', color: 'ref', values: points.map((point) => point.stock) },
                 ]}
               />
               <p class="small muted">{points[0]!.date} 當作 100。股票用還原股價，已經把配股配息算進去。</p>
@@ -77,22 +75,28 @@ export function Compare({ meta, data: summary, history }: Props) {
                   </table>
                 </div>
               </details>
-            </section>
+            </div>
+          )
+        }
+      </section>
 
-            <div class="two section">
-              <section>
+      {
+        stats && rows && (
+          <section class="panel">
+            <div class="two">
+              <div>
                 <h2>{stats.participation ? `股票漲 1%，可轉債平均${formatMove(stats.participation.up)}` : '成交日太少，算不出跟漲跟跌'}</h2>
                 {stats.participation && (
                   <ul class="bars">
                     <li><span>股票漲 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.up)) * 100}%` }} aria-hidden="true" /><b>{formatMove(stats.participation.up)}</b></li>
                     <li><span>股票跌 1%</span><i style={{ width: `${Math.max(0, Math.min(1, stats.participation.down)) * 100}%` }} aria-hidden="true" /><b>{formatMove(-stats.participation.down)}</b></li>
-                    {stats.modelParticipation !== null && <li class="model"><span>模型算的</span><i style={{ width: `${Math.max(0, Math.min(1, stats.modelParticipation)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.modelParticipation)}%</b></li>}
+                    {stats.modelParticipation !== null && <li class="ref"><span>模型算的</span><i style={{ width: `${Math.max(0, Math.min(1, stats.modelParticipation)) * 100}%` }} aria-hidden="true" /><b>{formatNumber(stats.modelParticipation)}%</b></li>}
                   </ul>
                 )}
-                <p class="small muted">藍色是用過去的漲跌估計。{stats.modelParticipation !== null && <>磚紅色是模型算出的跟隨程度，不分漲跌<DemoTag />。</>}</p>
-              </section>
-              <section>
-                <h2>誰的起伏比較大</h2>
+                <p class="small muted">橫條畫滿代表和股票一樣。前兩條用過去的漲跌估計。{stats.modelParticipation !== null && <>灰色是模型算出的跟隨程度，不分漲跌<DemoTag />。</>}</p>
+              </div>
+              <div>
+                <h2>報酬和起伏</h2>
                 <table>
                   <thead><tr><th scope="col">比什麼</th><th scope="col" class="num">可轉債</th><th scope="col" class="num">股票</th></tr></thead>
                   <tbody>
@@ -102,9 +106,9 @@ export function Compare({ meta, data: summary, history }: Props) {
                   </tbody>
                 </table>
                 <p class="small muted after">只用可轉債有成交的 {stats.tradedDays} 天計算（全部 {stats.totalDays} 個交易日），股票取同一天。</p>
-              </section>
+              </div>
             </div>
-          </>
+          </section>
         )
       }
     </>

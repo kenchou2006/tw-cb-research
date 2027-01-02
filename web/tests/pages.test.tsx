@@ -71,7 +71,7 @@ afterEach(() => {
 const codes = (await demoRepository.listBonds()).map(({ bond }) => bond.code);
 const PAGES = [
   '/', '/about', '/calendar', '/calendar?days=90&show=all', '/research',
-  '/bonds', '/bonds?view=convert', '/bonds?view=theory&sort=deviation&dir=desc', '/bonds?tab=delisted', '/bonds?q=沒有這家',
+  '/bonds', '/bonds?view=convert', '/bonds?view=theory&sort=deviation&dir=desc', '/bonds?view=all', '/bonds?tab=delisted', '/bonds?yearsMax=1&secured=yes', '/calendar?days=365&show=call', '/bonds?q=沒有這家',
   ...codes.flatMap((code) => ['', '/research', '/scenario', '/compare'].map((sub) => `/cb/${code}${sub}`)),
 ];
 
@@ -116,6 +116,32 @@ it('列表：切換檢視、篩選和排序都不重新載入，上一頁會回�
   await back();
   expect(names()).toEqual(original);
   expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
+});
+
+it('列表：用數字篩選，看不懂的數字說明已經忽略，清除後回到全部', async () => {
+  await open('/bonds');
+  const count = () => document.querySelectorAll('tbody tr').length;
+  const all = count();
+  const submit = async (name: string, value: string) => {
+    ($(`[name=${name}]`) as HTMLInputElement).value = value;
+    $('form.filters')!.dispatchEvent(new CustomEvent('submit', { bubbles: true, cancelable: true, detail: {} }));
+    await settle();
+  };
+  await submit('priceMax', '100');
+  expect(location.search).toBe('?priceMax=100');
+  expect(count()).toBeLessThan(all);
+  await click(link('清除條件'));
+  expect(count()).toBe(all);
+  await submit('yearsMax', '三年');
+  expect(text()).toContain('「離到期最多（年）」不是數字');
+  expect(count()).toBe(all);
+});
+
+it('全部欄位：三種檢視的欄位都在，沒有重複', async () => {
+  await open('/bonds?view=all');
+  const columns = [...document.querySelectorAll('thead th a')].map((item) => item.textContent);
+  expect(new Set(columns).size).toBe(columns.length);
+  for (const name of ['哪天拿回', '一張拿回', '溢價率', '理論價', '下一個期限', '離到期', '已經減少', '成交量']) expect(columns).toContain(name);
 });
 
 it('試算：改變假設後數字跟著變，全部改回不變後回到原本', async () => {

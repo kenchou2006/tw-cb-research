@@ -37,6 +37,7 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
   const above = traded.filter((day) => day.deviation! > 0).length;
   const recent = traded.at(-1);
   const change = deviationChange(history, 60);
+  const changes = [20, 60].map((days) => ({ days, change: deviationChange(history, days) }));
   const untraded = untradedRatio(history, 60);
 
   const headline = !hasTheory
@@ -62,18 +63,21 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
 
   const main = explanation?.contributions[0];
   const group = moneyness(latest.conversionValue);
+  const average = (values: number[]) => (values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length);
   const peers = group === null ? [] : all.filter((item) => item.bond.code !== bond.code && item.bond.delistedDate === null && moneyness(item.latest.conversionValue) === group);
+  const peerAverage = average(peers.flatMap(({ latest }) => latest.deviation ?? []));
+  const quoted = history.filter((day) => day.volume !== null).length;
 
   return (
     <>
       <BondHeader bond={bond} current="research" />
 
-      <section>
+      <section class="panel">
         <h2>{headline}<DemoTag /></h2>
         {
           hasTheory ? (
             <>
-              <p class="lead">
+              <p class="prose-width">
                 {latest.theoreticalPrice !== null && `模型算出的理論價是 ${formatNumber(latest.theoreticalPrice)}，市價${latest.close === null ? formatBondPrice(latest) : `是 ${formatNumber(latest.close)}`}。`}
                 {traded.length > 0 && `有成交的 ${traded.length} 天裡，市價比較高的有 ${above} 天，比較低的有 ${traded.length - above} 天。`}
               </p>
@@ -82,8 +86,8 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
                 labels={history.map((day) => day.date)}
                 emptyText="無成交"
                 series={[
-                  { name: '市價', color: 'fact', values: history.map((day) => day.close) },
-                  { name: '理論價', color: 'model', values: history.map((day) => day.theoreticalPrice) },
+                  { name: '市價', color: 'main', values: history.map((day) => day.close) },
+                  { name: '理論價', color: 'ref', values: history.map((day) => day.theoreticalPrice) },
                 ]}
               />
               <p class="small muted">每 100 元面額的價格。沒有成交的日子沒有市價，線會直接連到下一個成交日。點圖上任一天可以看數字。</p>
@@ -91,10 +95,10 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
                 <summary>每天的數字</summary>
                 <div class="scroll" tabindex={0} role="region" aria-label="每天的數字">
                   <table>
-                    <thead><tr><th scope="col">日期</th><th scope="col" class="num">市價</th><th scope="col" class="num">理論價</th><th scope="col" class="num">差多少</th></tr></thead>
+                    <thead><tr><th scope="col">日期</th><th scope="col" class="num">市價</th><th scope="col" class="num">理論價</th><th scope="col" class="num">差多少</th><th scope="col" class="num">換股價值</th><th scope="col" class="num">轉換價</th></tr></thead>
                     <tbody>
                       {history.toReversed().map((day) => (
-                        <tr><td class="dates">{day.date}</td><td class="num">{formatBondPrice(day)}</td><td class="num">{formatNumber(day.theoreticalPrice)}</td><td class="num">{formatPercent(day.deviation, { signed: true })}</td></tr>
+                        <tr><td class="dates">{day.date}</td><td class="num">{formatBondPrice(day)}</td><td class="num">{formatNumber(day.theoreticalPrice)}</td><td class="num">{formatPercent(day.deviation, { signed: true })}</td><td class="num">{formatNumber(day.conversionValue)}</td><td class="num">{formatNumber(day.conversionPrice)}</td></tr>
                       ))}
                     </tbody>
                   </table>
@@ -102,16 +106,16 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
               </details>
             </>
           ) : (
-            <p class="lead">理論價的模型還沒完成，或還沒有這檔債券的市價。<a href={to('/about#missing')}>還缺什麼資料</a></p>
+            <p class="prose-width">理論價的模型還沒完成，或還沒有這檔債券的市價。<a href={to('/about#missing')}>還缺什麼資料</a></p>
           )
         }
       </section>
 
       {
         reliable && stable && (
-          <section class="section">
+          <section class="panel">
             <h2>{stable}<DemoTag /></h2>
-            <p class="lead">理論價要先假設股價起伏多大（波動度）、公司借錢要多付多少利率（信用利差）。換假設後，理論價落在 {formatNumber(reliable.low)} 到 {formatNumber(reliable.high)} 之間。</p>
+            <p class="prose-width">理論價要先假設股價起伏多大（波動度）、公司借錢要多付多少利率（信用利差）。換假設後，理論價落在 {formatNumber(reliable.low)} 到 {formatNumber(reliable.high)} 之間。</p>
             <RangeMark low={reliable.low} high={reliable.high} base={latest.theoreticalPrice} market={reliable.close} />
             <p class="small muted">就算每組假設的答案都一樣，也不代表市價錯了，因為用的是同一個模型。</p>
             {reliable.close !== null && (
@@ -141,9 +145,9 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
 
       {
         explanation && main && (
-          <section class="section">
+          <section class="panel">
             <h2>影響最大的是「{main.feature}」<DemoTag /></h2>
-            <p class="lead">
+            <p class="prose-width">
               另一個模型在找偏離的原因。{explanation.date} 它估計這檔偏離 {formatPercent(explanation.predictedDeviation, { digits: 2, signed: true })}，是從平均的 {formatPercent(explanation.baseValue, { digits: 2, signed: true })} 加上下面各項。
             </p>
             <ContributionChart explanation={explanation} />
@@ -154,35 +158,40 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
 
       {
         traded.length > 1 && (
-          <section class="section">
+          <section class="panel">
             <h2>{change ? `和 60 個交易日前比，差距${Math.abs(change.to) < Math.abs(change.from) ? '變小了' : '沒有變小'}` : '差距的變化'}<DemoTag /></h2>
-            {change && <p class="lead">{change.fromDate} 差 {formatPercent(change.from, { signed: true })}，{change.toDate} 差 {formatPercent(change.to, { signed: true })}。只看一檔不能說明整個市場，整體結果在<a href={to('/research#q3')}>研究結果</a>。</p>}
+            <ul class="prose-width">
+              {changes.map(({ days, change }) => <li>{days} 個交易日：{change ? `從 ${change.fromDate} 的 ${formatPercent(change.from, { signed: true })}，變成 ${change.toDate} 的 ${formatPercent(change.to, { signed: true })}` : '資料不足'}</li>)}
+            </ul>
             <LineChart
               label={`${bond.name}的市價比理論價高或低多少（%）`}
               labels={history.map((day) => day.date)}
               emptyText="無成交"
               baseline="理論價"
-              series={[{ name: '市價', color: 'fact', values: history.map((day) => (day.deviation === null ? null : day.deviation * 100)) }]}
+              series={[{ name: '市價', color: 'main', values: history.map((day) => (day.deviation === null ? null : day.deviation * 100)) }]}
             />
-            <p class="small muted">單位是 %。磚紅色的線是理論價，藍線在下面代表市價比較低。</p>
+            <p class="small muted">單位是 %。灰線是理論價，藍線在下面代表市價比較低。只看一檔不能說明整個市場，整體結果在<a href={to('/research#q3')}>研究結果</a>。</p>
           </section>
         )
       }
 
-      <section class="section two">
+      <section class="panel two">
         {
           group !== null && (
             <div>
               <h2>性質相近的債券</h2>
-              <p>這檔屬於「{MONEYNESS_LABELS[group]}」：換成股票的價值{{ in: '在 110 以上', at: '在 90 到 110 之間', out: '在 90 以下' }[group]}。</p>
+              <p>
+                這檔屬於「{MONEYNESS_LABELS[group]}」：換成股票的價值{{ in: '在 110 以上', at: '在 90 到 110 之間', out: '在 90 以下' }[group]}。
+                {peerAverage !== null && `其他${MONEYNESS_LABELS[group]}的債券，市價平均比理論價${peerAverage < 0 ? '低' : '高'} ${formatPercent(Math.abs(peerAverage))}${latest.deviation === null ? '' : `，這檔${latest.deviation < 0 ? '低' : '高'} ${formatPercent(Math.abs(latest.deviation))}`}。`}
+              </p>
               {peers.length === 0 ? (
                 <p class="muted">目前沒有其他同類的債券。</p>
               ) : (
                 <table>
-                  <thead><tr><th scope="col">債券</th><th scope="col" class="num">溢價率</th><th scope="col" class="num">和理論價差<DemoTag /></th></tr></thead>
+                  <thead><tr><th scope="col">債券</th><th scope="col" class="num">換股價值</th><th scope="col" class="num">溢價率</th><th scope="col" class="num">和理論價差<DemoTag /></th></tr></thead>
                   <tbody>
                     {peers.map((peer) => (
-                      <tr><td><a href={to(`/cb/${peer.bond.code}/research`)}>{peer.bond.name}</a></td><td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td><td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td></tr>
+                      <tr><td><a href={to(`/cb/${peer.bond.code}/research`)}>{peer.bond.name}</a></td><td class="num">{formatNumber(peer.latest.conversionValue)}</td><td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td><td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -194,7 +203,7 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
           <h2>這些數字有多可靠</h2>
           <dl class="pairs">
             <div><dt>最近成交</dt><dd>{lastTrade?.date ?? '沒有資料'}</dd></div>
-            <div><dt>沒有成交的日子</dt><dd>{untraded === null ? '還沒有市價資料' : `近 60 個交易日有 ${formatPercent(untraded, { digits: 0 })}。比例越高，市價越可能是舊的`}</dd></div>
+            <div><dt>沒有成交的日子</dt><dd>{untraded === null ? '還沒有市價資料' : `近 60 個交易日有 ${formatPercent(untraded, { digits: 0 })}，全部 ${quoted} 個交易日有 ${formatPercent(untradedRatio(history), { digits: 0 })}。比例越高，市價越可能是舊的`}</dd></div>
             <div><dt>轉換價</dt><dd>{latest.conversionPrice === null ? '沒有調整紀錄' : '已經套用調整紀錄'}</dd></div>
             {hasTheory && <div><dt>模型假設</dt><dd>波動度 {formatPercent(latest.volatility)}，信用利差 {formatPercent(latest.creditSpread)}，Delta {formatNumber(latest.delta)}</dd></div>}
             {meta.models.filter(({ kind }) => kind !== 'study').map((model) => <div><dt>{MODEL_LABELS[model.kind]}</dt><dd>{model.version}{model.trainEndDate && `，訓練資料到 ${model.trainEndDate}`}</dd></div>)}

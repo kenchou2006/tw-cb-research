@@ -123,7 +123,7 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   const all = await evaluate(rows);
   await press('#app .switch a', '一年內可以賣回');
   check(on('列表篩選後只剩符合的，標題跟著換'), (await until(`document.querySelector('h1').textContent === '一年內可以賣回的可轉債'`)) && (await evaluate(rows)) < all);
-  await press('#app .switch a', '換成股票');
+  await press('#app .switch-view a', '換成股票');
   check(on('列表換檢視'), await until(`location.search.includes('view=convert') && document.querySelector('#app table.view-convert')`));
   await evaluate('history.back()');
   await until(`document.querySelector('#app table.view-payback')`);
@@ -132,6 +132,13 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   await press('#app thead a', '債券');
   check(on('列表排序'), await until(`document.querySelector('#app thead th[aria-sort]')?.textContent.startsWith('債券')`));
   check(on('列表操作後沒有溢出'), (await overflow()) <= 0);
+  await press('#app details summary', '用數字篩選');
+  await press('#app [name=yearsMax]');
+  await send('Input.insertText', { text: '1' });
+  await key('Enter', 13, '\r');
+  check(on('列表用數字篩選'), (await until(`location.search.includes('yearsMax=1') && ${rows} < ${all}`)) && (await stayed()), await evaluate('location.href'));
+  await press('#app .filters a', '清除條件');
+  check(on('清除篩選後回到全部'), await until(`${rows} === ${all}`));
 
   await open(`${site}/`);
   await press('#q');
