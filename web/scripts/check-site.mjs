@@ -98,7 +98,8 @@ async function press(selector, words = '') {
     const item = [...document.querySelectorAll(${JSON.stringify(selector)})].find((item) => item.textContent.includes(${JSON.stringify(words)}) && item.getClientRects().length > 0);
     if (!item) return null;
     item.scrollIntoView({ block: 'center' });
-    const { x, y, width, height } = item.getBoundingClientRect();
+    // 連結可能折成兩行，點第一行才一定點得到
+    const { x, y, width, height } = item.getClientRects()[0];
     return { x: x + width / 2, y: y + height / 2 };
   })()`);
   if (!box) throw new Error(`找不到 ${selector} ${words}`);
