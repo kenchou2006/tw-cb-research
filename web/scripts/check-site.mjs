@@ -1,4 +1,4 @@
-// 在真正的瀏覽器裡檢查示範版：連結、網址、操作和讀不到資料時的說明；再檢查還沒接資料庫的正式版。
+// 在真正的瀏覽器裡檢查示範版：連結、網址、操作和讀不到資料時的說明；再檢查連不上資料庫時的正式版。
 // 用法：node scripts/check-site.mjs <示範版網址，例如 http://localhost:8787/twcb/demo>
 import { evaluate, finish, listeners, open, overflow, problems, send, setWidth, until, WIDTHS } from './chrome.mjs';
 
@@ -43,7 +43,7 @@ for (const [path, expected] of [
   ...PATHS(main),
   ...PATHS(base),
   [`${base}/api/bonds/NOPE`, '404'],
-  [`${main}/api/bonds`, '503'],
+  [`${main}/api/bonds`, '500'],
   ['/', '404'],
   ['/bonds', '404'],
   ['/api/bonds', '404'],
@@ -187,16 +187,14 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   await send('Network.setCacheDisabled', { cacheDisabled: false });
 }
 
-// 正式版還沒接資料庫：說明沒有真實資料，不出現任何示範內容，並連到示範版
+// 正式版連不上資料庫：說明讀不到，不出現任何示範內容
 for (const [device, width] of Object.entries(WIDTHS)) {
   await setWidth(width);
   for (const path of ['/', '/bonds', '/calendar', '/research', '/about', '/cb/DEMO01', '/cb/DEMO01/research', '/cb/DEMO01/scenario', '/cb/DEMO01/compare']) {
     const status = await open(`${origin}${main}${path}`);
     const body = await text('main');
-    check(`${device}：${main}${path} 說明還沒有真實資料`, status === 200 && body.includes('還沒有真實資料') && !/虛構|DEMO/.test(body) && (await text('#notice')) === '' && (await overflow()) <= 0, body.trim().slice(0, 80));
+    check(`${device}：${main}${path} 連不上資料庫時說明讀不到`, status === 200 && body.includes('資料暫時讀不到') && !/虛構|DEMO/.test(body) && (await text('#notice')) === '' && (await overflow()) <= 0, body.trim().slice(0, 80));
   }
-  await press('.failed a', '示範版');
-  check(`${device}：從正式版可以到示範版`, await until(`location.pathname === '${base}/' && document.querySelector('.demo-bar')`), await evaluate('location.href'));
 }
 
 finish(`檢查 ${checks} 項`);

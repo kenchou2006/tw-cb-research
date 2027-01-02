@@ -38,7 +38,7 @@ npm run preview
 export CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE='postgres://web_reader:<密碼>@localhost:5432/<資料庫>'
 ```
 
-並取消 `web/wrangler.jsonc` 裡 `hyperdrive` 那一行的註解，再執行 `npm run preview`，打開 <http://localhost:8787/twcb/>。在本機執行時 id 可以隨便填。
+再執行 `npm run preview`，打開 <http://localhost:8787/twcb/>。沒有設定時，這個網址會說明讀不到資料，示範版不受影響。本機不會連到 Cloudflare 上的資料庫。
 
 其他指令：`npm test`（測試；設定 `TEST_DATABASE_URL` 為本機 PostgreSQL 時會加上資料庫測試）、`npm run check`（型別檢查）。
 
@@ -59,15 +59,11 @@ npx wrangler deploy
 網站分成兩個版本，頁面相同，只有資料不同：
 
 - **`zhiu.dev/twcb/demo/`**：示範版，永遠只用虛構的示範資料，每一頁上方都會標明。
-- **`zhiu.dev/twcb/`**：只放真實資料。還沒接資料庫時，每一頁都說明還沒有真實資料，並連到示範版。
+- **`zhiu.dev/twcb/`**：只放真實資料，從 Neon 讀取。
 
-要接上真實資料：
+真實資料經由 Cloudflare 的 Hyperdrive 讀取，帳號是只能讀取的 `web_reader`，連線字串和密碼只存在 Cloudflare。要換資料庫時，在 Cloudflare 修改那個 Hyperdrive；如果另外建立一個，把新的 id 填進 `web/wrangler.jsonc` 再部署。id 不是密碼，可以提交。
 
-1. 在 Cloudflare 建立 Hyperdrive，連線字串用只能讀取的 `web_reader` 角色。密碼只存在 Cloudflare。
-2. 把 Hyperdrive 的 id 填進 `web/wrangler.jsonc` 的 `hyperdrive` 並取消註解。id 不是密碼，可以提交。
-3. 再部署一次。
-
-之後資料庫有新資料，網站幾分鐘後就會顯示，不用重新建置或部署。資料庫出錯時，網站會說明讀不到並提供重試，不會改用示範資料。
+資料庫有新資料時，網站幾分鐘後就會顯示，不用重新建置或部署。資料庫出錯時，網站會說明讀不到並提供重試，不會改用示範資料。
 
 首頁的網址是 `zhiu.dev/twcb/`，結尾有斜線；`zhiu.dev/twcb` 會自動轉過去。Cloudflare 的路由規則對不到沒有斜線又帶參數的 `zhiu.dev/twcb?a=b`，分享首頁時請用有斜線的網址。
 
