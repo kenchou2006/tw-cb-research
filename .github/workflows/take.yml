@@ -25,7 +25,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/checkout@v6
         with:
-          ref: claude/one-bond-one-line
+          ref: claude/static-site-on-worker
           path: new
       - uses: actions/setup-node@v6
         with:
@@ -47,10 +47,10 @@ jobs:
           if [ $MODE = v2 ]; then (cd new/web && npm test) > $log/test.txt 2>&1 || true; fi
           (cd new/web && npm run build) > $log/build.txt 2>&1 || exit 0
           wait $apt
-          (cd new/web && npx astro preview --port 4321 > $log/serve.txt 2>&1 &)
-          timeout 40 sh -c 'until curl -s -o /dev/null http://localhost:4321/favicon.svg; do sleep 1; done' || true
-          if [ $MODE = v2 ]; then node new/web/scripts/screenshots.mjs http://localhost:4321 $log > $log/shots.txt 2>&1 || true
-          else node shots/extra.mjs http://localhost:4321 $log ${MODE#v2-} > $log/shots.txt 2>&1 || true; fi
+          (cd new/web && npx wrangler dev --port 4321 > $log/serve.txt 2>&1 &)
+          timeout 40 sh -c 'until curl -sf -o /dev/null http://localhost:4321/twcb/api/health; do sleep 1; done' || true
+          if [ $MODE = v2 ]; then node new/web/scripts/screenshots.mjs http://localhost:4321/twcb $log > $log/shots.txt 2>&1 || true
+          else node shots/extra.mjs http://localhost:4321/twcb $log ${MODE#v2-} > $log/shots.txt 2>&1 || true; fi
           git -C new rev-parse HEAD > $log/commit.txt
       - uses: actions/upload-artifact@v6
         if: always()

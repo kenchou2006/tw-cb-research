@@ -63,8 +63,10 @@ const problems = [];
 async function open(path, width) {
   await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: width < 600 ? 2 : 1, mobile: width < 600 });
   const loaded = new Promise((resolve) => listeners.set('Page.loadEventFired', resolve));
-  await send('Page.navigate', { url: new URL(path, site).href });
+  await send('Page.navigate', { url: site + path });
   await loaded;
+  // 資料讀完後才會填入資料日期
+  for (let i = 0; i < 200 && !(await evaluate(`Boolean(!document.querySelector('footer') || document.querySelector('footer p')?.textContent || document.querySelector('.failed'))`)); i++) await new Promise((resolve) => setTimeout(resolve, 50));
   const { status, content, view } = await evaluate(`document.fonts.ready.then(() => ({
     status: performance.getEntriesByType('navigation')[0].responseStatus,
     content: document.documentElement.scrollWidth,
