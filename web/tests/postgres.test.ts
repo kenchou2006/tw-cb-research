@@ -377,7 +377,7 @@ describe.skipIf(!adminUrl)('只有發行資料與股價', () => {
 
   it('不知道的數字是 null，不用發行時轉換價代替', async () => {
     const { body } = await get('/bonds/90011');
-    expect(body.meta).toMatchObject({ isDemo: false, hasBondQuotes: false, dataDate: '2026-12-30' });
+    expect(body.meta).toMatchObject({ isDemo: false, hasBondQuotes: false, dataDate: '2026-12-30', today });
     expect(body.data.bond).toMatchObject({ issueConversionPrice: 50, maturityPrice: null, outstandingAmount: null });
     expect(body.data.latest).toMatchObject({ stockClose: 40, volume: null, close: null, conversionPrice: null, conversionValue: null, theoreticalPrice: null });
     expect(body.data.quality).toEqual({ tradingDays: 0, untradedRatio: null, untradedRatio60: null });

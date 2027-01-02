@@ -1,6 +1,6 @@
 // 每一頁共用的部分：向 /api 讀資料、顯示讀取中與錯誤、依網址參數切換畫面
 import { createContext, render, useContext, useEffect, useState, type FC } from 'hono/jsx/dom';
-import { staleDays, taipeiToday } from '../lib/deadlines';
+import { staleDays } from '../lib/deadlines';
 import { to } from '../lib/paths';
 import type { BondDetail, Market } from '../api';
 import type { Meta } from '../lib/types';
@@ -123,7 +123,7 @@ function noIndex() {
 function showMeta(meta: Meta) {
   if (meta.isDemo) noIndex();
   // 示範資料的日期是固定的，不算過期
-  const late = meta.isDemo ? null : staleDays(meta.dataDate, taipeiToday());
+  const late = meta.isDemo ? null : staleDays(meta.dataDate, meta.today);
   render(
     <>
       {meta.isDemo && (

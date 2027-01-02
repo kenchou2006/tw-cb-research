@@ -8,6 +8,8 @@ export interface Meta {
   hasBondQuotes: boolean;
   /** 最新的行情日期 */
   dataDate: string;
+  /** 臺灣的今天，期限和剩餘天數從這天算起。示範資料固定是行情日期 */
+  today: string;
   sources: { name: string; attribution: string; url: string | null; dataDate: string | null }[];
   /** 目前發布的模型版本 */
   models: ModelVersion[];

@@ -206,6 +206,18 @@ it.each([
   expect(text()).toContain('DEMO01');
 });
 
+it('假日沒有新行情時，剩餘天數仍從今天算起，不是從行情日期算起', async () => {
+  vi.mocked(fetch).mockImplementation((async (path: string) => {
+    const body = await (await fetchFromWorker(path)).json();
+    return Response.json({ ...body, meta: { ...body.meta, today: '2027-01-02' } });
+  }) as typeof fetch);
+  await open('/cb/DEMO01');
+  expect(text()).toContain('還有 13 天');
+  expect(text()).not.toContain('還有 16 天');
+  await open('/');
+  expect(text()).toContain('1 月 15 日（五）13 天');
+});
+
 it('還沒接資料庫時說明沒有真實資料，不說是出錯，並連到示範版', async () => {
   vi.mocked(fetch).mockImplementation(((path: string) => fetchFromWorker(path.replace('/twcb/demo/', '/twcb/'))) as typeof fetch);
   await open('/bonds');

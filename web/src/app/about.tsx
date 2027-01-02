@@ -12,7 +12,7 @@ export const Models = ({ meta }: { meta: Meta }) => (
 export const Sources = ({ meta }: { meta: Meta }) => (
   <>
     <dl>
-      {meta.sources.map((source) => <div><dt>{source.url ? <a href={source.url}>{source.name}</a> : source.name}</dt><dd>{source.attribution}{source.dataDate && `資料到 ${source.dataDate}。`}</dd></div>)}
+      {meta.sources.map((source) => <div><dt>{source.url ? <a href={source.url}>{source.name}</a> : source.name}</dt><dd>{source.attribution.replace(/。?$/, '。')}{source.dataDate && `資料到 ${source.dataDate}。`}</dd></div>)}
     </dl>
     {!meta.isDemo && <p>只收公開發行的可轉債，不收私募債和交換公司債。</p>}
   </>
