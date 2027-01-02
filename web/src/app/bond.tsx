@@ -292,7 +292,7 @@ export function Bond({ meta, data: summary }: Page<BondDetail>) {
           ) : (
             <>
               <div class="scroll">
-                <table class="terms">
+                <table class="stack">
                   <thead><tr><th scope="col">條件</th><th scope="col">適用期間</th><th scope="col">現在</th><th scope="col" class="num">一張付</th></tr></thead>
                   <tbody>
                     {callTerms.map((term) => (

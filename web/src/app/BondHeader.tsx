@@ -20,7 +20,7 @@ export function BondHeader({ bond, current }: Props) {
   return (
     <header class="bond-head">
       <h1>{bond.name}</h1>
-      <p>代號 {bond.code}，可以換成{bond.stockName}（{bond.stockId}）的股票{bond.delistedDate && `。已在 ${bond.delistedDate} 下櫃`}</p>
+      <p>代號 {bond.code}，可換成{bond.stockName}（{bond.stockId}）股票{bond.delistedDate && `。已在 ${bond.delistedDate} 下櫃`}</p>
       <nav aria-label="這檔債券的頁面">
         <ul class="tabs">
           <li><a href={to(`/cb/${bond.code}`)} aria-current={current === 'bond' ? 'page' : undefined}>債券資料</a></li>

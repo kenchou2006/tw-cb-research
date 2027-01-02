@@ -79,18 +79,18 @@ export function Calendar({ meta: { dataDate: today, isDemo }, data: { bonds: all
         <section class="panel">
           <h2>公司正在提前贖回的債券</h2>
           <div class="scroll">
-            <table>
+            <table class="stack">
               <thead><tr><th scope="col">債券</th><th scope="col">最後交易日</th><th scope="col">最後轉換日</th><th scope="col">贖回日</th><th scope="col" class="num">一張換成股票</th><th scope="col" class="num">一張被贖回</th><th scope="col">不處理會怎樣</th></tr></thead>
               <tbody>
                 {redeeming.map(({ bond, latest, notice, loss }) => (
                   <tr>
-                    <th scope="row" class="nowrap"><a href={to(`/cb/${bond.code}`)}>{bond.name}</a></th>
-                    <td class="dates">{day(notice.lastTradingDate)}</td>
-                    <td class="dates">{day(notice.lastConversionDate)}</td>
-                    <td class="dates">{day(notice.redemptionDate)}</td>
-                    <td class="num">{latest.conversionValue === null ? '算不出來' : formatPerBond(latest.conversionValue)}</td>
-                    <td class="num">{formatPerBond(notice.redemptionPrice)}</td>
-                    <td class="nowrap">{loss === null ? '算不出差多少' : loss > 0 ? `一張約少拿 ${formatNumber(loss, 0)} 元` : '不會少拿'}</td>
+                    <td data-label="債券"><a href={to(`/cb/${bond.code}`)}>{bond.name}</a></td>
+                    <td data-label="最後交易日" class="dates">{day(notice.lastTradingDate)}</td>
+                    <td data-label="最後轉換日" class="dates">{day(notice.lastConversionDate)}</td>
+                    <td data-label="贖回日" class="dates">{day(notice.redemptionDate)}</td>
+                    <td data-label="一張換成股票" class="num">{latest.conversionValue === null ? '算不出來' : formatPerBond(latest.conversionValue)}</td>
+                    <td data-label="一張被贖回" class="num">{formatPerBond(notice.redemptionPrice)}</td>
+                    <td data-label="不處理" class="nowrap">{loss === null ? '算不出差多少' : loss > 0 ? `一張約少拿 ${formatNumber(loss, 0)} 元` : '不會少拿'}</td>
                   </tr>
                 ))}
               </tbody>

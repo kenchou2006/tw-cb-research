@@ -54,7 +54,7 @@ body {
 
 a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
-h1, h2, h3 { line-height: 1.4; text-wrap: balance; }
+h1, h2, h3 { line-height: 1.4; }
 h1 { margin: 0 0 12px; font-size: 1.625rem; }
 h2 { margin: 0 0 12px; font-size: 1.1875rem; }
 h3 { margin: 0 0 8px; font-size: 1rem; }
@@ -171,6 +171,11 @@ details .scroll { max-height: 400px; overflow-y: auto; }
   .pairs div { grid-template-columns: 7rem minmax(0, 1fr); gap: 0 12px; }
   .bars li { grid-template-columns: 6rem minmax(0, 1fr) 4.2rem; }
   th, td { padding-inline: 8px; }
+  /* 手機上放不下的表，一列改成一段，欄位名稱寫在左邊 */
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .stack td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); padding: 2px 0; border: 0; text-align: left; white-space: normal; }
+  .stack td::before { content: attr(data-label); color: var(--ink-2); }
 }
 
 @media (max-width: 360px) {

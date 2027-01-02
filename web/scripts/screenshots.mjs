@@ -11,6 +11,7 @@ const PAGES = {
   '03_列表_換成股票': '/bonds?view=convert',
   '04_列表_市價和理論價': '/bonds?view=theory',
   '05_查一家公司': '/bonds?q=D01',
+  '15_列表_全部欄位和篩選': '/bonds?view=all&yearsMax=2',
   '06_個別_賣回前': '/cb/DEMO01?cost=98.5',
   '07_個別_贖回中': '/cb/DEMO05',
   '08_個別_停止轉換': '/cb/DEMO04?cost=5000',

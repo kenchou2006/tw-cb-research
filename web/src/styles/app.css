@@ -188,10 +188,6 @@
     .choices .draw, .choices .when, .choices .note { grid-column: 1 / -1; }
     .choices .bar { width: 100%; margin-block: 4px; }
     .choices tbody th { white-space: normal; }
-    .terms thead { display: none; }
-    .terms tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--rule); }
-    .terms td { display: grid; grid-template-columns: 5rem minmax(0, 1fr); padding: 2px 0; border: 0; text-align: left; white-space: normal; }
-    .terms td::before { content: attr(data-label); color: var(--ink-2); }
     .choices .note { font-size: 0.875rem; }
     .links span { display: block; margin: 0; font-size: 0.875rem; }
   }
