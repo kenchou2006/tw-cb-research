@@ -8,68 +8,17 @@ permissions:
   contents: write
 
 jobs:
-  take:
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [v2, v2-dark, v2-nodata]
+  mock:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
-        with:
-          path: shots
-          sparse-checkout: |
-            extra.mjs
-            nodata.py
-          sparse-checkout-cone-mode: false
-      - uses: actions/checkout@v6
-        with:
-          ref: main
-          path: new
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: new/web/package-lock.json
-      - name: 執行並截圖
-        env:
-          ALLOW_PROBLEMS: '1'
-          MODE: ${{ matrix.mode }}
+      - name: 安裝中文字型
         run: |
-          mkdir -p out/$MODE
-          log=$PWD/out/$MODE
-          (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk) > /tmp/apt.log 2>&1 &
-          apt=$!
-          if [ $MODE = v2-nodata ]; then python3 -I shots/nodata.py new/web; fi
-          (cd new/web && npm ci) > /tmp/ci.log 2>&1 || { tail -50 /tmp/ci.log; exit 1; }
-          if [ $MODE != v2-dark ]; then (cd new/web && npm run check) > $log/check.txt 2>&1 || true; fi
-          if [ $MODE = v2 ]; then (cd new/web && npm test) > $log/test.txt 2>&1 || true; fi
-          (cd new/web && npm run build) > $log/build.txt 2>&1 || exit 0
-          wait $apt
-          (cd new/web && npx wrangler dev --port 4321 > $log/serve.txt 2>&1 &)
-          timeout 40 sh -c 'until curl -sf -o /dev/null http://localhost:4321/twcb/api/health; do sleep 1; done' || true
-          if [ $MODE = v2 ]; then node new/web/scripts/screenshots.mjs http://localhost:4321/twcb $log > $log/shots.txt 2>&1 || true
-          else node shots/extra.mjs http://localhost:4321/twcb $log ${MODE#v2-} > $log/shots.txt 2>&1 || true; fi
-          git -C new rev-parse HEAD > $log/commit.txt
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: ${{ matrix.mode }}
-          path: out
-          retention-days: 1
-  save:
-    needs: take
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - run: rm -rf v2 v2-dark v2-nodata
-      - uses: actions/download-artifact@v6
-        with:
-          merge-multiple: true
+          for i in 1 2 3; do sudo timeout 60 sh -c 'apt-get update -qq && apt-get install -y -qq fonts-noto-cjk' > /dev/null 2>&1 && break; done
+          fc-list | grep -c CJK
+      - run: rm -rf mock-shots && timeout 90 node mock.mjs | tee /tmp/log && cp /tmp/log mock-shots/log.txt
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
-          git commit -m '更新截圖' && git push
+          git add -A mock-shots && git commit -m '更新草稿截圖' && git push
