@@ -169,13 +169,15 @@ def adjustment_factors(
     """每個交易日的還原係數，最新一天是 1；close × 係數就是可以互相比較的股價。
 
     從最新一天往回推。遇到無法解釋的跳空、金額不明的除權息，或長時間停牌時，更早的日子都是 None，
-    因為無法確定要調整多少。known_from 之前沒有除權息資料，也是 None。
+    因為無法確定要調整多少。known_from 是第一次存到除權息資料的日期，
+    更早發生的除權息不一定看得到，所以在那之前的最後一個交易日可以用，再往前也是 None。
     """
     result: list[float | None] = [None] * len(days)
     ex_dates = sorted(events)
     factor = 1.0
     for i in range(len(days) - 1, -1, -1):
-        if days[i] < known_from:
+        # 這一天的係數取決於到下一個交易日為止的事件，所以只要下一個交易日已有資料就能確定
+        if i + 1 < len(days) and days[i + 1] < known_from:
             break
         result[i] = factor
         if closes[i] is None:
