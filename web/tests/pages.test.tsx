@@ -29,7 +29,6 @@ async function settle() {
 /** 先放好靜態外框（和 Layout.astro 相同的部分），再執行那一頁的程式 */
 async function open(url: string) {
   history.replaceState(null, '', `/twcb/demo${url}`);
-  document.body.className = '';
   document.body.innerHTML = `<div id="notice"></div>
     <nav><ul class="holder"><li><a aria-current="page"></a></li></ul><ul class="study"><li><a></a></li></ul></nav>
     <h1></h1><input id="q">${url === '/about' ? '<div id="models"></div><div id="source-list"></div>' : '<div id="app"><p class="loading">正在讀取資料</p></div>'}
@@ -109,9 +108,9 @@ it('列表：切換檢視、篩選和排序都不重新載入，上一頁會回�
   expect(names()).toEqual(sorted.toReversed());
 
   await click(link('市價和理論價'));
-  expect(document.body.classList.contains('research')).toBe(true);
+  expect($('.study a')!.getAttribute('aria-current')).toBe('page');
   await back();
-  expect(document.body.classList.contains('research')).toBe(false);
+  expect($('.study a')!.getAttribute('aria-current')).toBeNull();
   await back();
   await back();
   await back();
