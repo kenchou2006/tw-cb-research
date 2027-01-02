@@ -13,10 +13,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
-      - name: 安裝中文字型
-        run: |
-          for i in 1 2 3; do sudo timeout 60 sh -c 'apt-get update -qq && apt-get install -y -qq fonts-noto-cjk' > /dev/null 2>&1 && break; done
-          fc-list | grep -c CJK
       - run: rm -rf mock-shots && timeout 90 node mock.mjs | tee /tmp/log && cp /tmp/log mock-shots/log.txt
       - run: |
           git config user.name 'github-actions[bot]'
