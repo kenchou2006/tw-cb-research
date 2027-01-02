@@ -192,7 +192,7 @@ export function BondResearch({ meta, data: summary, history, grid, all }: Props)
                   <thead><tr><th scope="col">債券</th><th scope="col" class="num">換股價值</th><th scope="col" class="num">溢價率</th><th scope="col" class="num">和理論價差<DemoTag /></th></tr></thead>
                   <tbody>
                     {peers.map((peer) => (
-                      <tr><td><a href={to(`/cb/${peer.bond.code}/research`)}>{peer.bond.name}</a></td><td class="num">{formatNumber(peer.latest.conversionValue)}</td><td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td><td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td></tr>
+                      <tr><td class="nowrap"><a href={to(`/cb/${peer.bond.code}/research`)}>{peer.bond.name}</a></td><td class="num">{formatNumber(peer.latest.conversionValue)}</td><td class="num">{formatPercent(peer.latest.premium, { signed: true })}</td><td class="num">{formatPercent(peer.latest.deviation, { signed: true })}</td></tr>
                     ))}
                   </tbody>
                 </table>

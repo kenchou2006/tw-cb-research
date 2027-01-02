@@ -37,7 +37,7 @@
   strong, span { display: block; }
   @media (max-width: 760px) {
     & { display: block; }
-    li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0 12px; padding: 0 0 14px 24px; }
+    li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0 12px; padding: 0 0 14px 24px; }
     li::before { top: 8px; bottom: -8px; left: 5px; right: auto; width: 2px; height: auto; }
     li::after { top: 7px; }
     span { grid-column: 2; }
@@ -141,7 +141,7 @@
   .filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
   .filters label { display: grid; gap: 4px; font-size: 0.875rem; }
   .filters input, .filters select { width: 9rem; font-size: 1rem; }
-  .filters a { align-self: center; }
+  .filters a { line-height: 40px; }
   .missing { margin-top: 20px; }
   thead a { color: inherit; text-decoration-color: var(--edge); }
   /* 標題下的單位；「虛構數字」仍接在標題後面 */

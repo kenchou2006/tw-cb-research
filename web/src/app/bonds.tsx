@@ -235,7 +235,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
       ? '一張換成股票的價值會跟著股價變動。溢價率是負的，代表市價比換成股票的價值低。'
       : '轉換價在發行後可能調整過，所以這裡只是粗略比較，不能當成現在換股的價值。',
     theory: '理論價是模型算的，不是公平價格，也可能是模型錯了。中間的直線是理論價，橫條往左代表市價較低。',
-    all: '各欄的意思和其他檢視相同。理論價和市價差多少是模型算的，不是公平價格。往右捲可以看到全部欄位。',
+    all: '各欄的意思和其他檢視相同。理論價和市價差多少是模型算的，不是公平價格。',
   };
 
   return (
@@ -295,7 +295,7 @@ export function Bonds({ meta, data: { bonds: all, events } }: Page<Market>) {
           </p>
         ) : (
           <>
-            <p class="small muted">共 {rows.length} 檔，{TABS[tab].hint}。點欄位名稱可以排序。</p>
+            <p class="small muted">共 {rows.length} 檔，{TABS[tab].hint}。點欄位名稱可以排序。{view === 'all' && '往右捲可以看到全部欄位。'}</p>
             <div class="scroll" tabindex={view === 'all' ? 0 : undefined} role="region" aria-label="可轉債的表格">
               <table class={`view-${view}`}>
                 <thead>
