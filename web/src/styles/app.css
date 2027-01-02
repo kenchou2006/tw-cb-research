@@ -1,7 +1,7 @@
 /* 由瀏覽器畫的部分（src/app/）的樣式。每一塊只影響自己的 class 底下；設計規則見 web/DESIGN.md */
 
-/* 讀取中：很快讀完就不閃一下；等太久才補一句 */
-#app { min-height: 55vh; }
+/* 讀取中：先留位置，頁尾才不會跳；很快讀完就不閃一下；等太久才補一句 */
+#app:has(> .loading) { min-height: 55vh; }
 #notice { display: contents; }
 .loading { color: var(--ink-2); opacity: 0; animation: appear 0s 0.4s forwards; }
 .loading::after { content: '，比平常久，請再等一下。'; opacity: 0; animation: appear 0s 6s forwards; }
@@ -179,8 +179,9 @@
   .choose { margin-block: 32px 20px; }
   .choose .switch { margin-bottom: 0; }
   thead a { color: inherit; text-decoration-color: var(--edge); }
-  thead small, .value small { display: block; font-weight: 400; }
-  thead small { color: var(--ink-2); font-size: 0.875rem; }
+  /* 標題下的單位；「虛構數字」仍接在標題後面 */
+  thead small:not(.sample), .value small { display: block; font-weight: 400; }
+  thead small:not(.sample) { color: var(--ink-2); font-size: 0.875rem; }
   .model { color: var(--model-ink); }
   td { padding-block: 11px; }
   /* 線的長短是還要等多久 */
@@ -254,7 +255,7 @@
 }
 
 .page-about {
-  .columns { display: grid; grid-template-columns: 15rem minmax(0, 46rem); gap: 40px 64px; margin-top: 36px; align-items: start; }
+  &.columns { display: grid; grid-template-columns: 15rem minmax(0, 46rem); gap: 40px 64px; margin-top: 36px; align-items: start; }
   nav { position: sticky; top: 64px; }
   nav ul { margin: 0; padding: 0; list-style: none; }
   nav li { padding-block: 5px; }
@@ -265,7 +266,7 @@
   dt { font-weight: 700; }
   dd { margin: 0; }
   @media (max-width: 860px) {
-    .columns { grid-template-columns: minmax(0, 1fr); }
+    &.columns { grid-template-columns: minmax(0, 1fr); }
     nav { position: static; }
     dl div { grid-template-columns: minmax(0, 1fr); }
   }
@@ -312,7 +313,7 @@
 
 .page-scenario {
   .try { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 40px 72px; align-items: start; }
-  .group { margin-bottom: 28px; }
+  .try .group { margin-bottom: 28px; }
   .group p { margin-bottom: 8px; }
   /* 選項接成一條，選到的那格填滿 */
   .options { display: flex; margin: 0; padding: 0; list-style: none; }
@@ -323,7 +324,7 @@
   .after { margin-top: 14px; }
   @media (max-width: 900px) {
     .try { grid-template-columns: minmax(0, 1fr); }
-    .group { margin-bottom: 18px; }
+    .try .group { margin-bottom: 18px; }
   }
 }
 
