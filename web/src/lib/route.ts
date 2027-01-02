@@ -7,9 +7,9 @@ import type { BondEvent, BondSummary } from './types';
 
 /**
  * 站的樣子固定代表一件事：
- * act 空心圈，要自己處理；end 實心圓，公司會付錢；cut 方塊，公司提前收回；info 小點，知道就好。
+ * act 大圈，賣回日；end 實心圓，到期；cut 方塊，公司提前贖回；last 小圈快到時填黃，最後轉換日；info 小圈，知道就好。
  */
-export type StopKind = 'start' | 'now' | 'act' | 'end' | 'cut' | 'info';
+export type StopKind = 'start' | 'now' | 'act' | 'end' | 'cut' | 'last' | 'info';
 
 export interface Stop {
   kind: StopKind;
@@ -26,7 +26,7 @@ export function routeOf(summary: BondSummary, events: BondEvent[], today: string
   const own = events.filter(({ code }) => code === bond.code);
   const stops: Omit<Stop, 'days'>[] = [{ kind: 'start', date: bond.issueDate, title: '發行', detail: null }];
   if (bond.delistedDate !== null) {
-    stops.push({ kind: 'cut', date: bond.delistedDate, title: '下櫃', detail: null });
+    stops.push({ kind: 'info', date: bond.delistedDate, title: '下櫃', detail: null });
   } else {
     const notice = activeNotice(own, today);
     if (notice) stops.push({ kind: 'info', date: notice.announcedDate, title: '公告提前贖回', detail: null });
@@ -43,7 +43,7 @@ export function routeOf(summary: BondSummary, events: BondEvent[], today: string
           stops.push({ kind: 'info', date: item.date, title: '最後交易日', detail: '之後不能在市場賣' });
           break;
         case 'last_conversion':
-          stops.push({ kind: 'act', date: item.date, title: '最後轉換日', detail: '之後不能換成股票' });
+          stops.push({ kind: 'last', date: item.date, title: '最後轉換日', detail: '之後不能換成股票' });
           break;
         case 'suspension': {
           const end = own.find(({ type, startDate }) => type === 'conversion_suspension' && startDate === item.date)?.endDate;

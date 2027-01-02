@@ -22,11 +22,11 @@ export function Calendar({ meta: { dataDate: today, isDemo }, data: { bonds: all
     shape: 'ring' | 'dot' | 'square' | 'small';
     due: boolean;
   }
-  const SHAPES = { put: 'ring', last_conversion: 'ring', maturity: 'dot', redemption: 'square', last_trading: 'small', suspension: 'small' } as const;
+  const SHAPES = { put: 'ring', last_conversion: 'small', maturity: 'dot', redemption: 'square', last_trading: 'small', suspension: 'small' } as const;
 
   const byCode = Map.groupBy(events, ({ code }) => code);
   const deadlines: Entry[] = all.flatMap((summary) =>
-    bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today).map(({ date, code, name, what, idle, kind, days }) => ({ date, code, name, what, note: idle, shape: SHAPES[kind], due: isNear({ kind, days }) })),
+    bondDeadlines(summary, byCode.get(summary.bond.code) ?? [], today).map(({ date, code, name, what, idle, kind, days }) => ({ date, code, name, what, note: idle, shape: SHAPES[kind], due: (kind === 'put' || kind === 'last_conversion') && isNear({ kind, days }) })),
   );
   // 持有人不用處理，但查得到的事
   const others: Entry[] = events
@@ -91,7 +91,7 @@ export function Calendar({ meta: { dataDate: today, isDemo }, data: { bonds: all
           </section>
         ))
       }
-      <p class="small muted">大圈要自己處理，快到了就填黃色。實心圓是到期，方塊是公司贖回，小圈知道就好。{!isDemo && '贖回公告與停止轉換要逐檔查證，這裡可能不完整。'}</p>
+      <p class="small muted">大圈是賣回日，實心圓是到期日，方塊是公司贖回日，小圈是其他日子。填黃色的快到了，要自己處理。{!isDemo && '贖回公告與停止轉換要逐檔查證，這裡可能不完整。'}</p>
     </>
   );
 }

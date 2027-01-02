@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function Route({ stops, today }: Props) {
-  const SHAPES = { act: 'ring', end: 'dot', cut: 'square', info: 'small', start: 'small', now: 'small' } as const satisfies Record<StopKind, string>;
+  const SHAPES = { act: 'ring', end: 'dot', cut: 'square', last: 'small', info: 'small', start: 'small', now: 'small' } as const satisfies Record<StopKind, string>;
 
   // 站距固定，不按比例；中間寫出相隔多久
   return (
@@ -20,7 +20,7 @@ export function Route({ stops, today }: Props) {
           const next = stops[index + 1];
           return (
             <li class={cx([stop.kind, { past: stop.days < 0 && next !== undefined && next.days <= 0 }])}>
-              {stop.kind !== 'now' && <Mark shape={SHAPES[stop.kind]} due={stop.days <= PUT_DEADLINE_DAYS} />}
+              {stop.kind !== 'now' && <Mark shape={SHAPES[stop.kind]} due={(stop.kind === 'act' || stop.kind === 'last') && stop.days <= PUT_DEADLINE_DAYS} />}
               {next && next.days > 0 && <span class="gap">{spanText(next.days - Math.max(stop.days, 0))}</span>}
               <strong>{stop.title}</strong>
               <span class="date">{dayText(stop.date, today)}</span>

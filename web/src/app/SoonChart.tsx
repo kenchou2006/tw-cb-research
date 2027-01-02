@@ -1,5 +1,6 @@
 import { windowTicks, WINDOW_DAYS, type SoonBond } from '../lib/soon';
 import { Mark } from './Mark';
+import type { StopKind } from '../lib/route';
 import { to } from '../lib/paths';
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
 export function SoonChart({ bonds, today }: Props) {
   const ticks = windowTicks(today);
   const left = (at: number) => ({ left: `${(at * 100).toFixed(2)}%` });
-  const SHAPES = { act: 'ring', end: 'dot', info: 'small' } as const;
+  const SHAPES = { act: 'ring', end: 'dot', cut: 'square', last: 'small', info: 'small', start: 'small', now: 'small' } as const satisfies Record<StopKind, string>;
   const short = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 
   return (
@@ -33,7 +34,7 @@ export function SoonChart({ bonds, today }: Props) {
                 {bond.pause && <span class="pause" style={{ ...left(bond.pause.from), width: `${Math.max(bond.pause.to - bond.pause.from, 0.02) * 100}%` }} />}
                 {bond.marks.map((mark) => (
                   <span class="stop" style={left(mark.at)}>
-                    <Mark shape={SHAPES[mark.kind]} due />
+                    <Mark shape={SHAPES[mark.kind]} due={mark.kind === 'act' || mark.kind === 'last'} />
                     <b>{short(mark.date)}</b>
                   </span>
                 ))}
@@ -46,7 +47,7 @@ export function SoonChart({ bonds, today }: Props) {
           ))
         }
       </ul>
-      <p class="small muted">橫線從現在畫到 {WINDOW_DAYS} 天後。黃圈要自己處理，實心圓是到期，虛線是停止轉換的期間。</p>
+      <p class="small muted">橫線從現在畫到 {WINDOW_DAYS} 天後。黃圈是賣回日，實心圓是到期日，方塊是贖回日，虛線是停止轉換的期間。</p>
     </div>
   );
 }

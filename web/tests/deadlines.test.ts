@@ -20,11 +20,12 @@ describe('期限', () => {
       ['DEMO08', 'suspension', 21],
       ['DEMO02', 'maturity', 23],
       ['DEMO05', 'last_conversion', 29],
+      ['DEMO05', 'redemption', 30],
     ]);
   });
 
   it('公告贖回後，不再列出贖回日以後的賣回與到期', () => {
-    expect(kinds('DEMO05')).toEqual(['last_trading 2027-01-20', 'last_conversion 2027-01-28']);
+    expect(kinds('DEMO05')).toEqual(['last_trading 2027-01-20', 'last_conversion 2027-01-28', 'redemption 2027-01-29']);
   });
 
   it('不知道贖回日時，也不列出賣回與到期', () => {
