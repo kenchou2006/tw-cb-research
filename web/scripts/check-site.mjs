@@ -137,7 +137,7 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   await press('#price');
   await send('Input.insertText', { text: '98.5' });
   await key('Enter', 13, '\r');
-  check(on('輸入買價後算出結果'), (await until(`document.querySelector('.result')?.textContent.includes('98,500')`)) && (await stayed()), await text('.result'));
+  check(on('輸入買價後算出結果'), (await until(`document.querySelector('.result')?.textContent.includes('98,500')`)) && (await stayed()), await evaluate(`location.href + ' 輸入框：' + document.querySelector('#price')?.value + ' 結果：' + document.querySelector('.result')?.textContent + ' 沒有重新載入：' + window.stay`));
 
   await open(`${site}/cb/DEMO04/scenario`);
   await mark();

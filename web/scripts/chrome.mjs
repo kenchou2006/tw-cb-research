@@ -75,7 +75,9 @@ export async function open(url) {
   await send('Page.navigate', { url });
   await loaded;
   await until(`!document.querySelector('footer') || document.querySelector('footer p')?.textContent || document.querySelector('.failed')`);
-  return evaluate(`document.fonts.ready.then(() => performance.getEntriesByType('navigation')[0].responseStatus)`);
+  // 內容畫好後才會開始讀字型和接上點擊的程式，所以先等兩格
+  return evaluate(`new Promise((done) => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(done, 50)))))
+    .then(() => document.fonts.ready).then(() => performance.getEntriesByType('navigation')[0].responseStatus)`);
 }
 
 /** 頁面比畫面寬多少 */
