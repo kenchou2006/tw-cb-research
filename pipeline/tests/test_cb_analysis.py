@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("scipy")
 pytest.importorskip("lightgbm")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cb_analysis import convergence, learning, panel, participation, portfolio, put_dates  # noqa: E402
+from cb_analysis import agreement, convergence, learning, panel, participation, portfolio, put_dates  # noqa: E402
 from cb_analysis.regression import fit, identified, mean  # noqa: E402
 
 
@@ -464,3 +464,54 @@ def test_block_interval_is_wider_when_days_are_correlated():
     alone = rng.normal(size=2000)
     width = [np.diff(learning.block_interval(days, values))[0] for values in (shared, alone)]
     assert width[0] > 5 * width[1]
+
+
+# ---------------------------------------------------------------- 兩個公式的比較
+
+
+def two_formulas():
+    """兩天、每天 5 檔。第二個公式把價外的債券算得比較低，其他相同。"""
+    main = [100.0, 100.0, 100.0, 100.0, 140.0] * 2
+    return pd.DataFrame({
+        "bond_code": list("ABCDE") * 2, "trade_date": [date(2027, 1, 4)] * 5 + [date(2027, 1, 5)] * 5,
+        "main": main, "second": [98.0, 99.0, 100.0, 100.0, 140.0] * 2,
+        "conversion_value": [60.0, 89.0, 90.0, 110.0, 140.0] * 2,
+        "call_condition_met": [False, None, False, False, True] * 2,
+        "close": [99.0, 98.0, 97.0, 104.0, 130.0] + [99.0, 98.0, 97.0, None, 130.0],
+    })  # fmt: skip
+
+
+def test_price_differences_are_reported_by_conversion_value():
+    table = agreement.price_differences(two_formulas())
+    assert list(table["rows"]) == [10, 4, 4, 2] and list(table["bonds"]) == [5, 2, 2, 1]
+    assert list(table["mean"]) == pytest.approx([-0.6, -1.5, 0, 0])
+    assert list(table["largest"]) == pytest.approx([2, 2, 0, 0])
+
+
+def test_deviations_use_the_same_traded_days_for_both_formulas():
+    found = agreement.deviations(two_formulas())
+    # 已達贖回條件的 E 與沒有成交的 D 不列入
+    assert list(found["bond_code"]) == list("ABCDABC")
+    assert list(found["second"][:2]) == pytest.approx([99 / 98 - 1, 98 / 99 - 1])
+    assert found["difference"].tolist() == pytest.approx((found["second"] - found["main"]).tolist())
+    # A 由低估變成高估
+    assert agreement.same_direction(found) == pytest.approx(5 / 7)
+
+
+def test_rank_correlation_is_measured_within_each_day():
+    days = np.repeat([date(2027, 1, 4), date(2027, 1, 5), date(2027, 1, 6)], [5, 5, 2])
+    main = np.array([1, 2, 3, 4, 5.0] * 2 + [1, 2])
+    data = pd.DataFrame({"trade_date": days, "main": main, "second": np.where(days == date(2027, 1, 5), -main, main**3)})
+    # 第一天排序相同、第二天完全相反；第三天只有兩檔，不計算
+    assert agreement.rank_correlation(data) == (pytest.approx(0), 2)
+
+
+@pytest.mark.parametrize(("main", "second", "expected"), [
+    ((-0.03, -0.04, -0.02), (-0.01, -0.02, -0.001), "方向一致"),
+    ((-0.03, -0.04, -0.02), (0.01, 0.005, 0.02), "方向相反"),
+    ((-0.03, -0.04, -0.02), (-0.01, -0.02, 0.01), "只有主要公式看得出方向"),
+    ((-0.03, -0.07, 0.01), (-0.01, -0.02, -0.001), "只有第二個公式看得出方向"),
+    ((-0.03, -0.07, 0.01), (-0.01, -0.02, 0.01), "兩個公式都看不出方向"),
+])  # fmt: skip
+def test_a_direction_counts_only_when_the_interval_excludes_zero(main, second, expected):
+    assert agreement.verdict(main, second) == expected

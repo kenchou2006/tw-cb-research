@@ -12,6 +12,7 @@
 | `db/` | PostgreSQL 資料表與測試（目標平台為 Neon），說明見 [db/README.md](db/README.md) |
 | `pipeline/cb_pricing/` | 理論價、波動度、定價偏誤與情境計算（Python），說明見 [pipeline/cb_pricing/README.md](pipeline/cb_pricing/README.md) |
 | `pipeline/cb_analysis/` | 影響因素、收斂、分組報酬與股債比較（Python），說明見 [pipeline/cb_analysis/README.md](pipeline/cb_analysis/README.md) |
+| `pipeline/cb_angles/` | 補充角度：隱含波動度、等還本的報酬、公司還款能力與稀釋（探索性，不在計畫裡），說明見 [pipeline/cb_angles/README.md](pipeline/cb_angles/README.md) |
 | `.github/workflows/` | 自動檢查 |
 
 抓資料與計算的 Python 程式放在 `pipeline/`，每日保存開放資料的說明見 [pipeline/README.md](pipeline/README.md)。

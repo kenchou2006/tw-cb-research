@@ -155,6 +155,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --recompute                     
 DATABASE_URL=... python pipeline/value_bonds.py --volatility-days 60                    # 研究計畫方案二的基準；與 120 日的結果分開存
 DATABASE_URL=... python pipeline/value_bonds.py --spread-set low                        # 改用較低的一組利差；高、低兩組各執行一次，結果分開存
 DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatility-lag 20            # 收斂檢定的對照：改用 20 個交易日前的波動度，60 日另外執行一次
+DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --model ayache                 # 改用第二個公式，見「比較兩個理論價公式」
 ```
 
 目前只用編造的資料測試過。**真實債券還不能評價**，因為部分輸入還沒有資料，也還沒有設定排程：
@@ -175,7 +176,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatili
 - 尚不支援有票息的債券與多段贖回條款；流通餘額低於一成的贖回條款與停止轉換期間不列入計算。
 - 交易日取自所有股票的資料。某一天若所有股票都漏抓，程式無法察覺，會影響波動度。
 - 新的模型版本預設不公開。確認輸入的授權後，再由管理者把 `core.model_run.is_published` 設為 true。
-- 評價方法改變時，要更新程式裡的 `MODEL_VERSION`。
+- 評價方法改變時，要更新程式裡的 `MODEL_VERSION`（主要公式）或 `SECOND_VERSION`（第二個公式）。
 - 執行帳號是 `valuation_writer`，由 `0004_valuation_inputs.sql` 建立，不能修改輸入或發布版本。
 
 計算量與空間（實測每筆約 0.1 秒、170 bytes）：
@@ -186,7 +187,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatili
 | 四核心計算時間 | 約 20 分鐘 | 約 3 小時 |
 | 一組設定佔用空間 | 約 10 MB | 約 75 MB |
 
-研究要跑 7 組左右（基準、60 與 250 日波動度、落後 20 與 60 日、高低兩組利差）。方案一全部放進 Neon 會接近免費方案的 1 GB，
+研究要跑 8 組左右（基準、60 與 250 日波動度、落後 20 與 60 日、高低兩組利差、第二個公式）。第二個公式每筆約多花四成時間。方案一全部放進 Neon 會接近免費方案的 1 GB，
 所以請在自己電腦的 PostgreSQL 計算，Neon 只放基準那一組。
 
 ## 估計研究結果
@@ -197,6 +198,7 @@ DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatili
 pip install -r pipeline/requirements.txt -r pipeline/requirements-analysis.txt
 DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31
 DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31 --volatility-days 60   # 換一組理論價重做
+DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validation-end 2027-08-31 --model ayache         # 用第二個公式的理論價重做
 ```
 
 - **測試期只能用一次。** 模型定案前不要加 `--final`；不加時不會計算測試期的模型比較。
@@ -205,8 +207,50 @@ DATABASE_URL=... python pipeline/run_study.py --train-end 2027-07-31 --validatio
 - 樣本不足或變數沒有變動時略過那一項，並在畫面印出原因，不用其他數字代替。
 - 「波動度固定在期初」的檢定要先用同樣的波動度日數執行 `value_bonds.py --volatility-lag 20` 與 `--volatility-lag 60`，否則略過。
 - 以成交均價、成交筆數與參考價做的檢定，行情檔有那些欄位才會計算。
-- 還不能做的檢定：產業別、公司市值、市場報酬與 TCRI（前三項的原始資料可由開放資料取得，尚未整理；TCRI 要授權）。Ayache 等人的對照模型在 `cb_pricing` 可以使用，但還沒接到資料庫。
+- 還不能做的檢定：產業別、公司市值、市場報酬與 TCRI（前三項的原始資料可由開放資料取得，尚未整理；TCRI 要授權）。
 - 每次執行都是新的版本，預設不公開；全部成功才寫入。
 - 執行帳號是 `valuation_writer`。
+
+## 比較兩個理論價公式
+
+主要公式是 Tsiveriotis–Fernandes，研究結論以它為準。第二個公式是 Ayache–Forsyth–Vetzal（2003）違約模型，只用來檢查結論會不會因公式而變。
+
+```sh
+# 1. 兩個公式各算一次理論價，日期與其他設定要相同
+DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatility-days 60
+DATABASE_URL=... python pipeline/value_bonds.py --start ... --end ... --volatility-days 60 --model ayache
+# 2. 兩組理論價各做一次研究
+DATABASE_URL=... python pipeline/run_study.py --train-end ... --validation-end ... --volatility-days 60
+DATABASE_URL=... python pipeline/run_study.py --train-end ... --validation-end ... --volatility-days 60 --model ayache
+# 3. 比較，只讀取不寫入
+DATABASE_URL=... python pipeline/compare_formulas.py --volatility-days 60
+```
+
+第 3 步會列出：理論價相差幾元（依轉換價值分組）、平均偏誤相差多少、偏誤正負號相同的比例、同一天各債券的偏誤排序是否相近，以及各假設主要檢定的方向是否一致。還沒有行情時也能先看理論價的差距。
+
+第二個公式多兩個設定，記在 `core.model_run.parameters`，不同設定的結果分開存。**預設值是暫定的，要和指導老師決定：**
+
+| 選項 | 意思 | 暫定值 |
+| --- | --- | --- |
+| `--recovery` | 違約時拿回面額的比例 | 0.4 |
+| `--stock-drop` | 違約時股價下跌的比例 | 0.3 |
+
+這兩個設定會影響結果。用編造的合約試算（剩 2.6 年、1.1 年後可用 101 元賣回、波動度 35%、利差 2 個百分點、轉換價值 60 至 120 元），第二個公式減主要公式的差距是：
+
+| 回收率 | 股價跌幅 | 差距（每百元面額） |
+| --- | --- | --- |
+| 0 | 0.3 | +0.5 至 +1.0 元 |
+| 0.4 | 0 | +0.6 至 +0.9 元 |
+| 0.4 | 0.3 | +0.1 至 +0.2 元 |
+| 0.4 | 0.6 | −0.3 至 0 元 |
+| 0.4 | 1 | +0.3 至 +0.7 元 |
+| 0.6 | 0.3 | −0.4 至 −0.1 元 |
+
+- 兩個公式用同一個信用利差。第二個公式把它換算成違約的機率：利差 ÷（1 − 回收率），所以回收率愈高，換算出的違約機率也愈高。利差是 0 時兩個公式相同。
+- 設定要在看到正式結果以前決定，不能挑差距小或結論好看的那一組。
+- `compare_formulas.py` 的執行帳號請用資料庫擁有者，因為 `valuation_writer` 不能讀取迴歸結果；程式會把連線設成唯讀。
+- 只比較兩個公式都有結果、而且輸入相同的日子；更正資料後兩組都要用 `--recompute` 重算。
+- 主要公式定案以前，兩個公式都不要加 `--final`。
+- 網站只放主要公式的版本，不要把第二個公式的 `is_published` 設為 true。
 
 資料由臺灣證券交易所與證券櫃檯買賣中心產製，依[政府資料開放授權條款](https://data.gov.tw/license)第 1 版利用。公開顯示時要標示來源；各資料集的 data.gov.tw 編號列在 `archive_open_data.py`。
