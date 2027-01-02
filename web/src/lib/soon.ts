@@ -1,6 +1,7 @@
 import { daysBetween } from './dates';
 import { bondStatus, upcomingDeadlines, type Deadline } from './deadlines';
 import { activeNotice } from './checks';
+import type { StopKind } from './route';
 import type { BondEvent, BondSummary } from './types';
 
 /** 首頁的圖畫到幾天後 */
@@ -11,7 +12,7 @@ export interface SoonBond {
   name: string;
   alert: string;
   idle: string;
-  marks: { kind: 'act' | 'end' | 'info'; date: string; at: number }[];
+  marks: { kind: StopKind; date: string; at: number }[];
   /** 停止轉換的期間，畫成虛線 */
   pause: { from: number; to: number } | null;
   /** 債券在這段期間內結束的位置；之後還會繼續時為 null */
@@ -20,11 +21,14 @@ export interface SoonBond {
 
 const at = (date: string, today: string) => Math.min(1, Math.max(0, daysBetween(today, date) / WINDOW_DAYS));
 
-const MARKS: Record<Deadline['kind'], 'act' | 'end' | 'info'> = {
+/** 兩站在圖上隔不到這麼多天就會疊在一起，只畫後面的贖回日；前面那天寫在右邊的文字裡 */
+const OVERLAP_DAYS = 5;
+
+const MARKS: Record<Deadline['kind'], StopKind> = {
   put: 'act',
-  last_conversion: 'act',
+  last_conversion: 'last',
   maturity: 'end',
-  redemption: 'end',
+  redemption: 'cut',
   last_trading: 'info',
   suspension: 'info',
 };
@@ -38,13 +42,14 @@ export function soonBonds(all: BondSummary[], events: BondEvent[], today: string
     const status = bondStatus(summary, own, today)!;
     const notice = activeNotice(own, today);
     const pause = own.find(({ type, startDate, endDate }) => type === 'conversion_suspension' && (endDate ?? startDate) >= today);
+    const hidden = ({ kind, date }: Deadline) => kind === 'last_conversion' && items.some((other) => other.kind === 'redemption' && daysBetween(date, other.date) < OVERLAP_DAYS);
     const end = notice ? notice.redemptionDate : summary.bond.maturityDate;
     return {
       code,
       name: summary.bond.name,
       alert: status.alert ?? '',
       idle: status.idle,
-      marks: items.map(({ kind, date }) => ({ kind: MARKS[kind], date, at: at(date, today) })),
+      marks: items.filter((item) => !hidden(item)).map(({ kind, date }) => ({ kind: MARKS[kind], date, at: at(date, today) })),
       pause: pause && pause.startDate <= items.at(-1)!.date ? { from: at(pause.startDate, today), to: at(pause.endDate ?? pause.startDate, today) } : null,
       endsAt: end !== null && daysBetween(today, end) <= WINDOW_DAYS ? at(end, today) : null,
     };

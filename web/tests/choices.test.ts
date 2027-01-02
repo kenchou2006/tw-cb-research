@@ -78,16 +78,17 @@ describe('一檔一線', () => {
 
   it('每一站由早到晚', () => {
     expect(titles('DEMO01')).toEqual(['發行 start', '現在 now', '賣回日 act', '到期日 end']);
-    expect(titles('DEMO05')).toEqual(['發行 start', '公告提前贖回 info', '現在 now', '最後交易日 info', '最後轉換日 act', '贖回日 cut']);
+    expect(titles('DEMO05')).toEqual(['發行 start', '公告提前贖回 info', '現在 now', '最後交易日 info', '最後轉換日 last', '贖回日 cut']);
     expect(titles('DEMO04')).toEqual(['發行 start', '現在 now', '停止轉換 info', '轉換價調整 info', '賣回日 act', '到期日 end']);
-    expect(titles('DEMO11')).toEqual(['發行 start', '下櫃 cut']);
+    expect(titles('DEMO11')).toEqual(['發行 start', '下櫃 info']);
   });
 
   it('首頁的圖一檔只占一列', () => {
     const soon = soonBonds(all, events, TODAY);
     expect(soon.map(({ code }) => code)).toEqual(['DEMO04', 'DEMO01', 'DEMO05', 'DEMO08', 'DEMO02']);
     const called = soon.find(({ code }) => code === 'DEMO05')!;
-    expect(called.marks.map(({ kind }) => kind)).toEqual(['info', 'act']);
+    expect(called.marks.map(({ kind }) => kind)).toEqual(['info', 'cut']);
+    expect(called.marks.at(-1)!.date).toBe('2027-01-29');
     expect(called.endsAt).toBeCloseTo(30 / 60);
     expect(soon[0]).toMatchObject({ endsAt: null, pause: { from: 9 / 60, to: 15 / 60 } });
     expect(windowTicks(TODAY).map(({ label }) => label)).toEqual(['1/15', '2/1', '2/15']);

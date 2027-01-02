@@ -120,6 +120,7 @@ footer p { margin: 0 0 4px; }
 .mark-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); }
 .mark-square { width: 22px; height: 22px; background: var(--ink); }
 .mark-small { width: 16px; height: 16px; border: 4px solid var(--ink); border-radius: 50%; background: var(--ground); }
+.mark-small.on { width: 18px; height: 18px; background: var(--due); }
 
 /* 切換：目前選的那個用粗底線，不做成按鈕的樣子 */
 .switch { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0 0 16px; padding: 0; list-style: none; }
@@ -200,5 +201,5 @@ details .scroll { max-height: 380px; overflow-y: auto; }
 }
 
 @media (forced-colors: active) {
-  .bars i, .mark-ring, .mark-dot, .mark-square { forced-color-adjust: none; }
+  .bars i, .mark-ring, .mark-dot, .mark-square, .mark-small { forced-color-adjust: none; }
 }

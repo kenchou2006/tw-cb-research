@@ -110,8 +110,9 @@ function callDeadlines(summary: BondSummary, notice: CallNotice, today: string) 
       what: '最後轉換日',
       idle: `什麼都不做，一張會以${price}被贖回${lossText(lossPerBond)}。`,
     });
-  } else if (notice.redemptionDate !== null) {
-    items.push({ kind: 'redemption', date: notice.redemptionDate, what: '贖回日', idle: `一張會以${price}被贖回。` });
+  }
+  if (notice.redemptionDate !== null) {
+    items.push({ kind: 'redemption', date: notice.redemptionDate, what: '贖回日', idle: `公司收回還沒轉換的債券，一張付${price}。` });
   }
   return items;
 }

@@ -1,8 +1,8 @@
 ---
 interface Props {
-  /** ring 要自己處理；dot 公司會付錢；square 公司提前收回；small 知道就好 */
+  /** ring 賣回日；dot 到期日；square 公司提前贖回；small 其他日子 */
   shape: 'ring' | 'dot' | 'square' | 'small';
-  /** 快到期限，圈裡填黃 */
+  /** 要自己處理而且快到了，圈裡填黃 */
   due?: boolean;
 }
 
