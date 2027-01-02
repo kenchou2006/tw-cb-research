@@ -98,8 +98,10 @@ async function press(selector, words = '') {
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 });
   return box;
 }
-const key = async (name, code) => {
-  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: code });
+/** 按 Enter 時要附上字元，瀏覽器才會送出表單 */
+const key = async (name, code, text) => {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, text });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
 };
 const mark = () => evaluate('window.stay = true');
 const stayed = () => evaluate('window.stay === true');
@@ -127,14 +129,14 @@ for (const [device, width] of Object.entries(WIDTHS)) {
   await open(`${site}/`);
   await press('#q');
   await send('Input.insertText', { text: 'demo04' });
-  await key('Enter', 13);
+  await key('Enter', 13, '\r');
   check(on('查債券代號會直接到那一檔'), await until(`location.pathname === '${base}/cb/DEMO04' && document.querySelector('#data-date')?.textContent`), await evaluate('location.href'));
 
   await open(`${site}/cb/DEMO01`);
   await mark();
   await press('#price');
   await send('Input.insertText', { text: '98.5' });
-  await key('Enter', 13);
+  await key('Enter', 13, '\r');
   check(on('輸入買價後算出結果'), (await until(`document.querySelector('.result')?.textContent.includes('98,500')`)) && (await stayed()), await text('.result'));
 
   await open(`${site}/cb/DEMO04/scenario`);
