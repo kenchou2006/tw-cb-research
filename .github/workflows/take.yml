@@ -8,13 +8,68 @@ permissions:
   contents: write
 
 jobs:
-  mock:
+  take:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: 新, ref: claude/plain-design }
+          - { mode: 舊, ref: main }
+          - { mode: 檢查, ref: claude/plain-design }
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
-      - run: rm -rf mock-shots && timeout 90 node mock.mjs | tee /tmp/log && cp /tmp/log mock-shots/log.txt
+        with:
+          ref: ${{ matrix.ref }}
+          path: new
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: new/web/package-lock.json
+      - name: 執行並截圖
+        env:
+          ALLOW_PROBLEMS: '1'
+          MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p plain/$MODE
+          log=$PWD/plain/$MODE
+          git -C new log -1 --format='%H %s' > $log/commit.txt
+          (timeout 100 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk') > /tmp/apt.log 2>&1 &
+          apt=$!
+          (cd new/web && npm ci) > /tmp/ci.log 2>&1
+          if [ $MODE = 檢查 ]; then
+            (cd new/web && npm run check) > $log/check.txt 2>&1 &
+            (cd new/web && npm test) > $log/test.txt 2>&1 || true
+            wait %2 || true
+          fi
+          (cd new/web && npm run build) > $log/build.txt 2>&1 || exit 0
+          wait $apt || true
+          fc-list | grep -c CJK > $log/fonts.txt || true
+          (cd new/web && npx wrangler dev --port 4321 > $log/serve.txt 2>&1 &)
+          timeout 40 sh -c 'until curl -sf -o /dev/null http://localhost:4321/twcb/demo/api/health; do sleep 1; done' || true
+          if [ $MODE = 檢查 ]; then node new/web/scripts/check-site.mjs http://localhost:4321/twcb/demo > $log/site.txt 2>&1 || true
+          else node new/web/scripts/screenshots.mjs http://localhost:4321/twcb/demo $log > $log/shots.txt 2>&1 || true; fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ${{ matrix.mode }}
+          path: plain
+          retention-days: 1
+  save:
+    needs: take
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rm -rf plain
+      - uses: actions/download-artifact@v6
+        with:
+          merge-multiple: true
+          path: plain
       - run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A mock-shots && git commit -m '更新草稿截圖' && git push
+          git add -A
+          git commit -m '更新截圖' && git push
